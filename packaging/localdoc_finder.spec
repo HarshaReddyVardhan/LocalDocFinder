@@ -2,6 +2,7 @@
 #   LocalDocFinder.exe  windowed: the tray app, the watcher and the worker (python -m localdoc_finder ...)
 #   ldf.exe           console:  the command line (ldf search, ldf doctor, ldf setup, ...)
 # Build with scripts/build.ps1; run `pyinstaller packaging/localdoc_finder.spec` from the repo root.
+from fnmatch import fnmatch
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules, copy_metadata
@@ -41,11 +42,47 @@ EXCLUDES = [
     "pip_audit",
     "tkinter",
     "IPython",
+    "scipy",  # guard: pHash is computed in core/extractors/image.py, not by imagehash
+    "PySide6.QtQuick",  # the UI is Widgets only
+    "PySide6.QtQml",
+    "PySide6.QtPdf",
+    "pyarrow.flight",  # LanceDB talks to local files, not Arrow Flight servers
 ]
+
+# Files the app never loads, matched against each bundled file's destination path (forward
+# slashes, fnmatch). Anything here that turns out to be needed shows up in `LocalDocFinder.exe
+# selftest` or the index/search run: take its pattern back out.
+EXCLUDED_BINARY_PATTERNS = [
+    "PySide6/Qt6Quick*",
+    "PySide6/Qt6Qml*",
+    "PySide6/Qt6Pdf*",
+    "PySide6/QtQuick*",
+    "PySide6/QtQml*",
+    "PySide6/QtPdf*",
+    "PySide6/qml/*",
+    "PySide6/opengl32sw.dll",  # software OpenGL fallback; widgets render without it
+    "PySide6/translations/*",
+    "PIL/_avif*",
+    "pyarrow/*flight*",
+    "pyarrow/include/*",  # C++ headers, sources and tests shipped inside the wheel
+    "pyarrow/includes/*",
+    "pyarrow/src/*",
+    "pyarrow/tests/*",
+    "pyarrow/*.lib",
+    "pyarrow/*.pyx",
+]
+KEPT_BINARY_PATTERNS = ["PySide6/translations/qtbase_en*"]
+
+
+def is_excluded(destination: str) -> bool:
+    path = destination.replace("\\", "/")
+    if any(fnmatch(path, pattern) for pattern in KEPT_BINARY_PATTERNS):
+        return False
+    return any(fnmatch(path, pattern) for pattern in EXCLUDED_BINARY_PATTERNS)
 
 
 def analysis(script: str) -> Analysis:  # noqa: F821
-    return Analysis(  # noqa: F821
+    result = Analysis(  # noqa: F821
         [str(PACKAGING / script)],
         pathex=[str(ROOT / "src")],
         binaries=binaries,
@@ -54,6 +91,9 @@ def analysis(script: str) -> Analysis:  # noqa: F821
         excludes=EXCLUDES,
         noarchive=False,
     )
+    result.binaries = [entry for entry in result.binaries if not is_excluded(entry[0])]
+    result.datas = [entry for entry in result.datas if not is_excluded(entry[0])]
+    return result
 
 
 app = analysis("entry_app.py")
