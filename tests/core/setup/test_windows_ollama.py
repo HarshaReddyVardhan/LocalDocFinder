@@ -119,6 +119,7 @@ def test_spawn_server_keeps_a_hidden_console_for_its_runners(
     assert isinstance(flags, int)
     assert flags & 0x08000000  # CREATE_NO_WINDOW
     assert not flags & 0x00000008  # DETACHED_PROCESS
+    assert flags & 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS
 
 
 def test_signature_non_object_json_is_invalid(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -356,6 +356,9 @@ class EmbeddingSettings(_Section):
     num_ctx: int = Field(default=8192, gt=0)
     batch_size: int = Field(default=32, gt=0)
     keep_alive: str = "5m"
+    # CPU-only embedding: threads Ollama may use. 0 = half the physical cores, so indexing leaves
+    # the PC usable while the first index builds.
+    cpu_threads: int = Field(default=0, ge=0)
     # Merged over the defaults, so a settings file can tune one family without losing the rest.
     profiles: dict[str, EmbeddingProfile] = Field(
         default_factory=lambda: dict(DEFAULT_EMBEDDING_PROFILES)

@@ -20,6 +20,9 @@ _TIMEOUT_SECONDS = 60.0  # per read, so a big download is fine as long as bytes 
 _SIGNATURE_TIMEOUT_SECONDS = 60
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_NO_WINDOW = 0x08000000
+_BELOW_NORMAL_PRIORITY_CLASS = (
+    0x00004000  # our worker is below normal too; the server must not outrank it
+)
 _SIGNATURE_PATH_ENV = "LDF_SIGNATURE_PATH"
 _INSTALLER_TIMEOUT_SECONDS = 15 * 60
 _INSTALLER_TIMED_OUT = -1
@@ -135,7 +138,9 @@ class WindowsOllamaSystem:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=_CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP,
+            creationflags=_CREATE_NO_WINDOW
+            | _CREATE_NEW_PROCESS_GROUP
+            | _BELOW_NORMAL_PRIORITY_CLASS,
         )
 
     def models_dir(self) -> Path:

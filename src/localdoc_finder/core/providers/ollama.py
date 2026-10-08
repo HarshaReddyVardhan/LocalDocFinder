@@ -14,6 +14,7 @@ from typing import Any, TypeAlias
 import httpx
 import numpy as np
 import ollama
+import psutil
 
 from localdoc_finder.core.model_names import same_model
 from localdoc_finder.core.providers.base import (
@@ -140,12 +141,20 @@ class OllamaProvider:
             self._dim = int(self._embed_batch(["dimension probe"], cpu=False).shape[1])
         return self._dim
 
+    def _cpu_threads(self) -> int:
+        configured = self._embedding.cpu_threads
+        if configured:
+            return configured
+        physical = psutil.cpu_count(logical=False) or psutil.cpu_count() or 2
+        return max(1, physical // 2)
+
     def _embed_batch(
         self, texts: list[str], cpu: bool, keep_alive: str | int | None = None
     ) -> np.ndarray:
         options: dict[str, Any] = {"num_ctx": self._embedding.num_ctx}
         if cpu:
             options["num_gpu"] = 0
+            options["num_thread"] = self._cpu_threads()
         alive = self._embedding.keep_alive if keep_alive is None else keep_alive
         response = self._call(
             lambda: self._client.embed(

@@ -65,7 +65,28 @@ class TestEmbeddings:
         provider.embed(["x"], cpu=True)
         gpu, cpu = [c[1]["options"] for c in client.calls]
         assert gpu == {"num_ctx": 8192}
-        assert cpu == {"num_ctx": 8192, "num_gpu": 0}
+        assert cpu["num_gpu"] == 0
+        assert "num_thread" not in gpu
+
+    def test_cpu_embedding_uses_half_the_physical_cores_by_default(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("psutil.cpu_count", lambda logical=True: 8 if not logical else 16)
+        client = FakeOllamaClient()
+        make(client).embed(["x"], cpu=True)
+        assert client.calls[0][1]["options"]["num_thread"] == 4
+
+    def test_cpu_threads_never_drop_below_one(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("psutil.cpu_count", lambda logical=True: 1)
+        client = FakeOllamaClient()
+        make(client).embed(["x"], cpu=True)
+        assert client.calls[0][1]["options"]["num_thread"] == 1
+
+    def test_configured_cpu_threads_win(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("psutil.cpu_count", lambda logical=True: 32)
+        client = FakeOllamaClient()
+        make(client, cpu_threads=3).embed(["x"], cpu=True)
+        assert client.calls[0][1]["options"]["num_thread"] == 3
 
     def test_batches_by_count(self) -> None:
         client = FakeOllamaClient()
