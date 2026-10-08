@@ -142,9 +142,24 @@ ldf cloud status
 - **API keys** are stored in Windows Credential Manager, never in files or logs.
 - **Your data is yours.** The index lives in `%LOCALAPPDATA%\LocalDocFinderData`. Uninstalling keeps it, and **Settings → About → Delete my data** removes it.
 
-## Updating and uninstalling
+## Updating
 
-LocalDoc Finder checks for updates at start and once a day, downloads only what changed, and offers **Restart to update** from the tray. To remove it, open Windows **Settings → Apps → Installed apps** and uninstall LocalDoc Finder. Ollama and its models are left in place for other apps.
+LocalDoc Finder checks for updates at start and once a day, downloads only what changed, and offers **Restart to update** from the tray.
+
+## Uninstalling
+
+Open Windows **Settings → Apps → Installed apps** and uninstall LocalDoc Finder. Some things are left on purpose:
+
+| Left behind | How to remove it |
+| --- | --- |
+| Your index, settings and chat history in `%LOCALAPPDATA%\LocalDocFinderData` | **Settings → About → Delete my data** (before uninstalling) |
+| Ollama and its models (other apps may use them) | Uninstall Ollama from Installed apps, then delete `%USERPROFILE%\.ollama\models` |
+
+If an install or uninstall was interrupted and left a broken copy, run [`scripts/cleanup.ps1`](scripts/cleanup.ps1). It stops the app, removes its startup tasks and the app folder, and keeps your data unless you add `-RemoveData`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\cleanup.ps1
+```
 
 ## For developers
 
