@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-build/
 *.egg-info/
 build/
 dist/
@@ -34,6 +35,7 @@ htmlcov/
 # Installer build output (scripts/build.ps1)
 Releases/
 packaging/*.ico
+packaging/splash.png
 src/localdoc_finder/update_source.txt
 .tools/
 scripts/sandbox/result.txt

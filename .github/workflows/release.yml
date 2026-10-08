@@ -23,13 +23,15 @@ jobs:
           dotnet-version: "8.0.x"
       - name: Install vpk
         run: dotnet tool install vpk --tool-path .tools
-      - name: Create the project venv
-        run: uv sync --locked --group build
+      - name: Create the build venv (runtime and build dependencies only, no dev tools)
+        run: uv sync --locked --no-dev --group build
+        env:
+          UV_PROJECT_ENVIRONMENT: .venv-build
       - name: Check the tag matches pyproject.toml
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}".TrimStart("v")
-          $version = .venv\Scripts\python.exe -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          $version = .venv-build\Scripts\python.exe -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
           if ($tag -ne $version) { throw "Tag v$tag does not match pyproject.toml version $version" }
       - name: Build, pack and publish
         shell: pwsh

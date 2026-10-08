@@ -8,7 +8,7 @@ import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 SIZES = [(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)]
 CANVAS = 1024  # drawn at this size, then scaled down
@@ -27,6 +27,10 @@ HANDLE_ANGLE_DEG = 45  # down and to the right
 SPARKLE_RADIUS = 120
 SPARKLE_WAIST = 0.22  # how thin the sparkle's arms pinch in (0 = needle, 1 = diamond)
 LENS_TINT = (255, 255, 255, 46)
+SPLASH_SIZE = (480, 300)
+SPLASH_BACKGROUND = (28, 32, 48)
+SPLASH_ICON = 128
+SPLASH_FONT = 24
 ASSET = Path(__file__).parents[1] / "src" / "localdoc_finder" / "app" / "assets" / "icon.png"
 
 
@@ -94,11 +98,30 @@ def _draw_sparkle(draw: ImageDraw.ImageDraw, centre: tuple[int, int], radius: in
     draw.polygon(points, fill=WHITE)
 
 
+def draw_splash() -> Image.Image:
+    """The window Setup.exe shows while it unpacks, so the download does not look hung."""
+    splash = Image.new("RGB", SPLASH_SIZE, SPLASH_BACKGROUND)
+    icon = draw_icon().resize((SPLASH_ICON, SPLASH_ICON), Image.Resampling.LANCZOS)
+    left = (SPLASH_SIZE[0] - SPLASH_ICON) // 2
+    splash.paste(icon, (left, SPLASH_ICON // 3), icon)
+    draw = ImageDraw.Draw(splash)
+    font = ImageFont.load_default(size=SPLASH_FONT)
+    draw.text(
+        (SPLASH_SIZE[0] // 2, SPLASH_ICON // 3 + SPLASH_ICON + SPLASH_FONT),
+        "LocalDoc Finder",
+        fill=WHITE[:3],
+        font=font,
+        anchor="mm",
+    )
+    return splash
+
+
 def main(target: Path) -> None:
     icon = draw_icon()
     icon.save(target, format="ICO", sizes=SIZES)
     ASSET.parent.mkdir(parents=True, exist_ok=True)
     icon.save(ASSET, format="PNG")
+    draw_splash().save(target.with_name("splash.png"), format="PNG")
 
 
 if __name__ == "__main__":

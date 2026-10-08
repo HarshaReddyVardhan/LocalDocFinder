@@ -20,22 +20,45 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
-$python = Join-Path $root ".venv\Scripts\python.exe"
-if (-not (Test-Path $python)) { throw "No .venv found. Create it first (uv sync)." }
+# Builds use their own venv with runtime + build dependencies only, so dev tooling (pytest, mypy, ruff) can never end up in the bundle and the dev .venv is left alone.
+$useUv = [bool](Get-Command uv -ErrorAction SilentlyContinue)
+$venv = if ($useUv) { ".venv-build" } else { ".venv" }
+$python = Join-Path $root "$venv\Scripts\python.exe"
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Run($exe, [string[]]$arguments) {
     & $exe @arguments
     if ($LASTEXITCODE -ne 0) { throw "$exe failed with exit code $LASTEXITCODE" }
 }
 
+Step "1/5 Build dependencies"
+if ($useUv) {
+    $env:UV_PROJECT_ENVIRONMENT = Join-Path $root $venv
+    Run "uv" @("sync", "--locked", "--no-dev", "--group", "build")
+} else {
+    if (-not (Test-Path $python)) { throw "No .venv found. Create it first (uv sync)." }
+    Run $python @("-m", "pip", "install", "--quiet", "pyinstaller>=6.10")
+}
+
+# Lists the largest bundle files and fails when the bundle outgrows its recorded budget by more
+# than 10%, so bloat cannot creep back unnoticed. After a deliberate change, update the budget file.
+function Assert-BundleSize([string]$bundle, [string]$budgetFile) {
+    $files = Get-ChildItem $bundle -Recurse -File
+    $totalMb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)
+    Write-Host "Largest files in the bundle:"
+    $files | Sort-Object Length -Descending | Select-Object -First 15 |
+        ForEach-Object { "{0,8:n1} MB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path $bundle).Path.Length + 1) } |
+        Write-Host
+    $budgetMb = [double](Get-Content $budgetFile -Raw).Trim()
+    Write-Host ("Bundle: {0} MB (budget {1} MB, limit {2:n1} MB)" -f $totalMb, $budgetMb, ($budgetMb * 1.1))
+    if ($totalMb -gt $budgetMb * 1.1) {
+        throw "The bundle is $totalMb MB, over 110% of the $budgetMb MB budget in $budgetFile."
+    }
+}
+
 if (-not $Version) {
     $Version = & $python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
 }
 $sourceFile = Join-Path $root "src\localdoc_finder\update_source.txt"
-
-Step "1/5 Build dependencies"
-if (Get-Command uv -ErrorAction SilentlyContinue) { Run "uv" @("sync", "--group", "build") }
-else { Run $python @("-m", "pip", "install", "--quiet", "pyinstaller>=6.10") }
 
 Step "2/5 PyInstaller (version $Version)"
 if ($RepoUrl) { Set-Content -Path $sourceFile -Value $RepoUrl -NoNewline -Encoding ascii }
@@ -71,6 +94,9 @@ if ($selftest.ExitCode -ne 0 -or -not (Test-Path $report)) {
     throw "LocalDocFinder.exe selftest failed: a native dependency is missing from the bundle."
 }
 
+Step "3b/5 Bundle size"
+Assert-BundleSize "dist\LocalDocFinder" "packaging\size_budget.txt"
+
 Step "4/5 Velopack pack"
 $vpk = (Get-Command vpk -ErrorAction SilentlyContinue).Source
 if (-not $vpk) { $vpk = Join-Path $root ".tools\vpk.exe" }
@@ -91,7 +117,9 @@ Run $python @("scripts\release_notes.py", $Version, $notesFile)
 Run $vpk @("pack", "--packId", "LocalDocFinder", "--packVersion", $Version,
     "--packDir", "dist\LocalDocFinder", "--mainExe", "LocalDocFinder.exe",
     "--packTitle", "LocalDoc Finder", "--runtime", "win-x64", "--icon", "packaging\localdoc_finder.ico",
-    "--outputDir", "Releases", "--releaseNotes", $notesFile)
+    "--outputDir", "Releases", "--releaseNotes", $notesFile,
+    "--noPortable",  # one installer: a downloaded zip would spread Mark-of-the-Web to every file
+    "--splashImage", "packaging\splash.png")  # something to look at while Setup unpacks
 
 Step "5/5 Publish"
 if ($Upload) {
