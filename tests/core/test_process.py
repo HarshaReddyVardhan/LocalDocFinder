@@ -57,7 +57,7 @@ def test_windowless_uses_pythonw_when_it_exists(
 def test_unknown_entry_point_is_rejected() -> None:
     with pytest.raises(ValueError, match="unknown entry point"):
         self_command("bogus")
-    assert set(ENTRY_POINTS) == {"app", "watcher", "worker", "setup"}
+    assert set(ENTRY_POINTS) == {"app", "watcher", "worker", "setup", "selftest"}
 
 
 def test_stop_request_round_trip_and_expiry(tmp_path: Path) -> None:

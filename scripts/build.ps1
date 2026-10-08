@@ -44,7 +44,7 @@ Run $python @("packaging\make_icon.py")
 Run $python @("-m", "PyInstaller", "packaging\localdoc_finder.spec", "--noconfirm", "--clean",
     "--distpath", "dist", "--workpath", "build")
 
-Step "3/5 Smoke test: ldf.exe doctor"
+Step "3/5 Smoke test: ldf.exe doctor and selftest"
 # doctor's exit code reflects this machine's setup (Ollama, models); we only need it to run.
 # Windows PowerShell 5.1 turns native stderr into terminating errors under "Stop"; relax it here.
 $previous = $ErrorActionPreference
@@ -58,6 +58,17 @@ if ($smoke -notmatch "\[ok\] python" -or $smoke -match "Traceback") {
 # Proves the extractor modules were bundled (they are found by scanning the package at run time).
 if ($smoke -notmatch "\[ok\] extractors: .*pdf.*") {
     throw "The packaged build is missing document extractors."
+}
+
+# The native-dependency self-test names any DLL the bundle is missing. The exe is windowed, so it
+# reports through a file.
+$report = Join-Path $root "build\selftest.txt"
+New-Item -ItemType Directory -Force -Path (Split-Path $report) | Out-Null
+Remove-Item $report -ErrorAction SilentlyContinue
+$selftest = Start-Process "dist\LocalDocFinder\LocalDocFinder.exe" -ArgumentList @("selftest", "--report", $report) -Wait -PassThru
+if (Test-Path $report) { Write-Host (Get-Content $report -Raw) }
+if ($selftest.ExitCode -ne 0 -or -not (Test-Path $report)) {
+    throw "LocalDocFinder.exe selftest failed: a native dependency is missing from the bundle."
 }
 
 Step "4/5 Velopack pack"

@@ -17,6 +17,7 @@ _ENTRIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "watcher": ("localdoc_finder.watcher", ()),
     "worker": ("localdoc_finder.worker", ()),
     "setup": ("localdoc_finder.app.main", ("--setup",)),  # the windowed exe has no console
+    "selftest": ("localdoc_finder.core.selftest", ()),
 }
 
 

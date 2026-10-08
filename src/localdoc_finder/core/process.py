@@ -34,7 +34,8 @@ def single_instance(name: str, data_dir: Path) -> Iterator[bool]:
         handle.close()
 
 
-ENTRY_POINTS = ("app", "watcher", "worker", "setup")  # what ``localdoc_finder.__main__`` dispatches
+# What ``localdoc_finder.__main__`` dispatches.
+ENTRY_POINTS = ("app", "watcher", "worker", "setup", "selftest")
 
 
 def is_frozen() -> bool:
