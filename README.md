@@ -70,7 +70,7 @@ You don't need to install Python or anything else. The installer brings everythi
 2. The setup wizard checks your PC, installs Ollama if it is missing (you are asked first), downloads models that suit your hardware, and asks which folders and kinds of file to index.
 3. Press **Ctrl+Alt+Space** and start searching. The first index builds in the background while your PC is idle.
 
-Prefer the command line? This downloads and runs the latest installer:
+The command line is the recommended way to install. A script-downloaded file carries no "downloaded from the internet" mark, so Windows does not show a SmartScreen prompt, and the script checks the file's SHA-256 against the one GitHub publishes:
 
 ```powershell
 irm https://raw.githubusercontent.com/HarshaReddyVardhan/LocalDocFinder/main/scripts/install.ps1 | iex
@@ -79,10 +79,15 @@ irm https://raw.githubusercontent.com/HarshaReddyVardhan/LocalDocFinder/main/scr
 Alternative, if the command above fails (for example, the script is blocked on your PC):
 
 ```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $f = "$env:TEMP\LocalDocFinder-Setup.exe"; Invoke-WebRequest -Uri ((irm "https://api.github.com/repos/HarshaReddyVardhan/LocalDocFinder/releases/latest").assets | Where-Object { $_.name -like "*.exe" } | Select-Object -ExpandProperty browser_download_url -First 1) -OutFile $f -UseBasicParsing; Unblock-File $f; Start-Process $f
+$ProgressPreference = "SilentlyContinue"; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $f = "$env:TEMP\LocalDocFinder-Setup.exe"; Invoke-WebRequest -Uri ((irm "https://api.github.com/repos/HarshaReddyVardhan/LocalDocFinder/releases/latest").assets | Where-Object { $_.name -like "*.exe" } | Select-Object -ExpandProperty browser_download_url -First 1) -OutFile $f -UseBasicParsing; Unblock-File $f; Start-Process $f
 ```
 
-> **Windows SmartScreen:** the installer is not code-signed yet, so Windows may warn you the first time. Choose **More info → Run anyway**.
+The installer is not code-signed yet, so:
+
+- **First run takes about a minute.** Windows Defender scans the freshly unpacked app (it is a few hundred files) before it starts.
+- **SmartScreen** may warn if you downloaded Setup.exe in a browser. Choose **More info → Run anyway**, or use the command above.
+- **Smart App Control** blocks unsigned apps and offers no override. If it is on, installing is not possible until the app is signed; this is a known limit.
+- **Antivirus false positive?** Unsigned apps built with PyInstaller are sometimes flagged by mistake. Report it at [Microsoft's submission page](https://www.microsoft.com/en-us/wdsi/filesubmission) (choose "Software developer") so the detection is withdrawn.
 
 ## Using it
 
