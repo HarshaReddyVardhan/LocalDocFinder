@@ -6,10 +6,12 @@ import logging
 import os
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
+from functools import lru_cache
 from pathlib import Path
 
-import imagehash
+import numpy as np
 import xxhash
+from numpy.typing import NDArray
 from PIL import Image
 
 from localdoc_finder.core.extractors.base import (
@@ -99,9 +101,30 @@ class OllamaCaptioner:
             logger.debug("image: caption model unload failed", exc_info=True)
 
 
+_HASH_SIDE = 8  # the hash keeps the lowest 8x8 DCT frequencies
+_HASH_SAMPLE = 32  # image is shrunk to 32x32 first
+
+
+@lru_cache(maxsize=1)
+def _dct_matrix() -> NDArray[np.float64]:
+    """Rows of the DCT-II basis for a 32-sample signal (scale is irrelevant: only ranks matter)."""
+    n = np.arange(_HASH_SAMPLE)
+    k = n.reshape(-1, 1)
+    return np.cos(np.pi * k * (2 * n + 1) / (2 * _HASH_SAMPLE))
+
+
 def phash(image: Image.Image) -> str:
-    """Perceptual hash, used to deduplicate near-identical images."""
-    return str(imagehash.phash(image))
+    """Perceptual hash, used to deduplicate near-identical images.
+
+    Same algorithm and hex layout as ``imagehash.phash`` (kept so stored hashes stay comparable)
+    without its scipy and PyWavelets dependencies, which are a lot of weight for one transform.
+    """
+    small = image.convert("L").resize((_HASH_SAMPLE, _HASH_SAMPLE), Image.Resampling.LANCZOS)
+    pixels = np.asarray(small, dtype=np.float64)
+    basis = _dct_matrix()[:_HASH_SIDE]  # only the low frequencies are needed
+    low = basis @ pixels @ basis.T
+    bits = (low > np.median(low)).flatten()
+    return f"{int(''.join('1' if bit else '0' for bit in bits), 2):0{_HASH_SIDE * 2}x}"
 
 
 def make_thumbnail(ctx: ExtractContext, image: Image.Image, file_hash: str) -> Path | None:

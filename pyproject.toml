@@ -25,7 +25,6 @@ dependencies = [
     "tree-sitter-language-pack",
     "nvidia-ml-py",
     "pillow",
-    "imagehash",
     "PySide6>=6.9,<7",
     "winrt-runtime; sys_platform == 'win32'",
     "winrt-Windows.Foundation; sys_platform == 'win32'",
@@ -102,7 +101,7 @@ module = ["localdoc_finder.core.extractors.pdf"]
 disallow_untyped_calls = false  # pymupdf is only partially typed
 
 [[tool.mypy.overrides]]
-module = ["pathspec.*", "pyarrow.*", "lancedb.*", "pynvml.*", "winrt.*", "imagehash.*", "fitz.*"]
+module = ["pathspec.*", "pyarrow.*", "lancedb.*", "pynvml.*", "winrt.*", "fitz.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------- pytest

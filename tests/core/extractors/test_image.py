@@ -172,6 +172,33 @@ def test_phash_is_stable_for_identical_images() -> None:
     assert image_mod.phash(first) == image_mod.phash(second)
 
 
+def _generated_images() -> list[Image.Image]:
+    gradient = Image.linear_gradient("L").resize((90, 70)).convert("RGB")
+    ImageDraw.Draw(gradient).line((0, 0, 89, 40), fill="red", width=5)
+    shapes = Image.new("RGB", (120, 80), "white")
+    draw = ImageDraw.Draw(shapes)
+    draw.ellipse((10, 10, 60, 60), fill="black")
+    draw.rectangle((70, 20, 110, 70), fill="grey")
+    noise = Image.effect_noise((64, 64), 40).convert("RGB")
+    tile = Image.new("RGBA", (33, 17), (200, 30, 30, 255))
+    ImageDraw.Draw(tile).rectangle((3, 2, 20, 9), fill=(10, 200, 30, 255))
+    return [gradient, shapes, noise, tile]
+
+
+@pytest.mark.parametrize("index", range(4))
+def test_phash_matches_the_imagehash_library(index: int) -> None:
+    """Stored hashes must stay comparable with those made by the old imagehash dependency."""
+    imagehash = pytest.importorskip("imagehash")
+    image = _generated_images()[index]
+    assert image_mod.phash(image) == str(imagehash.phash(image))
+
+
+def test_phash_is_sixteen_hex_digits() -> None:
+    value = image_mod.phash(_generated_images()[1])
+    assert len(value) == 16
+    int(value, 16)
+
+
 def test_embedded_image_chunk_dedupes_and_filters(ctx: ExtractContext, ocr: FakeOcr) -> None:
     ctx_ocr = ExtractContext(ctx.scope, ctx.scope_settings, ocr=ocr)
     seen: set[str] = set()
