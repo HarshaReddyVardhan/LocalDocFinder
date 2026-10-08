@@ -12,8 +12,17 @@ Check "no Ollama on this machine" (-not (Get-Command ollama -ErrorAction Silentl
 
 $setup = "C:\Release\LocalDocFinder-win-Setup.exe"
 Check "Setup.exe present" (Test-Path $setup)
+$clock = [Diagnostics.Stopwatch]::StartNew()
 Start-Process $setup -ArgumentList "--silent" -Wait
-Start-Sleep -Seconds 10   # Velopack installs, runs the after-install hook, then launches the app
+Note ("timing: Setup.exe returned after {0:n0}s" -f $clock.Elapsed.TotalSeconds)
+# Setup.exe may return before Velopack has finished unpacking, so wait for the app itself.
+$deadline = (Get-Date).AddMinutes(5)
+while (-not (Test-Path (Join-Path $env:LOCALAPPDATA "LocalDocFinder\current\LocalDocFinder.exe")) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 3 }
+Note ("timing: current\LocalDocFinder.exe present after {0:n0}s" -f $clock.Elapsed.TotalSeconds)
+$deadline = (Get-Date).AddMinutes(2)
+while (-not (Get-Process LocalDocFinder -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+Note ("timing: tray process up after {0:n0}s" -f $clock.Elapsed.TotalSeconds)
+Start-Sleep -Seconds 15   # after-install hook finishes
 
 $root = Join-Path $env:LOCALAPPDATA "LocalDocFinder"
 $dataRoot = Join-Path $env:LOCALAPPDATA "LocalDocFinderData"
@@ -35,11 +44,22 @@ Check "ldf.exe doctor runs (python line)" ($doctor -match "\[ok\] python")
 Check "doctor reports Ollama missing" ($doctor -match "\[FAIL\] ollama")
 Check "doctor reports setup not run" ($doctor -match "\[FAIL\] setup")
 
+# Velopack logs and Defender verdicts explain slow or failed installs.
+$logDir = "C:\Test\logs"
+New-Item -ItemType Directory -Force $logDir | Out-Null
+foreach ($base in @($env:LOCALAPPDATA, $env:TEMP)) {
+    Get-ChildItem $base -Recurse -Filter "*velopack*.log" -ErrorAction SilentlyContinue |
+        ForEach-Object { Copy-Item $_.FullName $logDir -Force }
+}
+$threats = @(Get-MpThreatDetection -ErrorAction SilentlyContinue)
+Check "Defender detections empty" ($threats.Count -eq 0)
+$threats | Out-String | Add-Content $log
+
 $app = Get-Process LocalDocFinder -ErrorAction SilentlyContinue
 Check "tray app is running after install" (($app | Measure-Object).Count -ge 1)
 Note "Now click through the setup wizard by hand (Ollama install consent, model picks, download)."
-Note "When done, press Enter in the PowerShell window to run the uninstall check."
-Read-Host "Press Enter after you finished the wizard"
+Note "When done, create C:\Test\continue.txt (host: scripts\sandbox\continue.txt) to run the uninstall check."
+while (-not (Test-Path "C:\Test\continue.txt")) { Start-Sleep -Seconds 5 }
 
 $update = Join-Path $root "Update.exe"
 Start-Process $update -ArgumentList "--uninstall --silent" -Wait
