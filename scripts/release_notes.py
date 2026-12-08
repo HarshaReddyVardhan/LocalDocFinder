@@ -3,11 +3,11 @@
 The notes are packed into the release by ``vpk pack --releaseNotes``, which makes them the body of
 the GitHub Release and what the app shows in "What's new" when it downloads the update.
 
-    python scripts/release_notes.py 0.4.0 notes.md [Releases/releases.win.json]
+    python scripts/release_notes.py 0.4.0 notes.md [Releases]
 
-The optional feed is the published release list ``vpk download github`` fetched. The notes then
-start at the newest *published* version, so a tag whose build failed and was never released does
-not swallow its changes. Without a usable feed they start at the previous git tag.
+The optional folder is where ``vpk download github`` put the latest published package. The notes
+then start at the newest *published* version, so a tag whose build failed and was never released
+does not swallow its changes. Without a usable folder they start at the previous git tag.
 """
 
 import json
@@ -21,6 +21,7 @@ SECTIONS = {"feat": "New", "fix": "Fixed", "perf": "Faster", "refactor": "Improv
 SUBJECT = re.compile(r"^(?P<type>[a-z]+)(?:\((?P<scope>[^)]*)\))?(?P<breaking>!)?:\s*(?P<text>.+)$")
 FALLBACK = "Maintenance release: no user-facing changes."
 VERSION = re.compile(r"^\d+(\.\d+)*$")
+_NUPKG = re.compile(r"^.+-(?P<version>\d+(?:\.\d+)*)-full\.nupkg$")
 
 
 def parse(subjects: list[str]) -> dict[str, list[str]]:
@@ -50,16 +51,8 @@ def last_published(feed: dict[str, object], current: str) -> str | None:
     assets = feed.get("Assets")
     if not isinstance(assets, list):
         return None
-    versions = {
-        str(asset.get("Version", ""))
-        for asset in assets
-        if isinstance(asset, dict) and VERSION.match(str(asset.get("Version", "")))
-    }
-    versions.discard(current)
-    if not versions:
-        return None
-    newest = max(versions, key=lambda v: tuple(int(part) for part in v.split(".")))
-    return f"v{newest}"
+    versions = {str(asset.get("Version", "")) for asset in assets if isinstance(asset, dict)}
+    return _newest_tag(versions, current)
 
 
 def previous_tag(current: str) -> str | None:
@@ -84,15 +77,34 @@ def commit_subjects(since: str | None) -> list[str]:
     return result.stdout.splitlines()
 
 
-def since_tag(version: str, feed_path: Path | None) -> str | None:
-    """Where the notes start: the newest published release, else the previous git tag."""
-    if feed_path is not None and feed_path.is_file():
+def _newest_tag(versions: set[str], current: str) -> str | None:
+    versions = {v for v in versions if VERSION.match(v)} - {current}
+    if not versions:
+        return None
+    return "v" + max(versions, key=lambda v: tuple(int(part) for part in v.split(".")))
+
+
+def published_in(folder: Path, current: str) -> str | None:
+    """Newest published version in a release folder, other than ``current``.
+
+    ``vpk download github`` leaves only the latest ``<id>-<version>-full.nupkg`` there (no feed
+    file); a folder that also holds a feed (``releases.*.json``) contributes its versions too.
+    """
+    versions = {m["version"] for p in folder.glob("*-full.nupkg") if (m := _NUPKG.match(p.name))}
+    for feed_path in folder.glob("releases.*.json"):
         try:
             feed = json.loads(feed_path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
-            feed = None
-        if isinstance(feed, dict) and (tag := last_published(feed, version)):
-            return tag
+            continue
+        if isinstance(feed, dict) and (tag := last_published(feed, current)):
+            versions.add(tag[1:])
+    return _newest_tag(versions, current)
+
+
+def since_tag(version: str, releases: Path | None) -> str | None:
+    """Where the notes start: the newest published release, else the previous git tag."""
+    if releases is not None and releases.is_dir() and (tag := published_in(releases, version)):
+        return tag
     return previous_tag(f"v{version}")
 
 
@@ -101,8 +113,8 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(__doc__ or "")
         return 2
     version, output = argv[1], Path(argv[2])
-    feed_path = Path(argv[3]) if len(argv) == 4 else None
-    notes = render(version, commit_subjects(since_tag(version, feed_path)))
+    releases = Path(argv[3]) if len(argv) == 4 else None
+    notes = render(version, commit_subjects(since_tag(version, releases)))
     output.write_text(notes, encoding="utf-8")
     sys.stdout.write(notes)
     return 0
