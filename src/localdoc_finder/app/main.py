@@ -267,7 +267,7 @@ def build_settings_window(
     path = settings.settings_path()
     window = SettingsWindow(
         make_settings_controller(path, state, updater, on_changed, forget_consent),
-        ModelsController(context, path),
+        ModelsController(context, path, on_changed),
         indexing=indexing,
     )
     window.hotkey_changed.connect(on_hotkey)

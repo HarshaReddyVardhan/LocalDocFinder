@@ -36,7 +36,9 @@ from localdoc_finder.core.models.catalog import (
     ROLES,
 )
 from localdoc_finder.core.models.registry import BETTER_OPTION, FLAG_OK, Report
+from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.core.providers.base import ProviderError
+from localdoc_finder.core.settings import SettingsError
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +69,13 @@ REASON_LABELS = {
     "preferred": "best fit for this PC",
     "fallback: best installed model with the capability": "best installed model that can do it",
 }
+# How the embedder and the chat model share memory, in the user's words.
+PLACEMENT_LABELS = (
+    (PlacementChoice.AUTO, "Automatic: keep both loaded when they fit"),
+    (PlacementChoice.KEEP_BOTH, "Keep both loaded"),
+    (PlacementChoice.EMBED_ON_CPU, "Embed searches on the CPU (chat keeps the GPU)"),
+    (PlacementChoice.SWAP, "Swap models (least memory)"),
+)
 HINT_STRENGTH = 0.6  # how far the explanation under a heading fades toward the background
 _GB = 1024**3
 _MB_PER_GB = 1024
@@ -75,6 +84,7 @@ _KNOWN_ERRORS = (ProviderError, RuntimeError, OSError, ValueError)
 
 class _Signals(QObject):
     report = Signal(object)
+    memory = Signal(object)  # MemoryPlan | None
     health = Signal(str)
     pull_progress = Signal(str, float)
     pull_done = Signal(str)
@@ -130,6 +140,13 @@ def automatic_text(role: str, model: str | None, reason: str) -> str:
     if model and reason not in ("override", "pinned"):
         return f"{AUTOMATIC} ({model})"
     return AUTOMATIC
+
+
+def memory_text(plan: MemoryPlan | None) -> tuple[str, str]:
+    """The plan's one-line summary and, when models swap, what would stop it."""
+    if plan is None:
+        return "", ""
+    return plan.summary(), "\n".join(f"• {tip}" for tip in plan.advice())
 
 
 def hardware_text(report: Report) -> str:
@@ -206,6 +223,7 @@ class ModelsPanel(QWidget):
         self._pool = pool or QThreadPool.globalInstance()
         self._signals = _Signals()
         self._signals.report.connect(self._show_report)
+        self._signals.memory.connect(self._show_memory)
         self._signals.health.connect(self._show_health)
         self._signals.pull_progress.connect(self._on_progress)
         self._signals.pull_done.connect(self._on_pulled)
@@ -243,6 +261,7 @@ class ModelsPanel(QWidget):
         models_tab = QWidget()
         layout = QVBoxLayout(models_tab)
         layout.addLayout(top)
+        layout.addLayout(self._build_memory())
         layout.addWidget(_heading("Which model does each job"))
         layout.addWidget(
             _hint(
@@ -268,6 +287,28 @@ class ModelsPanel(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.addWidget(self.tabs)
 
+    def _build_memory(self) -> QVBoxLayout:
+        """Whether the embedder and the chat model fit together, and how they share memory."""
+        self.memory = QLabel("")
+        self.memory.setWordWrap(True)
+        self.memory_advice = _hint("")
+        self.placement = QComboBox()
+        for choice, label in PLACEMENT_LABELS:
+            self.placement.addItem(label, choice.value)
+        self.placement.activated.connect(self._on_placement)
+        self.swap_notice = QCheckBox("Tell me when the models have to swap")
+        self.swap_notice.clicked.connect(self._on_swap_notice)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Embedder and chat model:"))
+        row.addWidget(self.placement, 1)
+        row.addWidget(self.swap_notice)
+        section = QVBoxLayout()
+        section.addWidget(_heading("Memory"))
+        section.addWidget(self.memory)
+        section.addWidget(self.memory_advice)
+        section.addLayout(row)
+        return section
+
     # ------------------------------------------------------------------ lifecycle
     def activate(self) -> None:
         """Called when the mode is shown: load data and start refreshing the dashboard."""
@@ -288,9 +329,12 @@ class ModelsPanel(QWidget):
 
     def refresh(self) -> None:
         self.status_changed.emit("reading installed models…")
-        self._pool.start(
-            _Job(lambda: self._signals.report.emit(self._controller.report()), self._signals)
-        )
+
+        def work() -> None:
+            self._signals.report.emit(self._controller.report())
+            self._signals.memory.emit(self._controller.memory_plan())
+
+        self._pool.start(_Job(work, self._signals))
         self.refresh_health()
 
     def refresh_health(self) -> None:
@@ -320,6 +364,30 @@ class ModelsPanel(QWidget):
         self._fill_roles(report)
         self._fill_recommendations(report)
         self.status_changed.emit(f"{len(report.rows)} models installed")
+
+    def _show_memory(self, plan: MemoryPlan | None) -> None:
+        summary, advice = memory_text(plan)
+        self.memory.setText(summary)
+        self.memory_advice.setText(advice)
+        self.memory_advice.setVisible(bool(advice))
+        choice = self._controller.placement_choice()
+        self.placement.setCurrentIndex(max(0, self.placement.findData(choice.value)))
+        self.swap_notice.setChecked(self._controller.swap_notice())
+
+    def _on_placement(self, _index: int) -> None:
+        self._save(lambda: self._controller.set_placement(str(self.placement.currentData())))
+
+    def _on_swap_notice(self, enabled: bool) -> None:
+        self._save(lambda: self._controller.set_swap_notice(enabled))
+
+    def _save(self, change: Callable[[], None]) -> None:
+        try:
+            change()
+        except (SettingsError, OSError) as exc:
+            self.status_changed.emit(f"⚠ {exc}")
+            return
+        self.status_changed.emit("saved")
+        self.refresh()
 
     def _fit_once(self, table: QTableWidget) -> None:
         if table not in self._fitted and table.rowCount():

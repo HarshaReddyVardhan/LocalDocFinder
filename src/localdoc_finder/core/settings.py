@@ -496,6 +496,10 @@ class ModelSettings(_Section):
 
     overrides: dict[str, str] = Field(default_factory=dict)  # role -> model name
     refresh_seconds: int = Field(default=3600, gt=0)  # re-discover installed models this often
+    # Whether the embedder stays loaded beside a local chat model (``core.models.residency``):
+    # "auto" keeps both when they fit, else swaps; "embed_on_cpu" leaves the GPU to chat.
+    placement: Literal["auto", "keep_both", "embed_on_cpu", "swap"] = "auto"
+    swap_notice: bool = True  # say once per run when the two models must swap
 
 
 class FeatureSettings(_Section):

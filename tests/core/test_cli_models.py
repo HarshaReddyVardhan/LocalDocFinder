@@ -118,3 +118,24 @@ def test_health_without_a_budget_shows_only_the_spend(
     out = capsys.readouterr().out
     assert "cloud spend     : $0.0000 this month" in out
     assert " of $" not in out
+
+
+def test_the_report_says_whether_the_models_stay_loaded_together(
+    env: Env, wired: FakeOllamaClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["models"]) == 0
+    out = capsys.readouterr().out
+    assert "memory: embedder 1.2 GB + chat 2.2 GB" in out
+    assert "both stay loaded, no swapping" in out
+
+
+def test_an_embedder_saved_as_the_chat_model_is_cleared(
+    env: Env, wired: FakeOllamaClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (env.data_dir / "settings.toml").write_text(
+        '[models.overrides]\nchat = "qwen3-embedding:0.6b"\n', encoding="utf-8"
+    )
+    env.settings.models.overrides["chat"] = "qwen3-embedding:0.6b"
+    assert cli.main(["models"]) == 0
+    assert "chat -> automatic (the saved model cannot serve it)" in capsys.readouterr().out
+    assert settings_file(env)["models"] == {"overrides": {}}

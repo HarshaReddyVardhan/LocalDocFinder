@@ -565,3 +565,19 @@ class TestSkillContextQueries:
         if lock:
             skill_ctx.state.acquire_lock(CHAT_LOCK, "other-process", 60)
         assert skill_ctx.query_on_cpu() is on_cpu
+
+
+class TestSwapNotice:
+    def test_the_first_answer_that_swaps_says_so_once(self, world: World) -> None:
+        first = list(world.gateway.stream(MESSAGES))
+        assert first[0].notice is not None
+        assert "do not fit in memory together" in first[0].notice
+        assert all(c.notice is None for c in first[1:])
+        assert all(c.notice is None for c in world.gateway.stream(MESSAGES))
+
+    def test_no_notice_when_both_fit_or_when_turned_off(self, tmp_path: Path) -> None:
+        fits = World(tmp_path / "a", SMALL_MODELS)
+        assert all(c.notice is None for c in fits.gateway.stream(MESSAGES))
+        off = World(tmp_path / "b")
+        off.gateway.swap_notice = False
+        assert all(c.notice is None for c in off.gateway.stream(MESSAGES))

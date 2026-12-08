@@ -4,18 +4,28 @@ from collections.abc import Callable
 from pathlib import Path
 
 from localdoc_finder.core.health import HealthSnapshot, collect_health, format_health
+from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.models.manager import ModelManager, ProgressCallback
 from localdoc_finder.core.models.registry import ModelRegistry, ReindexNotice, Report
+from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.core.models.starter import StarterPick, pick_starter
 from localdoc_finder.core.providers.ollama import OllamaProvider
+from localdoc_finder.core.settings import SettingsError
+from localdoc_finder.core.settings_io import set_setting
 from localdoc_finder.core.skills.base import SkillContext
 
 
 class ModelsController:
-    def __init__(self, context_factory: Callable[[], SkillContext], settings_path: Path) -> None:
+    def __init__(
+        self,
+        context_factory: Callable[[], SkillContext],
+        settings_path: Path,
+        on_changed: Callable[[], None] = lambda: None,
+    ) -> None:
         self._factory = context_factory
         self._settings_path = settings_path
+        self._on_changed = on_changed  # the app rebuilds its context from the new settings
         self._manager: ModelManager | None = None
         self._context: SkillContext | None = None
 
@@ -76,6 +86,39 @@ class ModelsController:
 
     def set_override(self, role: str, model: str | None) -> None:
         self.manager.set_override(role, model)
+        gateway = self._gateway()
+        if gateway is not None:
+            gateway.forget_placement()  # a bigger or smaller chat model changes what fits
+
+    # ------------------------------------------------------------------ memory placement
+    def _gateway(self) -> LlmGateway | None:
+        gateway = self._factory().extras.get("llm")
+        return gateway if isinstance(gateway, LlmGateway) else None
+
+    def memory_plan(self) -> MemoryPlan | None:
+        """Whether the embedder and the chat model stay loaded together, and why."""
+        gateway = self._gateway()
+        return gateway.memory_plan() if gateway is not None else None
+
+    def placement_choice(self) -> PlacementChoice:
+        return PlacementChoice(self._factory().settings.models.placement)
+
+    def swap_notice(self) -> bool:
+        return self._factory().settings.models.swap_notice
+
+    def set_placement(self, choice: str) -> None:
+        """Save how the two models share memory: ``auto``, ``keep_both``, ``embed_on_cpu``..."""
+        try:
+            chosen = PlacementChoice(choice)
+        except ValueError as exc:
+            raise SettingsError(f"unknown placement {choice!r}") from exc
+        stored = None if chosen is PlacementChoice.AUTO else chosen.value  # the default: unset
+        set_setting(self._settings_path, ["models", "placement"], stored)
+        self._on_changed()
+
+    def set_swap_notice(self, enabled: bool) -> None:
+        set_setting(self._settings_path, ["models", "swap_notice"], None if enabled else False)
+        self._on_changed()
 
     def embed_notice(self, model: str) -> ReindexNotice | None:
         return self.manager.embed_change_notice(model)

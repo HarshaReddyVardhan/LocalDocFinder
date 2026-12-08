@@ -25,6 +25,8 @@ OWNED_OPTIONS = frozenset(
         ("app", "theme"),
         ("embedding", "model"),  # switching re-indexes everything: `ldf models --embedder`
         ("embedding", "dim"),
+        ("models", "placement"),  # the Models tab shows it beside what it means for this PC
+        ("models", "swap_notice"),
         ("privacy", "redact_personal"),
         ("privacy", "mask_ids_locally"),
     }

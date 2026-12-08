@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QPoint, QPointF, Qt, QThreadPool
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QHeaderView, QPushButton
 from tests.core.app.test_app import FakeService
@@ -21,6 +21,7 @@ from localdoc_finder.app.models_panel import (
     ROLE_COLUMN,
     ModelsPanel,
     automatic_text,
+    memory_text,
     reason_text,
     recommendation_text,
     used_for_text,
@@ -428,3 +429,32 @@ def test_recommendations_name_the_role_in_words() -> None:
     assert recommendation_text("embed", "bge-m3", "pull it; re-index required").endswith(
         "(pull it; re-index required)"
     )
+
+
+class TestMemory:
+    def test_the_plan_and_the_choice_are_shown(
+        self, qapp: QApplication, panel: tuple[ModelsPanel, list[str], list[str]]
+    ) -> None:
+        widget, _, _ = panel
+        load(qapp, widget)
+        wait_for(qapp, lambda: widget.memory.text() != "")
+        assert "models swap" in widget.memory.text()  # 1.2 + 6.6 GB of 6.8 GB usable
+        assert "cloud provider" in widget.memory_advice.text()
+        assert widget.placement.currentData() == "auto"
+        assert widget.swap_notice.isChecked()
+
+    def test_choosing_a_placement_and_the_notice_saves_them(
+        self, qapp: QApplication, panel: tuple[ModelsPanel, list[str], list[str]], env: Env
+    ) -> None:
+        widget, messages, _ = panel
+        load(qapp, widget)
+        widget.placement.setCurrentIndex(widget.placement.findData("embed_on_cpu"))
+        widget.placement.activated.emit(widget.placement.currentIndex())
+        widget.swap_notice.click()
+        assert settings_file(env)["models"] == {"placement": "embed_on_cpu", "swap_notice": False}
+        assert "saved" in messages
+        QThreadPool.globalInstance().waitForDone()  # the refresh the save started
+
+
+def test_memory_text_lists_the_advice_as_bullets() -> None:
+    assert memory_text(None) == ("", "")

@@ -21,6 +21,7 @@ from localdoc_finder.core.extractors.ocr import WindowsOcr
 from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.models.catalog import ROLE_RERANKER, load_catalog
 from localdoc_finder.core.models.registry import ModelRegistry
+from localdoc_finder.core.models.residency import PlacementChoice
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import DocTypeLookup, PrivacyFilter
 from localdoc_finder.core.providers.ollama import OllamaProvider
@@ -208,6 +209,8 @@ def build_skill_context(
         owner=owner,
         refresh_seconds=settings.models.refresh_seconds,
     )
+    gateway.placement_choice = PlacementChoice(settings.models.placement)
+    gateway.swap_notice = settings.models.swap_notice
     store = open_read_only_store(settings, state)
     scope = build_scope(settings)
     cloud = build_cloud(

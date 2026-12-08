@@ -46,6 +46,10 @@ _ONE_SHOT_LEASE_SECONDS = 180  # a one-shot call renews this while it streams
 _LEASE_REFRESH_SECONDS = 30  # renew the lock at most this often, not on every token
 _NOTICE_REASON_MAX = 120  # longest provider error shown in a fallback notice
 _PLACEMENT_TTL_SECONDS = 60.0  # the placement is asked on every search: plan it this often
+SWAP_NOTICE = (
+    "the embedder and {model} do not fit in memory together, so each answer waits for a model "
+    "to load; Settings → Models shows how to avoid it"
+)
 
 
 class ChatBlockedError(RuntimeError):
@@ -114,6 +118,8 @@ class LlmGateway:
         # Optional rewrite of what a *local* model is sent (e.g. mask IDs); cloud has its own.
         self.local_filter: Callable[[list[Message]], list[Message]] | None = None
         self.placement_choice = PlacementChoice.AUTO
+        self.swap_notice = True  # tell the user once per run that models must swap
+        self._swap_noticed = False
         self._placement: tuple[float, Placement] | None = None  # (planned at, placement)
 
     # ------------------------------------------------------------------ model choice
@@ -344,10 +350,11 @@ class LlmGateway:
         """
         target = target or self.target(role, local_only=local_only)
         streamed = False
+        notice = self._swap_notice(target)
         try:
             for chunk in self._stream_target(messages, target, session):
+                yield replace(chunk, notice=notice) if notice and not streamed else chunk
                 streamed = True
-                yield chunk
             return
         except (ProviderError, ChatBlockedError) as exc:
             if streamed or not self._may_fall_back(target, exc):
@@ -359,6 +366,15 @@ class LlmGateway:
             for chunk in answer:
                 yield replace(chunk, notice=notice) if first else chunk
                 first = False
+
+    def _swap_notice(self, target: ChatTarget) -> str | None:
+        """Once per run, the first local answer that has to swap models says so."""
+        if not target.local or not self.swap_notice or self._swap_noticed:
+            return None
+        if self.placement() is not Placement.SWAP:
+            return None
+        self._swap_noticed = True
+        return SWAP_NOTICE.format(model=target.model)
 
     @staticmethod
     def _may_fall_back(target: ChatTarget, exc: Exception) -> bool:

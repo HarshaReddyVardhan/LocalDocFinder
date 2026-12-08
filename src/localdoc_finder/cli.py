@@ -38,9 +38,12 @@ from localdoc_finder.core.features import enabled_features, is_enabled
 from localdoc_finder.core.health import collect_health, format_health
 from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.logging_setup import configure_logging
+from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.models.hardware import probe_hardware
 from localdoc_finder.core.models.manager import ModelChangeError, ModelManager
+from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.models.report import format_report
+from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.base import ProviderError
@@ -183,7 +186,23 @@ def cmd_models(settings: Settings, args: argparse.Namespace) -> int:
         for role in manager.drop_unsuitable_overrides():
             out(f"{role} -> automatic (the saved model cannot serve it)")
         out(format_report(manager.registry.report()))
+        out(format_memory_plan(memory_plan_for(settings, manager.registry)))
     return EXIT_OK
+
+
+def memory_plan_for(settings: Settings, registry: ModelRegistry) -> MemoryPlan:
+    """The plan as the app would make it: chat counts as cloud only when routed there always."""
+    cloud = settings.cloud
+    chat_local = not (cloud.active and cloud.policy(ROLE_CHAT) == "cloud")
+    return registry.memory_plan(
+        chat_local=chat_local, choice=PlacementChoice(settings.models.placement)
+    )
+
+
+def format_memory_plan(plan: MemoryPlan) -> str:
+    lines = ["", f"memory: {plan.summary()}"]
+    lines += [f"  - {tip}" for tip in plan.advice()]
+    return "\n".join(lines)
 
 
 def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
