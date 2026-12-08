@@ -9,6 +9,11 @@ corpus cannot answer, and ``not: [...]`` lists paths that must stay out of the t
 runs twice, through the full search pipeline and through the vector leg alone, so the embedder's
 quality is not mixed up with keyword and filename effects. ``--calibrate`` reports the cosine
 similarities of true hits against negatives, the input for a per-model similarity floor.
+
+``--ask`` also runs every query through the Ask skill and scores the *answers*: was the expected
+file among the packed sources, did the answer contain the facts listed in ``answer_has``, are its
+citations real, did unanswerable questions get "Not found", and how long it took. ``--judge``
+adds a faithfulness score from the local chat model.
 """
 
 import logging
@@ -27,11 +32,16 @@ import yaml
 from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet, NullOcr, OcrEngine
 from localdoc_finder.core.indexer import Indexer
+from localdoc_finder.core.llm import ChatBlockedError, LlmGateway, NoChatModelError
+from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.providers.base import EmbedKind
+from localdoc_finder.core.prompt_safety import fence_for
+from localdoc_finder.core.providers.base import EmbedKind, Message, ProviderError
+from localdoc_finder.core.rag import Source, format_sources
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.settings import PowerSettings, Settings
+from localdoc_finder.core.skills.ask import AskSkill
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill
 from localdoc_finder.core.store.lance import CHUNKS, LanceStore
@@ -55,6 +65,7 @@ class EvalQuery:
     expect: tuple[str, ...] = ()
     not_expected: tuple[str, ...] = ()
     expect_none: bool = False  # nothing in the corpus answers it
+    answer_has: tuple[str, ...] = ()  # facts a correct answer contains (``--ask`` only)
 
     @property
     def positive(self) -> bool:
@@ -90,10 +101,31 @@ class LegScore:
 
 
 @dataclass
+class AnswerScore:
+    """Quality of the generated answers (``--ask``). A metric is ``None`` when no query could
+    measure it (no ``answer_has``, no ``expect_none``, no judge), so "n/a" is not read as 0."""
+
+    queries: int = 0
+    source_recall: float | None = None  # expected file among the sources packed into the prompt
+    fact_hit_rate: float | None = None  # share of ``answer_has`` facts found in the answer
+    citation_validity: float | None = None  # answers citing at least one source, all real
+    not_found_accuracy: float | None = None  # unanswerable questions correctly refused
+    false_refusal_rate: float | None = None  # answerable questions wrongly refused
+    faithfulness: float | None = None  # judge: share of claims the sources support
+    p50_seconds: float = 0.0
+    p90_seconds: float = 0.0
+    no_source: list[str] = field(default_factory=list)
+    missed_facts: list[str] = field(default_factory=list)
+    bad_citations: list[str] = field(default_factory=list)
+    answered_anyway: list[str] = field(default_factory=list)
+
+
+@dataclass
 class ModelResult:
     model: str
     full: LegScore = field(default_factory=LegScore)
     vector: LegScore = field(default_factory=LegScore)
+    answers: AnswerScore | None = None
     index_seconds: float = 0.0
     p50_ms: float = 0.0
     files: int = 0
@@ -136,9 +168,12 @@ def _query(item: object) -> EvalQuery:
         _strings(item.get("expect")),
         _strings(item.get("not")),
         bool(item.get("expect_none", False)),
+        _strings(item.get("answer_has")),
     )
     if query.positive == query.expect_none:
         raise EvaluationError(f"every query needs either 'expect' or 'expect_none': {item!r}")
+    if query.answer_has and query.expect_none:
+        raise EvaluationError(f"'answer_has' contradicts 'expect_none': {item!r}")
     return query
 
 
@@ -146,7 +181,8 @@ def load_spec(path: Path) -> EvalSpec:
     """Read ``queries.yaml``: ``corpus`` directories, ``models`` and ``queries``.
 
     A query has ``q`` and either ``expect`` (relevant path substrings) or ``expect_none: true``,
-    plus optional ``not`` (path substrings that must not reach the top 5).
+    plus optional ``not`` (path substrings that must not reach the top 5) and ``answer_has``
+    (facts, as case-insensitive substrings, that a correct ``--ask`` answer contains).
     """
     try:
         raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -261,7 +297,115 @@ def percentiles(values: Sequence[float]) -> list[float]:
     return [float(v) for v in np.percentile(np.asarray(values), PERCENTILES)]
 
 
+# ---------------------------------------------------------------------- answer metrics
+@dataclass(frozen=True)
+class AnswerRun:
+    """One query's generated answer and what went into it."""
+
+    query: EvalQuery
+    source_paths: Sequence[str]  # files packed into the prompt
+    answer: str
+    not_found: bool
+    cited: int  # distinct real sources the answer cites
+    invalid: int  # distinct cited numbers that match no source
+    seconds: float
+    faithfulness: float | None = None
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def facts_found(answer: str, facts: Sequence[str]) -> int:
+    """How many of ``facts`` the answer contains (case and whitespace do not matter)."""
+    squashed = _squash(answer)
+    return sum(_squash(fact) in squashed for fact in facts)
+
+
+def _mean(values: Sequence[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def score_answers(runs: Sequence[AnswerRun]) -> AnswerScore:
+    """Aggregate per-query answers. Nothing here calls a model."""
+    score = AnswerScore(queries=len(runs))
+    positives = [r for r in runs if r.query.positive]
+    sourced = [1.0 if any(_matches(p, r.query.expect) for p in r.source_paths) else 0.0
+               for r in positives]  # fmt: skip
+    for run, found in zip(positives, sourced, strict=True):
+        if not found:
+            score.no_source.append(run.query.text)
+    score.source_recall = _mean(sourced)
+
+    factual = [r for r in runs if r.query.answer_has]
+    hits = []
+    for run in factual:
+        found = facts_found(run.answer, run.query.answer_has)
+        hits.append(found / len(run.query.answer_has))
+        if found < len(run.query.answer_has):
+            score.missed_facts.append(run.query.text)
+    score.fact_hit_rate = _mean(hits)
+
+    answered = [r for r in runs if not r.not_found]
+    valid = []
+    for run in answered:
+        ok = run.cited > 0 and run.invalid == 0
+        valid.append(1.0 if ok else 0.0)
+        if not ok:
+            score.bad_citations.append(run.query.text)
+    score.citation_validity = _mean(valid)
+
+    unanswerable = [r for r in runs if r.query.expect_none]
+    score.answered_anyway = [r.query.text for r in unanswerable if not r.not_found]
+    score.not_found_accuracy = _mean([1.0 if r.not_found else 0.0 for r in unanswerable])
+    score.false_refusal_rate = _mean([1.0 if r.not_found else 0.0 for r in positives])
+    score.faithfulness = _mean([r.faithfulness for r in runs if r.faithfulness is not None])
+    if runs:
+        seconds = [r.seconds for r in runs]
+        score.p50_seconds = statistics.median(seconds)
+        score.p90_seconds = float(np.percentile(np.asarray(seconds), 90))
+    return score
+
+
+_JUDGE_PROMPT = (
+    "You check an ANSWER against numbered SOURCES. Count the factual claims the answer makes, "
+    "ignoring citation markers like [1], and how many of them the sources support. A claim the "
+    "sources do not state, or contradict, is unsupported. Reply as JSON."
+)
+_JUDGE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "total_claims": {"type": "integer", "minimum": 0},
+        "supported_claims": {"type": "integer", "minimum": 0},
+    },
+    "required": ["total_claims", "supported_claims"],
+}
+
+
+def judge_messages(question: str, answer: str, sources: Sequence[Source]) -> list[Message]:
+    fence = fence_for(answer, *(source.text for source in sources))
+    body = (
+        f"Sources:\n\n{format_sources(sources, fence)}\n\nQuestion: {question}\n\n"
+        f"Answer:\n{fence.wrap(answer)}"
+    )
+    return [Message("system", f"{_JUDGE_PROMPT}\n\n{fence.rule}"), Message("user", body)]
+
+
+def faithfulness_of(verdict: object) -> float | None:
+    """Supported share of the claims in a judge verdict; ``None`` when it is unusable or the
+    answer made no claims. The judge is a model: its output is validated, not trusted."""
+    if not isinstance(verdict, dict):
+        return None
+    total, supported = verdict.get("total_claims"), verdict.get("supported_claims")
+    if not isinstance(total, int) or not isinstance(supported, int) or total <= 0 or supported < 0:
+        return None
+    return min(supported, total) / total
+
+
 # ---------------------------------------------------------------------- harness
+GatewayFactory = Callable[[StateDb, PowerGate], LlmGateway]
+
+
 @dataclass
 class _VectorRun:
     paths: list[str]
@@ -278,7 +422,11 @@ class Evaluator:
         *,
         exclude: Sequence[Path] = (),
         ocr: OcrEngine | None = None,
+        gateway_factory: GatewayFactory | None = None,
+        judge: bool = False,
     ) -> None:
+        self._gateway_factory = gateway_factory  # set: also score the generated answers
+        self._judge = judge
         self._settings = settings
         self._scope = scope
         self._factory = embedder_factory
@@ -374,6 +522,60 @@ class Evaluator:
         result.full = score_leg(full_runs)
         result.vector = score_leg(vector_runs)
         result.p50_ms = statistics.median(timings)
+        if self._gateway_factory is not None:
+            ctx = SkillContext(
+                settings,
+                state,
+                store,
+                embedder,
+                power,
+                extras={"llm": self._gateway_factory(state, power)},
+            )
+            result.answers = self._score_answers(spec, ctx)
+
+    def _score_answers(self, spec: EvalSpec, ctx: SkillContext) -> AnswerScore:
+        ask = AskSkill(ctx)
+        runs: list[AnswerRun] = []
+        for query in spec.queries:
+            started = time.perf_counter()
+            run = ask.prepare(query.text)
+            for _ in run.deltas():
+                pass
+            seconds = time.perf_counter() - started
+            answer = run.result
+            judged = None
+            if self._judge and not answer.not_found:
+                judged = self._faithfulness(ctx, query, answer.answer, answer.sources)
+            runs.append(
+                AnswerRun(
+                    query,
+                    [s.path for s in answer.sources],
+                    answer.answer,
+                    answer.not_found,
+                    len(answer.cited),
+                    len(answer.invalid_citations),
+                    seconds,
+                    judged,
+                )
+            )
+        return score_answers(runs)
+
+    @staticmethod
+    def _faithfulness(
+        ctx: SkillContext, query: EvalQuery, answer: str, sources: Sequence[Source]
+    ) -> float | None:
+        gateway = ctx.extras["llm"]
+        try:
+            verdict = gateway.chat_json(
+                judge_messages(query.text, answer, sources),
+                _JUDGE_SCHEMA,
+                ROLE_CHAT,
+                local_only=True,
+            )
+        except (ProviderError, ChatBlockedError, NoChatModelError):
+            logger.warning("eval: judge failed for %r", query.text, exc_info=True)
+            return None
+        return faithfulness_of(verdict.data)
 
     def _for_model(self, model: str) -> Settings:
         """The settings with ``model`` as the embedder, so its prefixes and floor apply."""
@@ -454,4 +656,36 @@ def format_calibration(results: Sequence[ModelResult]) -> str:
         lines += [r.model, header]
         lines.append(_percentile_row("true hits", r.true_similarities))
         lines.append(_percentile_row("negatives", r.negative_similarities))
+    return "\n".join(lines)
+
+
+def _ratio(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.2f}"
+
+
+def format_answers(results: Sequence[ModelResult]) -> str:
+    """The answer-quality table printed by ``ldf eval --ask``, plus what went wrong."""
+    scored = [r for r in results if r.answers is not None and not r.error]
+    header = (
+        f"{'model':<28} {'sources':>7} {'facts':>6} {'cites':>6} {'NF ok':>7} "
+        f"{'NF bad':>7} {'faith':>6} {'p50 s':>6} {'p90 s':>6}"
+    )
+    lines = [header, "-" * len(header)]
+    for r in scored:
+        a = r.answers
+        assert a is not None
+        lines.append(
+            f"{r.model:<28} {_ratio(a.source_recall):>7} {_ratio(a.fact_hit_rate):>6} "
+            f"{_ratio(a.citation_validity):>6} {_ratio(a.not_found_accuracy):>7} "
+            f"{_ratio(a.false_refusal_rate):>7} {_ratio(a.faithfulness):>6} "
+            f"{a.p50_seconds:>6.1f} {a.p90_seconds:>6.1f}"
+        )
+        for label, items in (
+            ("expected file not in sources", a.no_source),
+            ("facts missing", a.missed_facts),
+            ("bad citations", a.bad_citations),
+            ("answered but should be 'Not found'", a.answered_anyway),
+        ):
+            if items:
+                lines.append(f"    {label}: " + "; ".join(items[:5]))
     return "\n".join(lines)

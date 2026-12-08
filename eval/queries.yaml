@@ -4,6 +4,9 @@
 #   expect : any of these substrings in a result's path counts as a hit
 #   expect_none : true for a question nothing in the corpus answers (any top-5 result is a
 #                 false positive)
+#   answer_has : facts (case-insensitive substrings) a correct answer contains; used by
+#                `ldf eval --ask`, which also checks sources, citations and "Not found"
+#                on expect_none questions (`--judge` adds a faithfulness score)
 #   not    : path substrings that must stay out of the top 5
 # The queries below are about this repo itself plus a small corpus of scanned documents and
 # photos (tests/fixtures/eval_corpus, made by scripts/make_eval_fixtures.py), so the harness

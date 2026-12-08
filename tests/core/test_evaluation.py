@@ -3,10 +3,14 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from tests.core.conftest import CHAT_MODELS, GPU
 from tests.core.fakes import FakeEmbedder
+from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder.core import evaluation as ev
 from localdoc_finder.core.evaluation import (
+    AnswerRun,
+    AnswerScore,
     EvalQuery,
     EvalRun,
     EvalSpec,
@@ -14,6 +18,9 @@ from localdoc_finder.core.evaluation import (
     Evaluator,
     LegScore,
     ModelResult,
+    facts_found,
+    faithfulness_of,
+    format_answers,
     format_calibration,
     format_results,
     is_false_positive,
@@ -22,10 +29,23 @@ from localdoc_finder.core.evaluation import (
     percentiles,
     precision_at,
     rank_of,
+    score_answers,
     score_leg,
 )
+from localdoc_finder.core.llm import LlmGateway
+from localdoc_finder.core.models.catalog import load_catalog
+from localdoc_finder.core.models.registry import ModelRegistry
+from localdoc_finder.core.power import PowerGate
+from localdoc_finder.core.providers.ollama import OllamaProvider
+from localdoc_finder.core.rag import NOT_FOUND
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import EmbeddingProfile, ScopeSettings, Settings
+from localdoc_finder.core.settings import (
+    EmbeddingProfile,
+    EmbeddingSettings,
+    ScopeSettings,
+    Settings,
+)
+from localdoc_finder.core.store.sqlite import StateDb
 
 
 @pytest.fixture
@@ -367,3 +387,183 @@ def test_format_calibration_prints_percentiles_per_model() -> None:
     assert "0.650" in lines[2]
     assert "(none)" in lines[3]
     assert "broken" not in report
+
+
+def run_of(
+    query: EvalQuery,
+    sources: tuple[str, ...] = (),
+    answer: str = "",
+    *,
+    cited: int = 1,
+    invalid: int = 0,
+    seconds: float = 1.0,
+    faithfulness: float | None = None,
+) -> AnswerRun:
+    return AnswerRun(
+        query, sources, answer, answer.startswith(NOT_FOUND), cited, invalid, seconds, faithfulness
+    )
+
+
+class TestAnswerSpec:
+    def test_answer_has_is_loaded(self, tmp_path: Path) -> None:
+        path = tmp_path / "q.yaml"
+        path.write_text(
+            "corpus: [x]\nqueries:\n  - q: a\n    expect: [b]\n    answer_has: [one, Two]\n",
+            encoding="utf-8",
+        )
+        assert load_spec(path).queries[0].answer_has == ("one", "Two")
+
+    def test_answer_has_with_expect_none_is_rejected(self, tmp_path: Path) -> None:
+        path = tmp_path / "q.yaml"
+        path.write_text(
+            "corpus: [x]\nqueries:\n  - q: a\n    expect_none: true\n    answer_has: [x]\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(EvaluationError, match="contradicts"):
+            load_spec(path)
+
+
+class TestAnswerMetrics:
+    def test_facts_ignore_case_and_whitespace(self) -> None:
+        assert facts_found("Backoff  is\nExponential", ["backoff is exponential", "jitter"]) == 1
+
+    def test_scores_every_metric(self) -> None:
+        good = EvalQuery("retry", ("payments.py",), answer_has=("backoff", "jitter"))
+        lost = EvalQuery("rent", ("lease.pdf",), answer_has=("1200",))
+        nothing = EvalQuery("cookies", expect_none=True)
+        invented = EvalQuery("tax", expect_none=True)
+        score = score_answers(
+            [
+                run_of(good, ("D:/a/payments.py",), "Backoff [1]", seconds=1.0, faithfulness=1.0),
+                run_of(lost, ("D:/a/other.md",), NOT_FOUND, cited=0, seconds=2.0),
+                run_of(nothing, (), NOT_FOUND, cited=0, seconds=3.0),
+                run_of(invented, ("x",), "It is 5% [1] [9]", invalid=1, seconds=4.0),
+            ]
+        )
+        assert score.queries == 4
+        assert score.source_recall == 0.5
+        assert score.no_source == ["rent"]
+        assert score.fact_hit_rate == pytest.approx(0.25)  # 1 of 2 facts, then 0 of 1
+        assert score.missed_facts == ["retry", "rent"]
+        assert score.citation_validity == 0.5  # the invented [9] fails the second answer
+        assert score.bad_citations == ["tax"]
+        assert score.not_found_accuracy == 0.5
+        assert score.answered_anyway == ["tax"]
+        assert score.false_refusal_rate == 0.5
+        assert score.faithfulness == 1.0
+        assert score.p50_seconds == pytest.approx(2.5)
+        assert score.p90_seconds == pytest.approx(3.7)
+
+    def test_an_answer_citing_nothing_is_invalid(self) -> None:
+        query = EvalQuery("q", ("a.py",))
+        assert score_answers([run_of(query, ("a.py",), "text", cited=0)]).citation_validity == 0.0
+
+    def test_unmeasurable_metrics_are_none_not_zero(self) -> None:
+        score = score_answers([run_of(EvalQuery("q", ("a.py",)), ("a.py",), "ok [1]")])
+        assert score.fact_hit_rate is None
+        assert score.not_found_accuracy is None
+        assert score.faithfulness is None
+        assert score_answers([]) == AnswerScore()
+
+    @pytest.mark.parametrize(
+        ("verdict", "expected"),
+        [
+            ({"total_claims": 4, "supported_claims": 3}, 0.75),
+            ({"total_claims": 2, "supported_claims": 9}, 1.0),
+            ({"total_claims": 0, "supported_claims": 0}, None),
+            ({"total_claims": "x", "supported_claims": 1}, None),
+            ({"total_claims": 2, "supported_claims": -1}, None),
+            ("garbage", None),
+        ],
+    )
+    def test_faithfulness_validates_the_judge(
+        self, verdict: object, expected: float | None
+    ) -> None:
+        assert faithfulness_of(verdict) == expected
+
+    def test_format_answers_shows_na_and_problems(self) -> None:
+        score = AnswerScore(queries=2, source_recall=1.0, no_source=[], missed_facts=["retry"])
+        table = format_answers(
+            [
+                ModelResult("m", answers=score),
+                ModelResult("plain"),
+                ModelResult("broken", error="x"),
+            ]
+        )
+        assert "n/a" in table
+        assert "facts missing: retry" in table
+        assert "plain" not in table
+        assert "broken" not in table
+
+
+class TestAskEvaluation:
+    def evaluator(
+        self, tmp_path: Path, reply: list[str], verdict: str = "", judge: bool = False
+    ) -> tuple[Evaluator, FakeOllamaClient]:
+        client = FakeOllamaClient(models={k: dict(v) for k, v in CHAT_MODELS.items()})
+        client.chat_reply = reply
+        if verdict:
+            client.chat_json_reply = verdict
+        provider = OllamaProvider(EmbeddingSettings(), client=client, sleep=lambda _s: None)
+
+        def gateway(state: StateDb, power: PowerGate) -> LlmGateway:
+            registry = ModelRegistry(
+                load_catalog(), [provider], state, hardware_probe=lambda: GPU,
+                pinned_embed=EmbeddingSettings().model,
+            )  # fmt: skip
+            return LlmGateway(Settings().chat, registry, provider, state, power)
+
+        settings, scope = settings_and_scope()
+        evaluator = Evaluator(
+            settings, scope, lambda _m: FakeEmbedder(), tmp_path / "eval",
+            gateway_factory=gateway, judge=judge,
+        )  # fmt: skip
+        return evaluator, client
+
+    def spec(self, corpus: Path) -> EvalSpec:
+        return EvalSpec(
+            (corpus,),
+            ("fake",),
+            (
+                EvalQuery(
+                    "retry failed payments after a credit card failure",
+                    ("payments.py",),
+                    answer_has=("retry",),
+                ),
+                EvalQuery("how to bake sourdough bread", expect_none=True),
+            ),
+        )
+
+    def test_scores_the_generated_answers(self, tmp_path: Path, corpus: Path) -> None:
+        evaluator, _ = self.evaluator(tmp_path, ["We retry failed payments [1]."])
+        result = evaluator.evaluate("fake", self.spec(corpus))
+        assert result.error == ""
+        answers = result.answers
+        assert answers is not None
+        assert answers.source_recall == 1.0
+        assert answers.fact_hit_rate == 1.0
+        assert answers.citation_validity == 1.0
+        assert answers.not_found_accuracy == 0.0  # the fake model answers the bread question
+        assert answers.faithfulness is None  # no judge asked
+        assert answers.p50_seconds >= 0
+
+    def test_a_refusing_model_gets_credit_only_on_unanswerable_questions(
+        self, tmp_path: Path, corpus: Path
+    ) -> None:
+        evaluator, _ = self.evaluator(tmp_path, [NOT_FOUND])
+        answers = evaluator.evaluate("fake", self.spec(corpus)).answers
+        assert answers is not None
+        assert answers.not_found_accuracy == 1.0
+        assert answers.false_refusal_rate == 1.0
+        assert answers.fact_hit_rate == 0.0
+
+    def test_the_judge_scores_faithfulness_locally(self, tmp_path: Path, corpus: Path) -> None:
+        verdict = '{"total_claims": 4, "supported_claims": 3}'
+        evaluator, client = self.evaluator(tmp_path, ["We retry [1]."], verdict, judge=True)
+        answers = evaluator.evaluate("fake", self.spec(corpus)).answers
+        assert answers is not None
+        assert answers.faithfulness == 0.75
+        assert sum(kind == "chat" for kind, _ in client.calls) == 4  # 2 answers + 2 judgements
+
+    def test_answers_are_skipped_without_a_gateway(self, tmp_path: Path, corpus: Path) -> None:
+        assert make_evaluator(tmp_path).evaluate("fake", self.spec(corpus)).answers is None

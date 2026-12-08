@@ -27,6 +27,7 @@ from localdoc_finder.core.evaluation import (
     EvalSpec,
     EvaluationError,
     Evaluator,
+    format_answers,
     format_calibration,
     format_results,
     load_spec,
@@ -34,11 +35,13 @@ from localdoc_finder.core.evaluation import (
 from localdoc_finder.core.extractors.ocr import WindowsOcr
 from localdoc_finder.core.features import enabled_features, is_enabled
 from localdoc_finder.core.health import collect_health, format_health
+from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.logging_setup import configure_logging
 from localdoc_finder.core.models.hardware import probe_hardware
 from localdoc_finder.core.models.manager import ModelChangeError, ModelManager
 from localdoc_finder.core.models.report import format_report
 from localdoc_finder.core.ollama_service import ensure_ollama_running
+from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.secrets import KeyringStore, KeyStoreError
@@ -199,6 +202,22 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
             settings.embedding.model_copy(update={"model": model}), host=settings.ollama_host
         )
 
+    if args.judge and not args.ask:
+        raise EvaluationError("--judge needs --ask")
+
+    def gateway_factory(state: StateDb, power: PowerGate) -> LlmGateway:
+        provider = runtime.build_provider(settings)  # local only: no cloud router is attached
+        registry = runtime.build_model_registry(settings, state, provider)
+        return LlmGateway(
+            settings.chat,
+            registry,
+            provider,
+            state,
+            power,
+            owner="eval",
+            refresh_seconds=settings.models.refresh_seconds,
+        )
+
     evaluator = Evaluator(
         settings,
         runtime.build_scope(settings),
@@ -206,12 +225,17 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
         settings.storage.data_dir / "eval",
         exclude=[spec_path],
         ocr=WindowsOcr(settings.images.ocr_max_dimension),
+        gateway_factory=gateway_factory if args.ask else None,
+        judge=args.judge,
     )
     results = []
     for model in models:
         err(f"evaluating {model} ...")
         results.append(evaluator.evaluate(model, spec, reuse=args.reuse))
     out(format_results(results))
+    if args.ask:
+        out("")
+        out(format_answers(results))
     if args.calibrate:
         out("")
         out(format_calibration(results))
@@ -285,7 +309,9 @@ def build_parser() -> argparse.ArgumentParser:
     models.add_argument("--embedder", metavar="MODEL", help="switch the embedder (re-index needed)")
     models.add_argument("--yes", action="store_true", help="confirm the re-index for --embedder")
     sub.add_parser("health", help="queue, VRAM, loaded models and cloud spend")
-    evaluate = sub.add_parser("eval", help="compare embedding models on your own queries")
+    evaluate = sub.add_parser(
+        "eval", help="compare embedding models (and, with --ask, answers) on your own queries"
+    )
     evaluate.add_argument("--spec", default="eval/queries.yaml", help="queries file")
     evaluate.add_argument("--models", nargs="+", help="models to compare (default: the spec's)")
     evaluate.add_argument("--corpus", nargs="+", help="directories to index instead of the spec's")
@@ -294,6 +320,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--calibrate",
         action="store_true",
         help="print cosine-similarity percentiles of true hits vs. negatives",
+    )
+    evaluate.add_argument(
+        "--ask",
+        action="store_true",
+        help="also score generated answers: sources, facts, citations, 'Not found', latency",
+    )
+    evaluate.add_argument(
+        "--judge",
+        action="store_true",
+        help="with --ask: score faithfulness with the local chat model (slow)",
     )
     add_cloud_parsers(sub)
     add_setup_parser(sub)
