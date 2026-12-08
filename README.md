@@ -104,6 +104,8 @@ Narrow a search with filters: `type:pdf`, `type:img`, `type:code`, `ext:docx`, `
 
 Everything else, including folders, file types, models, the hotkey, features, updates and privacy, is in **Settings**: click the gear in the popup, or right-click the tray icon.
 
+**Memory.** Settings → Models → **Memory** says whether the search model (embedder) and the chat model fit in your GPU's memory together (or in RAM without a GPU). When they fit, both stay loaded and answers start right away. When they don't, they swap, and each answer waits a few seconds for a model to load. The tab then suggests a smaller chat model, a cloud model for chat, or embedding searches on the CPU. You can choose **Automatic**, **Keep both loaded**, **Embed searches on the CPU** or **Swap models**. The first answer that has to swap also says so; untick **Tell me when the models have to swap** to stop that. `ldf models` prints the same plan.
+
 ## Cloud models (optional)
 
 Everything works with local models. If you also want a hosted model for harder questions, add one in **Settings → Cloud & Privacy**:
@@ -126,7 +128,9 @@ Routed requests show the same "what will be sent" dialog. Tick **Don't ask again
 
 **If the cloud fails** (rate limit, outage, rejected key, unknown model or a used-up budget) a routed request is answered by the local model instead, with a note saying so. You can turn this off in Settings. A request you made with **Answer better** shows the error instead.
 
-The **Model ▾** button next to **Answer better ☁** switches between your providers' models, favourites included, without opening Settings; **Manage…** opens the Cloud tab.
+The **Model ▾** button next to **Answer better ☁** chooses where Ask & Chat go: **Local model (this PC)**, or one of your providers' models (favourites included). Picking a cloud model sends Ask & Chat to it (the same as **Always use the cloud**); picking the local model brings them back. **Manage…** opens the Cloud tab. If a model is chosen but Ask & Chat still run locally, the Cloud tab says so and offers **Use it for Ask & Chat**.
+
+**Local or cloud: which is better?** Keep the embedder (the search model) local and send chat to the cloud if you want better answers. The embedder reads every file you index, so running it in the cloud would send all your documents out and cost far more. It is also small. Chat is the large model, and cloud chat models answer better. With cloud chat, only the embedder uses your GPU, so nothing has to swap.
 
 The same setup from the command line:
 

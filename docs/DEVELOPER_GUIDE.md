@@ -225,7 +225,7 @@ These invariants come from the product's promises to users. Changes that break t
 | Invariant | Why |
 | --- | --- |
 | Indexing never runs on battery; models are unloaded after work | The app must be invisible on a laptop |
-| The embedder and the chat model are never on the GPU together | Fits 4–8 GB cards without out-of-memory errors |
+| The embedder and the chat model share the GPU only when both fit within 85% of VRAM (`core/models/residency.py`) | Fits 4–8 GB cards without out-of-memory errors; bigger cards skip the swap |
 | Secrets are never indexed or sent to a cloud provider; government and financial IDs are always masked before any cloud call | Privacy cannot depend on configuration |
 | `core/` has no UI imports; front-ends are thin | One tested engine serves the app, CLI and MCP |
 | Extend through registries (`@register`), not core switch statements | New formats, providers and skills are a single new file |

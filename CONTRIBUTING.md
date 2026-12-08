@@ -76,7 +76,7 @@ Small, focused pull requests are reviewed fastest.
 These protect users' privacy and their PCs; a change that breaks one is not merged.
 
 - Indexing never runs on battery, and models are unloaded after work.
-- The embedding model and the chat model are never on the GPU at the same time.
+- The embedding model and the chat model share the GPU only when both fit with headroom (`core/models/residency.py`); otherwise they swap.
 - Secrets are never indexed or sent to a cloud provider. Government and financial ID numbers are always masked before any cloud call.
 - `core/` has no UI imports; the app, CLI and MCP server stay thin.
 - New behaviour is added through registries (`@register`), not by editing core switch statements.

@@ -40,7 +40,7 @@ The installer work (setup wizard, minimal popup, Setup.exe with auto-update) is 
 - Avoid backslashes in Bash heredocs (the tool mangles them); use the Write/Edit tools for files containing regexes or Windows paths.
 
 ## Project invariants (never break; they come from the plan)
-- Indexing never runs on battery. VRAM returns to 0 after work. The embedder and chat LLM are never on the GPU together.
+- Indexing never runs on battery. VRAM returns to 0 after work. The embedder and chat LLM share the GPU only when both fit within 85% of VRAM (`core/models/residency.py`); otherwise they swap, or queries embed on the CPU if the user chose so.
 - Secrets are never indexed and never sent to a cloud provider; government/financial IDs are always masked before any cloud call.
 - `core/` has no UI imports. Front-ends (app, cli, mcp) are thin.
 - Extend by registry (`@register`), not by editing core switch statements.

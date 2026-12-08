@@ -32,7 +32,7 @@ Only `d:\Projects\LocalDoc Finder\indexer_config.py` exists so far, and the user
 `deepseek-r1:8b` isn't used: its long "thinking" output makes interactive chat slow. All model names live in config, so they can be swapped without code changes.
 
 **VRAM rules:**
-- The embedder and the chat LLM are **never on the GPU at the same time.** In chat mode the query embedding runs on the CPU (`num_gpu: 0`, about 100–200 ms), so the GPU belongs to the LLM.
+- The embedder and the chat LLM share the GPU **only when both fit within 85% of VRAM** (`core/models/residency.py`, Settings → Models → Memory). Otherwise the embedder is unloaded before the LLM loads and, in chat mode, the query embedding runs on the CPU (`num_gpu: 0`, about 100–200 ms), so the GPU belongs to the LLM. The user can force swapping or always embed queries on the CPU.
 - Chat LLM: `num_ctx = 8192`. Enable flash attention and a q8 KV cache (`OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`) to save VRAM.
 - Lifecycle: the model **pre-warms** when the user switches to chat mode (an empty request starts the load while they type). It stays loaded with `keep_alive = "10m"` for follow-up questions and is **explicitly unloaded** (`keep_alive=0`) when the window closes, after 10 minutes idle, on unplugging, or when a fullscreen game starts.
 - The indexing worker **never starts while a chat session is active** (a lock row in SQLite).
