@@ -492,6 +492,19 @@ class TestRoutingControls:
         tab.routing.match.activated.emit(tab.routing.match.currentIndex())
         assert controller.settings().cloud.policy("match_scorer") == "auto"
 
+    def test_a_chosen_model_left_on_local_routing_says_so_and_offers_the_fix(
+        self, qapp: QApplication, tab: CloudTab, controller: SettingsController
+    ) -> None:
+        tab.add_provider.click()
+        assert tab.routing.hint_row.isHidden()  # no chat model yet: nothing to point at
+        controller.set_cloud_model("openrouter", "chat", "vendor/big")
+        tab.refresh()
+        assert not tab.routing.hint_row.isHidden()
+        assert "vendor/big" in tab.routing.hint.text()
+        tab.routing.use_cloud.click()
+        assert controller.settings().cloud.policy("chat") == "cloud"
+        assert tab.routing.hint_row.isHidden()
+
     def test_the_fallback_checkbox_shows_and_saves_the_setting(
         self, qapp: QApplication, tab: CloudTab, controller: SettingsController
     ) -> None:
@@ -527,6 +540,10 @@ def switcher(controller: SettingsController) -> CloudSwitcher:
     return CloudSwitcher(controller)
 
 
+def cloud_choices(switcher: CloudSwitcher) -> list[CloudChoice]:
+    return [c for c in switcher.choices() if not c.local]
+
+
 def test_no_provider_means_no_choices(switcher: CloudSwitcher) -> None:
     assert switcher.choices() == []
 
@@ -539,11 +556,11 @@ def test_a_provider_offers_its_chat_model_and_its_favorites(
     controller.set_cloud_model("openrouter", "chat", "vendor/big")
     controller.toggle_favorite("openrouter", "vendor/plain")
     controller.toggle_favorite("openrouter", "vendor/big")  # already the chat model: listed once
-    assert switcher.choices() == [
-        CloudChoice("openrouter", "OpenRouter", "vendor/big", current=True),
+    assert cloud_choices(switcher) == [
+        CloudChoice("openrouter", "OpenRouter", "vendor/big", current=False),
         CloudChoice("openrouter", "OpenRouter", "vendor/plain", current=False),
     ]
-    assert switcher.choices()[0].text == "OpenRouter / vendor/big"
+    assert cloud_choices(switcher)[0].text == "OpenRouter / vendor/big"
 
 
 def test_the_active_provider_comes_first_and_only_its_chat_model_is_current(
@@ -555,7 +572,8 @@ def test_the_active_provider_comes_first_and_only_its_chat_model_is_current(
     controller.set_cloud_model("openrouter", "chat", "vendor/big")
     controller.set_cloud_model("openai", "chat", "gpt-4.1")
     controller.set_active_provider("openai")
-    choices = switcher.choices()
+    controller.set_cloud_routing("chat", "cloud")
+    choices = cloud_choices(switcher)
     assert [(c.provider, c.current) for c in choices] == [("openai", True), ("openrouter", False)]
 
 
@@ -570,7 +588,7 @@ def test_a_provider_without_a_key_or_a_model_is_left_out(
     controller.set_cloud_model("openai", "chat", "gpt-4.1")
     store.delete("openai")  # no key: a request to it could not be sent
     controller.add_provider("gemini", "k3")  # a key, but no model chosen yet
-    assert [c.provider for c in switcher.choices()] == ["openrouter"]
+    assert [c.provider for c in cloud_choices(switcher)] == ["openrouter"]
 
 
 def test_picking_sets_the_chat_model_and_the_active_provider(
@@ -586,7 +604,35 @@ def test_picking_sets_the_chat_model_and_the_active_provider(
     assert cloud.active == "openai"
     assert cloud.providers["openai"].models["chat"] == "gpt-4o"
     # gpt-4o is now the chat model (and also a favorite: listed once); the old one is gone
-    assert switcher.choices() == [CloudChoice("openai", "OpenAI", "gpt-4o", current=True)]
+    assert cloud_choices(switcher) == [CloudChoice("openai", "OpenAI", "gpt-4o", current=True)]
+
+
+def test_picking_a_cloud_model_sends_ask_and_chat_to_it(
+    controller: SettingsController,
+    switcher: CloudSwitcher,
+) -> None:
+    # Regression: the pick saved the model but left routing "local", so nothing reached the cloud.
+    controller.add_provider("openrouter", "k")
+    switcher.choose(CloudChoice("openrouter", "OpenRouter", "vendor/big"))
+    cloud = controller.settings().cloud
+    assert cloud.policy("chat") == "cloud"
+    assert cloud.policy("code_chat") == "cloud"
+
+
+def test_the_local_choice_is_offered_first_and_sends_chat_back_home(
+    controller: SettingsController,
+    switcher: CloudSwitcher,
+) -> None:
+    controller.add_provider("openrouter", "k")
+    controller.set_cloud_model("openrouter", "chat", "vendor/big")
+    local = switcher.choices()[0]
+    assert local.local and local.current  # local is the default routing
+    assert local.text == "Local model (this PC)"
+    switcher.choose(CloudChoice("openrouter", "OpenRouter", "vendor/big"))
+    assert not switcher.choices()[0].current
+    switcher.choose(switcher.choices()[0])
+    assert controller.settings().cloud.policy("chat") == "local"
+    assert controller.settings().cloud.active == "openrouter"  # Answer better still works
 
 
 def test_picking_invalidates_the_context(

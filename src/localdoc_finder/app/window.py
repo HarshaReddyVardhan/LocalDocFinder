@@ -1001,7 +1001,7 @@ class SearchWindow(QWidget):
             except (SettingsError, RuntimeError) as exc:
                 self.status.setText(f"⚠ {exc}")
                 return
-            self.status.setText(f"cloud model: {chosen.text}")
+            self.status.setText(f"chat model: {chosen.text}")
             self._check_cloud_async()  # the tooltip names the new destination
 
     def _model_menu(self, choices: list[CloudChoice]) -> CloudChoice | str | None:

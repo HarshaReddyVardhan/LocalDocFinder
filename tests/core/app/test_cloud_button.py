@@ -439,7 +439,7 @@ def test_picking_a_model_switches_to_it(
     window.show_model_menu()
     assert offered == [[A, B]]
     assert switcher.chosen == [B]
-    assert window.status.text() == "cloud model: Google Gemini / gemini-2.5-flash"
+    assert window.status.text() == "chat model: Google Gemini / gemini-2.5-flash"
 
 
 def test_closing_the_menu_changes_nothing(

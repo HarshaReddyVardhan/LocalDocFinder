@@ -215,7 +215,11 @@ class CloudTab(SettingsTab):
             return
         self.models_title.setText(f"Models for {provider.label or self._active}")
         cloud = self._controller.settings().cloud
-        self.routing.set_policies(cloud.policy(ROLE_CHAT), cloud.policy(ROLE_MATCH_SCORER))
+        self.routing.set_policies(
+            cloud.policy(ROLE_CHAT),
+            cloud.policy(ROLE_MATCH_SCORER),
+            provider.models.get(ROLE_CHAT, ""),
+        )
         self.routing.set_fallback(cloud.fallback_to_local)
         for role, picker in self._pickers():
             picker.set_current(provider.models.get(role, ""))
