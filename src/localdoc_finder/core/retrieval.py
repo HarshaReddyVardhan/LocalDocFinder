@@ -14,6 +14,7 @@ import numpy as np
 
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.base import ProviderError
+from localdoc_finder.core.query_text import keyword_terms
 from localdoc_finder.core.settings import SearchSettings
 from localdoc_finder.core.skills.base import QueryEmbedder
 from localdoc_finder.core.store.lance import CHUNKS, LanceStore, Row
@@ -95,7 +96,7 @@ def hybrid_candidates(
             found.similarity, found.vector_rank = 1.0 - float(row["_distance"]), rank
     except ProviderError:
         logger.info("retrieval: embedding unavailable, using keyword search only")
-    terms = fts_terms(text)
+    terms = fts_terms(keyword_terms(text))  # the embedder keeps the whole question
     if terms:
         for rank, row in enumerate(store.fts_search(table, terms, columns, where, n), 1):
             found = hit(row)

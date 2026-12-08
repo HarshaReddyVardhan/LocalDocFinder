@@ -20,6 +20,7 @@ from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, LlmGateway, N
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.core.prompt_safety import Fence, fence_for
 from localdoc_finder.core.providers.base import Message
+from localdoc_finder.core.query_text import retrieval_text
 from localdoc_finder.core.rag import (
     SOURCE_COLUMNS,
     Source,
@@ -53,6 +54,7 @@ _SESSION_TIME_FORMAT = "%Y-%m-%d %H:%M"
 _RECENT_SESSIONS = 20
 _TRUNCATED = "\n[... document truncated to fit the model's context ...]"
 _MIN_DOC_TOKENS = 200
+_EARLIER_QUESTIONS = 2  # earlier user messages that help retrieve for a follow-up
 
 
 class ChatInput(SkillInput):
@@ -231,7 +233,7 @@ class ChatSkill(Skill):
         """What the reply is about: the pinned documents, else passages found for the message."""
         docs, scratch = self._pinned(session_id)
         pinned = bool(docs) or bool(scratch.strip())
-        sources = [] if pinned else self._retrieved_sources(message)
+        sources = [] if pinned else self._retrieved_sources(message, session_id)
         return _TurnContext(docs, scratch, sources)
 
     def role_for(self, context: "_TurnContext") -> str:
@@ -270,22 +272,24 @@ class ChatSkill(Skill):
         history = trim_history(self.ctx.state.messages(session_id), cfg.history_token_budget)
         return [Message("system", system), *history, Message("user", message)], cut
 
-    def _retrieved_sources(self, message: str) -> list[Source]:
+    def _retrieved_sources(self, message: str, session_id: int) -> list[Source]:
         ctx = self.ctx
         cfg = ctx.settings.chat
+        earlier = [m.content for m in ctx.state.messages(session_id) if m.role == "user"]
+        text = retrieval_text(message, earlier[-_EARLIER_QUESTIONS:])
         candidates = hybrid_candidates(
             ctx.store,
             ctx.embedder,
             ctx.power,
             ctx.settings.search,
             table=CHUNKS,
-            text=message,
+            text=text,
             columns=SOURCE_COLUMNS,
             limit=cfg.retrieve_chunks,
             force_cpu=True,
             min_similarity=ctx.similarity_floor,
         )
-        candidates = rerank_for(ctx, message, candidates)
+        candidates = rerank_for(ctx, text, candidates)
         return build_sources(candidates, cfg.context_token_budget)
 
     # ------------------------------------------------------------------ turns

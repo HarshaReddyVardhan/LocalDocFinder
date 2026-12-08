@@ -162,6 +162,39 @@ def test_keyword_only_when_the_model_server_is_down(
     assert candidates(skill_ctx, "charge_card") == [path]
 
 
+def test_keyword_leg_gets_cleaned_terms_and_the_embedder_the_whole_question(
+    env: Env, skill_ctx: SkillContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    index(env, "a.txt", "alpha beta gamma\n")
+    question = "what is the global hotkey that opens the search window?"
+    embedded: list[str] = []
+    searched: list[str] = []
+    original = skill_ctx.embedder.embed
+    skill_ctx.embedder.embed = lambda texts, kind="doc", cpu=False: (  # type: ignore[method-assign]
+        embedded.extend(texts) or original(texts, kind, cpu)  # type: ignore[arg-type]
+    )
+    real_fts = skill_ctx.store.fts_search
+
+    def spy(table: str, terms: str, *args: object) -> list[dict[str, object]]:
+        searched.append(terms)
+        return real_fts(table, terms, *args)  # type: ignore[arg-type,no-any-return]
+
+    monkeypatch.setattr(skill_ctx.store, "fts_search", spy)
+    candidates(skill_ctx, question)
+    assert embedded == [question]
+    assert searched == ["global hotkey opens search window"]
+
+
+def test_a_question_full_of_stop_words_finds_the_document_with_the_content_words(
+    env: Env, skill_ctx: SkillContext
+) -> None:
+    hotkey = index(env, "settings.txt", "hotkey = ctrl+alt+space opens the search window\n")
+    index(env, "filler.txt", "what is the that which is the and what is the of the that is\n" * 3)
+    index(env, "other.txt", "what is this thing that the is of what the which\n" * 3)
+    question = "what is the global hotkey that opens the search window?"
+    assert candidates(skill_ctx, question)[0] == hotkey
+
+
 def test_works_on_the_documents_table(env: Env, skill_ctx: SkillContext) -> None:
     index(env, "resume.txt", "python developer building payment systems\n" * 3)
     skill_ctx.store.maintain()

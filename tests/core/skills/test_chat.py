@@ -157,6 +157,24 @@ class TestFallbackRetrieval:
         skill.run(ChatInput(message="how do we retry failed payments"))
         assert "retry failed payments" in messages_of(chat)[0]["content"]
 
+    def test_a_follow_up_retrieves_with_the_earlier_question(
+        self, skill: ChatSkill, chat: Chat, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import localdoc_finder.core.skills.chat as chat_module
+
+        seen: list[str] = []
+        real = chat_module.hybrid_candidates
+
+        def spy(*args: object, text: str, **kwargs: object) -> object:
+            seen.append(text)
+            return real(*args, text=text, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(chat_module, "hybrid_candidates", spy)
+        first = skill.run(ChatInput(message="how do we retry failed payments"))
+        skill.run(ChatInput(message="and on battery?", session=first.session_id))
+        assert seen[0] == "how do we retry failed payments"
+        assert seen[1] == "how do we retry failed payments and on battery?"
+
 
 class TestSkillInterface:
     def test_stream_appends_the_session_id(self, skill: ChatSkill, chat: Chat) -> None:
