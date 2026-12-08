@@ -606,6 +606,27 @@ class TestLifecycle:
         w.request_startup_reconcile()  # what run() does first: the downtime sent no events
         assert w.reconcile_due()
 
+    def test_a_stop_request_ends_the_loop_before_the_next_tick(
+        self,
+        env: Env,
+        parts: tuple[Watcher, FakeGate, FakeLauncher, list[int]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An update's before-update hook waits for the watcher: it must not wait a whole tick."""
+        import threading
+
+        w, *_ = parts
+        ticks: list[int] = []
+        monkeypatch.setattr(w, "tick", lambda: ticks.append(1))
+        monkeypatch.setattr(watcher, "TICK_SECONDS", 60)
+        monkeypatch.setattr(watcher, "STOP_POLL_SECONDS", 0.02)
+        thread = threading.Thread(target=w.run, daemon=True)
+        thread.start()
+        request_stop(env.settings.storage.data_dir)
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+        assert ticks == []
+
     def test_a_failing_tick_does_not_stop_the_loop(
         self,
         parts: tuple[Watcher, FakeGate, FakeLauncher, list[int]],

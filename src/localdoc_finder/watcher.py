@@ -38,6 +38,9 @@ from localdoc_finder.core.wiring import build_projects, build_scope, log_dir
 logger = logging.getLogger("watcher")
 
 TICK_SECONDS = 10
+# A stop request (an update, Quit) is a file stat away; checking it every second instead of every
+# tick lets an update's before-update hook finish in about a second instead of ten.
+STOP_POLL_SECONDS = 1.0
 _BELOW_NORMAL = 0x00004000
 _NO_WINDOW = 0x08000000
 _FAILURE_BACKOFF_SECONDS = 600
@@ -322,7 +325,14 @@ class Watcher:
         self.request_startup_reconcile()
         self.start_observers()
         try:
-            while not self._stop.wait(TICK_SECONDS):
+            next_tick = time.monotonic() + TICK_SECONDS
+            while not self._stop.wait(min(STOP_POLL_SECONDS, TICK_SECONDS)):
+                if stop_requested(self.settings.storage.data_dir):
+                    logger.info("stop requested")
+                    break
+                if time.monotonic() < next_tick:
+                    continue
+                next_tick = time.monotonic() + TICK_SECONDS
                 try:
                     self.tick()
                 except Exception:  # keep watching even if one scheduling pass fails
