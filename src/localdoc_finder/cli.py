@@ -209,8 +209,9 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
     def gateway_factory(state: StateDb, power: PowerGate) -> LlmGateway:
         provider = runtime.build_provider(settings)  # local only: no cloud router is attached
         registry = runtime.build_model_registry(settings, state, provider)
+        # Temperature 0: answers must repeat run to run, or a change is lost in sampling noise.
         return LlmGateway(
-            settings.chat,
+            settings.chat.model_copy(update={"temperature": 0.0}),
             registry,
             provider,
             state,
