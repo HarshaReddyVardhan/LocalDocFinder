@@ -23,22 +23,31 @@ models:
 queries:
   - q: where is the list of secret file patterns like .env and pem keys
     expect: [core/settings.py, core/scope.py]
+    answer_has: [".pem", "id_rsa"]
   - q: decide whether indexing is allowed while the laptop is unplugged
     expect: [core/power.py, worker.py]
+    answer_has: ["PowerGate"]
   - q: run OCR with the built-in Windows engine
     expect: [extractors/ocr.py]
+    answer_has: ["winrt"]
   - q: split a markdown file into sections by heading
     expect: [extractors/markdown.py]
+    answer_has: ["heading_sections"]
   - q: extract headings and tables from word documents
     expect: [extractors/docx.py]
+    answer_has: ["table"]
   - q: render scanned pdf pages and OCR them
     expect: [extractors/pdf.py]
+    answer_has: ["pymupdf"]
   - q: register a global keyboard shortcut to open the search window
     expect: [app/hotkey.py]
+    answer_has: ["RegisterHotKey"]
   - q: combine vector and keyword rankings into one list
     expect: [core/retrieval.py, skills/search.py]
+    answer_has: ["hybrid_candidates"]
   - q: wait before processing a file that was just saved
     expect: [watcher.py, store/sqlite.py]
+    answer_has: ["file_debounce_seconds"]
   - q: mask passport and social security numbers before sending text to the cloud
     expect: [privacy/detectors.py, privacy/mask.py, privacy/policy.py]
   - q: score a resume against the requirement checklist
@@ -49,16 +58,20 @@ queries:
     expect: [doctypes/base.py]
   - q: chunk python code by function and class with tree-sitter
     expect: [extractors/code.py]
+    answer_has: ["tree-sitter"]
 
   # Scanned documents and photos: found by their OCR text, never by being "average".
   - q: monthly rent and security deposit for the apartment
     expect: [lease_agreement_scan.pdf]
+    answer_has: ["450"]
     not: [scan_0042.pdf, blank_scan.pdf]
   - q: is a pet allowed in the rented flat
     expect: [lease_agreement_scan.pdf]
+    answer_has: ["cat"]
     not: [scan_0042.pdf, blank_scan.pdf]
   - q: migrate the billing database to postgres
     expect: [whiteboard_photo.jpg]
+    answer_has: ["postgres"]
     not: [scan_0042.pdf, blank_scan.pdf, IMG_2041.jpg]
   - q: sprint planning deadline friday
     expect: [whiteboard_photo.jpg]
@@ -86,3 +99,23 @@ queries:
     expect_none: true
   - q: zebra migration across the serengeti
     expect_none: true
+
+  # Question-style queries: the answer is a fact in the source, checked by ldf eval --ask.
+  - q: how many candidate chunks does search retrieve by default?
+    expect: [core/settings.py]
+    answer_has: ["60"]
+  - q: what happens to indexing when the laptop is on battery?
+    expect: [core/power.py, core/settings.py]
+    answer_has: ["battery"]
+  - q: how many seconds does the watcher wait after a file is saved before indexing it?
+    expect: [core/settings.py, watcher.py]
+    answer_has: ["30"]
+  - q: what is the global hotkey that opens the search window?
+    expect: [core/settings.py, app/hotkey.py]
+    answer_has: ["ctrl+alt+space"]
+  - q: what are the default weights of the vector and keyword scores in search ranking?
+    expect: [core/settings.py]
+    answer_has: ["0.7", "0.3"]
+  - q: is chat with the local model allowed on battery by default?
+    expect: [core/settings.py, core/power.py]
+    answer_has: ["chat_on_battery"]
