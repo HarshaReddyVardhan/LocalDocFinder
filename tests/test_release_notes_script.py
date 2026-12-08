@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).parents[1] / "scripts" / "release_notes.py"
 spec = importlib.util.spec_from_file_location("release_notes", SCRIPT)
 assert spec and spec.loader
@@ -26,6 +28,45 @@ def test_user_facing_commits_are_grouped_and_housekeeping_is_dropped() -> None:
     assert "## Faster" in notes
     assert "release 0.3.2" not in notes
     assert "readme" not in notes
+
+
+def test_notes_start_at_the_newest_published_version() -> None:
+    feed = {
+        "Assets": [
+            {"Version": "0.3.1", "Type": "Full"},
+            {"Version": "0.3.10", "Type": "Delta"},
+            {"Version": "0.3.2", "Type": "Full"},
+            {"Version": "junk"},
+        ]
+    }
+    assert release_notes.last_published(feed, "0.4.1") == "v0.3.10"  # numeric, not text order
+
+
+def test_the_version_being_released_is_not_its_own_start() -> None:
+    feed = {"Assets": [{"Version": "0.4.1"}, {"Version": "0.3.2"}]}
+    assert release_notes.last_published(feed, "0.4.1") == "v0.3.2"
+
+
+def test_an_empty_or_odd_feed_has_no_published_version() -> None:
+    assert release_notes.last_published({}, "0.4.1") is None
+    assert release_notes.last_published({"Assets": "x"}, "0.4.1") is None
+    assert release_notes.last_published({"Assets": [{"Version": "0.4.1"}]}, "0.4.1") is None
+
+
+def test_an_unreadable_feed_falls_back_to_the_previous_tag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    feed = tmp_path / "releases.win.json"
+    feed.write_text("{not json", encoding="utf-8")
+    monkeypatch.setattr(release_notes, "previous_tag", lambda current: f"before-{current}")
+    assert release_notes.since_tag("1.0.0", feed) == "before-v1.0.0"
+    assert release_notes.since_tag("1.0.0", None) == "before-v1.0.0"
+
+
+def test_a_readable_feed_wins_over_the_tags(tmp_path: Path) -> None:
+    feed = tmp_path / "releases.win.json"
+    feed.write_text('{"Assets": [{"Version": "0.3.2"}]}', encoding="utf-8-sig")
+    assert release_notes.since_tag("0.4.1", feed) == "v0.3.2"
 
 
 def test_a_release_without_user_facing_commits_says_so() -> None:

@@ -113,7 +113,9 @@ if ($RepoUrl) {
 # The notes become the GitHub release body and the app's "What's new" dialog.
 $notesFile = Join-Path $root "build\release-notes.md"
 New-Item -ItemType Directory -Force -Path (Split-Path $notesFile) | Out-Null
-Run $python @("scripts\release_notes.py", $Version, $notesFile)
+# Start the notes at the newest published release (the feed downloaded above), so a tag that was
+# never released does not hide its changes; without the feed the script uses the previous tag.
+Run $python @("scripts\release_notes.py", $Version, $notesFile, "Releases\releases.win.json")
 Run $vpk @("pack", "--packId", "LocalDocFinder", "--packVersion", $Version,
     "--packDir", "dist\LocalDocFinder", "--mainExe", "LocalDocFinder.exe",
     "--packTitle", "LocalDoc Finder", "--runtime", "win-x64", "--icon", "packaging\localdoc_finder.ico",
