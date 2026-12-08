@@ -32,7 +32,7 @@ from localdoc_finder.core.indexing_control import IndexingControl
 from localdoc_finder.core.models.benchmark import BenchKind, Verdict, judge
 from localdoc_finder.core.settings import SettingsError
 from localdoc_finder.core.settings_schema import OptionSpec, editable_options
-from localdoc_finder.core.updates import UpdateKind, UpdateOutcome
+from localdoc_finder.core.updates import DOWNLOADED_PERCENT, UpdateKind, UpdateOutcome
 
 KEY_PROMPT_TITLE = "API key"
 THEME_LABELS = {"system": "Follow Windows", "light": "Light", "dark": "Dark"}
@@ -249,17 +249,26 @@ class ModelsTab(SettingsTab):
 
 
 class _CheckSignals(QObject):
-    done = Signal(object)  # UpdateOutcome
+    found = Signal(object)  # UpdateOutcome of the quick look, shown before any download
+    progress = Signal(int)  # download percentage
+    done = Signal(object)  # the final UpdateOutcome
 
 
 class _CheckJob(QRunnable):
+    """Find first and say so at once; only then download (which may take minutes)."""
+
     def __init__(self, controller: SettingsController, signals: _CheckSignals) -> None:
         super().__init__()
         self._controller = controller
         self._signals = signals
 
     def run(self) -> None:
-        self._signals.done.emit(self._controller.check_now())
+        found = self._controller.find_update()
+        if found.kind is not UpdateKind.AVAILABLE:
+            self._signals.done.emit(found)
+            return
+        self._signals.found.emit(found)
+        self._signals.done.emit(self._controller.download_update(self._signals.progress.emit))
 
 
 class UpdatesTab(SettingsTab):
@@ -267,13 +276,19 @@ class UpdatesTab(SettingsTab):
         super().__init__(controller)
         self._pool = pool or QThreadPool.globalInstance()
         self._signals = _CheckSignals()
+        self._signals.found.connect(self._show_found)
+        self._signals.progress.connect(self._show_progress)
         self._signals.done.connect(self._show_outcome)
+        self._found_version = ""
         self.auto_check = QCheckBox("Check for updates automatically")
         self.check_now = QPushButton("Check now")
         self.restart = QPushButton("Restart to update")
         self.restart.setVisible(False)
         self.result = QLabel("")
         self.result.setWordWrap(True)
+        self.download_bar = QProgressBar()
+        self.download_bar.setRange(0, DOWNLOADED_PERCENT)
+        self.download_bar.setVisible(False)
         self.notes = QTextBrowser()  # the release notes of a downloaded update
         self.notes.setOpenExternalLinks(True)
         self.notes.setVisible(False)
@@ -281,6 +296,7 @@ class UpdatesTab(SettingsTab):
         layout.addWidget(self.auto_check)
         layout.addWidget(self.check_now)
         layout.addWidget(self.result)
+        layout.addWidget(self.download_bar)
         layout.addWidget(self.notes)
         layout.addWidget(self.restart)
         layout.addStretch(1)
@@ -300,8 +316,25 @@ class UpdatesTab(SettingsTab):
         self.result.setText("Checking…")
         self._pool.start(_CheckJob(self._controller, self._signals))
 
+    def _show_found(self, outcome: UpdateOutcome) -> None:
+        """Seconds after the click: the release exists; the download is starting (or running)."""
+        self._found_version = outcome.version or ""
+        self.result.setText(outcome.message)
+        self.download_bar.setVisible(True)
+        self._show_progress(outcome.progress or 0)
+
+    def _show_progress(self, percent: int) -> None:
+        self.download_bar.setValue(percent)
+        if percent >= DOWNLOADED_PERCENT:  # Velopack is now rebuilding the package from the delta
+            self.download_bar.setRange(0, 0)  # busy, with no percentage to show
+            self.result.setText(f"Preparing version {self._found_version}…")
+        else:
+            self.result.setText(f"Downloading version {self._found_version}… {percent}%")
+
     def _show_outcome(self, outcome: UpdateOutcome) -> None:
         self.check_now.setEnabled(True)
+        self.download_bar.setVisible(False)
+        self.download_bar.setRange(0, DOWNLOADED_PERCENT)
         self.result.setText(outcome.message)
         ready = outcome.kind is UpdateKind.READY
         self.restart.setVisible(ready)

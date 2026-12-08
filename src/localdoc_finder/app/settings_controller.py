@@ -371,11 +371,20 @@ class SettingsController:
     def set_auto_check(self, enabled: bool) -> None:
         set_setting(self._path, ["updates", "auto_check"], enabled)
 
-    def check_now(self) -> UpdateOutcome:
-        """Look for an update and download it; may take a while, so call it off the UI thread."""
+    def find_update(self) -> UpdateOutcome:
+        """Look for a newer release (seconds; uses the network, so call it off the UI thread)."""
         if self._updater is None:
             return UpdateOutcome(UpdateKind.NOT_CONFIGURED, NO_UPDATES)
-        return self._updater.check()
+        return self._updater.find()
+
+    def download_update(self, progress: Callable[[int], None]) -> UpdateOutcome:
+        """Download the release ``find_update`` found, or join the download already running.
+
+        May take minutes: call it off the UI thread.
+        """
+        if self._updater is None:
+            return UpdateOutcome(UpdateKind.NOT_CONFIGURED, NO_UPDATES)
+        return self._updater.download(progress)
 
     def restart_to_update(self) -> None:
         if self._updater is None:

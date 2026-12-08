@@ -176,8 +176,9 @@ def test_speed_tests_and_update_check(env: Env, controller: SettingsController) 
     result = BenchResult("m", BenchKind.CHAT, 20.0, 1.0)
     record_result(env.state, result)
     assert controller.speed_tests() == [result]
-    outcome = controller.check_now()
+    outcome = controller.find_update()
     assert (outcome.kind, outcome.message) == (UpdateKind.NOT_CONFIGURED, NO_UPDATES)
+    assert controller.download_update(lambda _percent: None).kind is UpdateKind.NOT_CONFIGURED
     assert app_version()
 
 
@@ -398,6 +399,49 @@ def test_updates_tab_offers_a_restart_when_an_update_is_ready(
     assert window.updates.result.text() == "Version 1.1.0 is ready. Restart to update."
     window.updates.restart.click()
     assert len(manager.applied) == 1
+
+
+def test_updates_tab_shows_the_release_before_the_download_ends(
+    qapp: QApplication, env: Env, keys: FakeKeys, models: ModelsController
+) -> None:
+    import threading
+
+    finish = threading.Event()
+
+    class SlowDownload(FakeUpdateManager):
+        def download_updates(self, info: object, progress: object = None) -> None:
+            assert callable(progress)
+            progress(30)
+            finish.wait(5)
+            progress(100)
+
+    updater = Updater(
+        "https://github.com/x/y", state=env.state, factory=lambda _url: SlowDownload()
+    )
+    controller = SettingsController(
+        env.data_dir / "settings.toml", env.state, keys, updater=updater
+    )
+    window = SettingsWindow(controller, models)
+    tab = window.updates
+    tab.check_now.click()
+    wait_for(qapp, lambda: "30%" in tab.result.text())
+    assert tab.result.text() == "Downloading version 1.1.0… 30%"
+    assert not tab.download_bar.isHidden()
+    assert not tab.check_now.isEnabled()
+    finish.set()
+    wait_for(qapp, lambda: not tab.restart.isHidden())
+    assert tab.download_bar.isHidden()
+    assert tab.result.text() == "Version 1.1.0 is ready. Restart to update."
+
+
+def test_updates_tab_says_preparing_after_the_download(
+    qapp: QApplication, window: SettingsWindow
+) -> None:
+    tab = window.updates
+    tab._found_version = "1.1.0"
+    tab._show_progress(100)
+    assert tab.result.text() == "Preparing version 1.1.0…"
+    assert tab.download_bar.maximum() == 0  # busy: rebuilding the package has no percentage
 
 
 def test_restart_without_an_updater_is_refused(
