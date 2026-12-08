@@ -119,6 +119,7 @@ class AnswerScore:
     missed_facts: list[str] = field(default_factory=list)
     bad_citations: list[str] = field(default_factory=list)
     answered_anyway: list[str] = field(default_factory=list)
+    wrongly_refused: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -359,6 +360,7 @@ def score_answers(runs: Sequence[AnswerRun]) -> AnswerScore:
     unanswerable = [r for r in runs if r.query.expect_none]
     score.answered_anyway = [r.query.text for r in unanswerable if not r.not_found]
     score.not_found_accuracy = _mean([1.0 if r.not_found else 0.0 for r in unanswerable])
+    score.wrongly_refused = [r.query.text for r in positives if r.not_found]
     score.false_refusal_rate = _mean([1.0 if r.not_found else 0.0 for r in positives])
     score.faithfulness = _mean([r.faithfulness for r in runs if r.faithfulness is not None])
     if runs:
@@ -686,6 +688,7 @@ def format_answers(results: Sequence[ModelResult]) -> str:
             ("facts missing", a.missed_facts),
             ("bad citations", a.bad_citations),
             ("answered but should be 'Not found'", a.answered_anyway),
+            ("answered 'Not found' but answerable", a.wrongly_refused),
         ):
             if items:
                 lines.append(f"    {label}: " + "; ".join(items[:5]))

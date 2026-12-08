@@ -450,6 +450,7 @@ class TestAnswerMetrics:
         assert score.not_found_accuracy == 0.5
         assert score.answered_anyway == ["tax"]
         assert score.false_refusal_rate == 0.5
+        assert score.wrongly_refused == ["rent"]
         assert score.faithfulness == 1.0
         assert score.p50_seconds == pytest.approx(2.5)
         assert score.p90_seconds == pytest.approx(3.7)
@@ -482,7 +483,13 @@ class TestAnswerMetrics:
         assert faithfulness_of(verdict) == expected
 
     def test_format_answers_shows_na_and_problems(self) -> None:
-        score = AnswerScore(queries=2, source_recall=1.0, no_source=[], missed_facts=["retry"])
+        score = AnswerScore(
+            queries=2,
+            source_recall=1.0,
+            no_source=[],
+            missed_facts=["retry"],
+            wrongly_refused=["rent"],
+        )
         table = format_answers(
             [
                 ModelResult("m", answers=score),
@@ -492,6 +499,7 @@ class TestAnswerMetrics:
         )
         assert "n/a" in table
         assert "facts missing: retry" in table
+        assert "answered 'Not found' but answerable: rent" in table
         assert "plain" not in table
         assert "broken" not in table
 
