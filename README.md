@@ -153,7 +153,9 @@ ldf cloud status
 
 ## Updating
 
-LocalDoc Finder checks for updates at start and once a day, downloads only what changed, and offers **Restart to update** from the tray.
+LocalDoc Finder checks for updates at start and once a day, downloads only what changed, and offers **Restart to update** from the tray and the search popup. **Settings → Updates → Check now** says within seconds whether there is a new version, then shows the download's progress.
+
+After the download, preparing the update can take a minute or more, because Windows Defender scans every file of the rebuilt package. If it is slow on your PC, you can add `%LOCALAPPDATA%\LocalDocFinder` (the app's install folder, not your documents) to Defender's exclusions under **Windows Security → Virus & threat protection → Manage settings → Exclusions**. Only do this if you trust the app's source.
 
 ## Uninstalling
 
