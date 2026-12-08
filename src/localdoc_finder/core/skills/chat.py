@@ -28,6 +28,7 @@ from localdoc_finder.core.rag import (
     is_code_heavy,
 )
 from localdoc_finder.core.relevance import keywords, reduce_to_relevant
+from localdoc_finder.core.rerank import rerank_for
 from localdoc_finder.core.retrieval import hybrid_candidates
 from localdoc_finder.core.skills.ask import gateway_of, privacy_of
 from localdoc_finder.core.skills.base import (
@@ -284,6 +285,7 @@ class ChatSkill(Skill):
             force_cpu=True,
             min_similarity=ctx.similarity_floor,
         )
+        candidates = rerank_for(ctx, message, candidates)
         return build_sources(candidates, cfg.context_token_budget)
 
     # ------------------------------------------------------------------ turns

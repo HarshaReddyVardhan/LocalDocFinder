@@ -132,7 +132,7 @@ class TestRendering:
     ) -> None:
         widget, _, _ = panel
         load(qapp, widget)
-        reranker, chat = role_row(widget, "reranker"), role_row(widget, "chat")
+        reranker, chat = role_row(widget, "caption"), role_row(widget, "chat")
         assert widget.roles.isRowHidden(reranker)
         assert not widget.roles.isRowHidden(chat)
         widget.show_unused.setChecked(True)
@@ -412,8 +412,12 @@ def test_automatic_names_the_model_it_picks() -> None:
     assert automatic_text("embed", "bge-m3", "pinned") == "bge-m3"  # the index has one model
 
 
+def test_reranking_is_a_used_job() -> None:
+    assert used_for_text(["reranker"]) == "Reranking"
+
+
 def test_used_for_marks_jobs_no_feature_uses() -> None:
-    assert used_for_text(["chat", "reranker"]) == "Answers, Reranking (not used yet)"
+    assert used_for_text(["chat", "caption"]) == "Answers, Image captions (not used yet)"
     assert used_for_text([]) == "—"
 
 

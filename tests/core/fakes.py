@@ -1,6 +1,6 @@
 """Shared test doubles for the indexing and search pipelines."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -105,3 +105,18 @@ class FakeCloudInner:
 
     def estimate_cost(self, model: str, usage: Usage) -> float:
         return (usage.prompt_tokens + usage.completion_tokens) / 1000.0  # $1 per 1k tokens
+
+
+@dataclass
+class FakeReranker:
+    """Reranker with no model: ``score_fn`` rates each text; records what it was asked."""
+
+    score_fn: Callable[[str], float] = lambda text: 0.5
+    error: Exception | None = None
+    calls: list[tuple[str, list[str], bool]] = field(default_factory=list)
+
+    def score(self, query: str, texts: Sequence[str], *, cpu: bool = False) -> list[float]:
+        self.calls.append((query, list(texts), cpu))
+        if self.error is not None:
+            raise self.error
+        return [self.score_fn(t) for t in texts]

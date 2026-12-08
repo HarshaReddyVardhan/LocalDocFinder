@@ -2,10 +2,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tests.core.conftest import GPU
 from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS
+from localdoc_finder.core.models.catalog import load_catalog
+from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.secrets import MemoryKeyStore
 from localdoc_finder.core.settings import ImageSettings, ScopeSettings, Settings, StorageSettings
@@ -240,3 +243,54 @@ class TestOpenStoreApproval:
             runtime.open_store(second, state, self.provider(second))
             assert state.get_meta("model_id") == "other-model"
             assert state.get_meta(EMBEDDER_APPROVED_KEY) is None
+
+
+class TestRerankerWiring:
+    def build(self, tmp_path: Path, installed: dict[str, dict[str, object]], **search: object):  # type: ignore[no-untyped-def]
+        from localdoc_finder.core.settings import SearchSettings
+
+        settings = make_settings(tmp_path, search=SearchSettings(**search))  # type: ignore[arg-type]
+        with StateDb(tmp_path / "state.db") as state:
+            provider = make_provider(settings, FakeOllamaClient(models=installed))
+            registry = ModelRegistry(load_catalog(), [provider], state, hardware_probe=lambda: GPU)
+            return runtime.build_reranker(settings, registry)
+
+    def test_off_by_default(self, tmp_path: Path) -> None:
+        assert self.build(tmp_path, {"llama3.2": {"caps": ["completion"]}}) is None
+
+    def test_built_from_the_reranker_role_when_enabled(self, tmp_path: Path) -> None:
+        reranker = self.build(
+            tmp_path, {"llama3.2": {"caps": ["completion"], "size": 2 * 1024**3}}, rerank=True
+        )
+        assert reranker is not None
+
+    def test_no_installed_model_means_no_reranker(self, tmp_path: Path) -> None:
+        assert self.build(tmp_path, {}, rerank=True) is None
+
+    def test_unreachable_ollama_at_startup_means_no_reranker(self, tmp_path: Path) -> None:
+        from localdoc_finder.core.providers.base import ProviderUnavailableError
+        from localdoc_finder.core.settings import SearchSettings
+
+        class Down:
+            name = "ollama"
+
+            def list_models(self) -> list[object]:
+                raise ProviderUnavailableError("ollama unavailable")
+
+        settings = make_settings(tmp_path, search=SearchSettings(rerank=True))
+        with StateDb(tmp_path / "state.db") as state:
+            registry = ModelRegistry(
+                load_catalog(),
+                [Down()],
+                state,
+                hardware_probe=lambda: GPU,  # type: ignore[list-item]
+            )
+            assert runtime.build_reranker(settings, registry) is None
+
+    def test_the_reranker_has_its_own_bounded_client(self, tmp_path: Path) -> None:
+        reranker = self.build(
+            tmp_path, {"llama3.2": {"caps": ["completion"], "size": 2 * 1024**3}}, rerank=True
+        )
+        assert reranker is not None
+        timeout = reranker._client._client.timeout
+        assert timeout.read == 20.0 + 60.0 and timeout.connect == 5.0

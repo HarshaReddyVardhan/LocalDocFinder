@@ -39,6 +39,7 @@ from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.prompt_safety import fence_for
 from localdoc_finder.core.providers.base import EmbedKind, Message, ProviderError
 from localdoc_finder.core.rag import Source, format_sources
+from localdoc_finder.core.rerank import RERANKER_KEY, Reranker
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.settings import PowerSettings, Settings
 from localdoc_finder.core.skills.ask import AskSkill
@@ -404,6 +405,7 @@ def faithfulness_of(verdict: object) -> float | None:
 
 # ---------------------------------------------------------------------- harness
 GatewayFactory = Callable[[StateDb, PowerGate], LlmGateway]
+RerankerFactory = Callable[[StateDb], Reranker | None]
 
 
 @dataclass
@@ -423,9 +425,11 @@ class Evaluator:
         exclude: Sequence[Path] = (),
         ocr: OcrEngine | None = None,
         gateway_factory: GatewayFactory | None = None,
+        reranker_factory: RerankerFactory | None = None,
         judge: bool = False,
     ) -> None:
         self._gateway_factory = gateway_factory  # set: also score the generated answers
+        self._reranker_factory = reranker_factory  # set: Ask reranks, as with search.rerank
         self._judge = judge
         self._settings = settings
         self._scope = scope
@@ -523,14 +527,11 @@ class Evaluator:
         result.vector = score_leg(vector_runs)
         result.p50_ms = statistics.median(timings)
         if self._gateway_factory is not None:
-            ctx = SkillContext(
-                settings,
-                state,
-                store,
-                embedder,
-                power,
-                extras={"llm": self._gateway_factory(state, power)},
-            )
+            extras: dict[str, Any] = {"llm": self._gateway_factory(state, power)}
+            reranker = self._reranker_factory(state) if self._reranker_factory else None
+            if reranker is not None:
+                extras[RERANKER_KEY] = reranker
+            ctx = SkillContext(settings, state, store, embedder, power, extras=extras)
             result.answers = self._score_answers(spec, ctx)
 
     def _score_answers(self, spec: EvalSpec, ctx: SkillContext) -> AnswerScore:

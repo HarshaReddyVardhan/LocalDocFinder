@@ -10,7 +10,9 @@ match_scorer = ["qwen3.5:9b", "qwen3:8b", "qwen2.5:7b", "llama3.2"]
 code_chat = ["qwen2.5-coder:7b", "qwen3.5:9b", "qwen2.5:7b"]
 summarizer = ["qwen2.5:7b", "llama3.2", "qwen3.5:9b"]
 caption = ["qwen2.5vl:3b"]
-reranker = ["dengcao/Qwen3-Reranker-0.6B:Q8_0"]
+# A small instruct model judged yes/no works today; the dedicated Qwen3 reranker GGUF returns
+# identical log-probabilities for every token in current Ollama builds, so it stays second.
+reranker = ["llama3.2", "dengcao/Qwen3-Reranker-0.6B:Q8_0"]
 
 [models."qwen3-embedding:0.6b"]
 vram_mb = 1200

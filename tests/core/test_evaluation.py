@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from tests.core.conftest import CHAT_MODELS, GPU
-from tests.core.fakes import FakeEmbedder
+from tests.core.fakes import FakeEmbedder, FakeReranker
 from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder.core import evaluation as ev
@@ -564,6 +564,20 @@ class TestAskEvaluation:
         assert answers is not None
         assert answers.faithfulness == 0.75
         assert sum(kind == "chat" for kind, _ in client.calls) == 4  # 2 answers + 2 judgements
+
+    def test_ask_reranks_when_a_reranker_is_given(self, tmp_path: Path, corpus: Path) -> None:
+        evaluator, _ = self.evaluator(tmp_path, ["We retry failed payments [1]."])
+        reranker = FakeReranker()
+        settings = evaluator._settings
+        evaluator._settings = settings.model_copy(
+            update={"search": settings.search.model_copy(update={"rerank": True})}
+        )
+        evaluator._reranker_factory = lambda _state: reranker
+        answers = evaluator.evaluate("fake", self.spec(corpus)).answers
+        assert answers is not None
+        assert [query for query, _texts, _cpu in reranker.calls] == [
+            q.text for q in self.spec(corpus).queries
+        ]
 
     def test_answers_are_skipped_without_a_gateway(self, tmp_path: Path, corpus: Path) -> None:
         assert make_evaluator(tmp_path).evaluate("fake", self.spec(corpus)).answers is None

@@ -56,10 +56,10 @@ ROLE_LABELS: dict[str, tuple[str, str]] = {
     ROLE_CODE_CHAT: ("Answers about code", "Ask and Chat when the question is about code"),
     ROLE_CAPTION: ("Image captions", "Not used by any feature yet"),
     ROLE_SUMMARIZER: ("Summaries", "Not used by any feature yet"),
-    ROLE_RERANKER: ("Reranking", "Not used by any feature yet"),
+    ROLE_RERANKER: ("Reranking", "Reorders top results in Search, Ask and Chat when enabled"),
 }
 # Jobs no feature asks for yet: hidden unless asked for, so the table shows only what runs.
-UNUSED_ROLES = frozenset({ROLE_CAPTION, ROLE_SUMMARIZER, ROLE_RERANKER})
+UNUSED_ROLES = frozenset({ROLE_CAPTION, ROLE_SUMMARIZER})
 # The registry's short reasons, said in words a user knows.
 REASON_LABELS = {
     "pinned": "changing it rebuilds the index",

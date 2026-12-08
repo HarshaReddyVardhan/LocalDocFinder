@@ -607,6 +607,17 @@ class SearchSettings(_Section):
     # left out of the vector leg: their embedding is near the average and matched everything.
     # They are still found by keyword and by file name.
     min_content_chars: int = Field(default=20, ge=0)
+    # A model re-reads the top candidates against the query (needs a model for the reranker
+    # role). Off until `ldf eval` shows it helps on your files.
+    rerank: bool = False
+    # Search is type-as-you-go: reranking it costs one small-LLM call per candidate and loads
+    # that LLM beside the embedder. Only used when `rerank` is on too.
+    rerank_search: bool = False
+    rerank_top_n: int = Field(default=20, gt=0)
+    rerank_blend: float = Field(
+        default=0.6, ge=0, le=1
+    )  # share of the model's verdict in the score
+    rerank_timeout_seconds: float = Field(default=20.0, gt=0)  # past this the retrieval order stays
 
 
 class AppSettings(_Section):

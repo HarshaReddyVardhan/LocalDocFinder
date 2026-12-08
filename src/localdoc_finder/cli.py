@@ -44,6 +44,7 @@ from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.providers.ollama import OllamaProvider
+from localdoc_finder.core.rerank import Reranker
 from localdoc_finder.core.secrets import KeyringStore, KeyStoreError
 from localdoc_finder.core.settings import Settings, SettingsError, load_settings
 from localdoc_finder.core.setup.flow import SetupError
@@ -218,6 +219,10 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
             refresh_seconds=settings.models.refresh_seconds,
         )
 
+    def reranker_factory(state: StateDb) -> Reranker | None:
+        registry = runtime.build_model_registry(settings, state, runtime.build_provider(settings))
+        return runtime.build_reranker(settings, registry)
+
     evaluator = Evaluator(
         settings,
         runtime.build_scope(settings),
@@ -226,6 +231,7 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
         exclude=[spec_path],
         ocr=WindowsOcr(settings.images.ocr_max_dimension),
         gateway_factory=gateway_factory if args.ask else None,
+        reranker_factory=reranker_factory if args.ask else None,
         judge=args.judge,
     )
     results = []

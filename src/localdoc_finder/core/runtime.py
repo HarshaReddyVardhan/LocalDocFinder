@@ -8,6 +8,7 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -18,12 +19,14 @@ from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet
 from localdoc_finder.core.extractors.image import OllamaCaptioner
 from localdoc_finder.core.extractors.ocr import WindowsOcr
 from localdoc_finder.core.llm import LlmGateway
-from localdoc_finder.core.models.catalog import load_catalog
+from localdoc_finder.core.models.catalog import ROLE_RERANKER, load_catalog
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import DocTypeLookup, PrivacyFilter
 from localdoc_finder.core.providers.ollama import OllamaProvider
+from localdoc_finder.core.providers.ollama_rerank import LogprobReranker, build_client
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
+from localdoc_finder.core.rerank import RERANKER_KEY
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.secrets import KeyringStore, KeyStore, KeyStoreError
 from localdoc_finder.core.settings import Settings
@@ -161,6 +164,21 @@ def build_cloud(
     return CloudContext(privacy, consent, CloudRouter(settings.cloud, provider, registry), provider)
 
 
+def build_reranker(settings: Settings, registry: ModelRegistry) -> LogprobReranker | None:
+    """The local reranker, when ``search.rerank`` is on and a model for the role is installed."""
+    if not settings.search.rerank:
+        return None
+    # Unreachable providers are skipped inside refresh (a quick connect failure), never raised.
+    registry.refresh_if_stale(settings.models.refresh_seconds)
+    model = registry.resolve(ROLE_RERANKER).model
+    if model is None:
+        logger.info("rerank: no model installed for the reranker role; keeping retrieval order")
+        return None
+    budget = settings.search.rerank_timeout_seconds
+    client = build_client(settings.ollama_host, budget)
+    return LogprobReranker(client, model, budget_seconds=budget)
+
+
 def build_skill_context(
     settings: Settings,
     state: StateDb,
@@ -206,19 +224,18 @@ def build_skill_context(
             cache.append(build_extractors(settings, scope, provider))
         return cache[0]
 
+    extras: dict[str, Any] = {
+        "provider": provider,
+        "models": registry,
+        "llm": gateway,
+        "scope": scope,
+        "privacy": cloud.privacy,
+        "cloud": cloud,
+        "documents": DocumentLoader(store, scope, extractors),
+    }
+    reranker = build_reranker(settings, registry)
+    if reranker is not None:
+        extras[RERANKER_KEY] = reranker
     return SkillContext(
-        settings=settings,
-        state=state,
-        store=store,
-        embedder=provider,
-        power=power,
-        extras={
-            "provider": provider,
-            "models": registry,
-            "llm": gateway,
-            "scope": scope,
-            "privacy": cloud.privacy,
-            "cloud": cloud,
-            "documents": DocumentLoader(store, scope, extractors),
-        },
+        settings=settings, state=state, store=store, embedder=provider, power=power, extras=extras
     )

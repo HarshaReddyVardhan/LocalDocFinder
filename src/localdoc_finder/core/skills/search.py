@@ -27,6 +27,7 @@ from localdoc_finder.core.ranking import (
     rank_files,
     term_coverage,
 )
+from localdoc_finder.core.rerank import rerank_for
 from localdoc_finder.core.retrieval import hybrid_candidates
 from localdoc_finder.core.skills.base import (
     UI_LIST,
@@ -257,6 +258,8 @@ class SearchSkill(Skill):
             force_cpu=self.ctx.query_on_cpu(),
             min_similarity=floor,
         )
+        if cfg.rerank_search:  # slow: off unless asked for
+            candidates = rerank_for(self.ctx, parsed.text, candidates)
         files: dict[str, FileEvidence] = {}
         best_rows: dict[str, Row] = {}
         chunk_counts: dict[str, int] = {}

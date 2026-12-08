@@ -163,7 +163,7 @@ src/localdoc_finder/
     extractors/    one module per format, registered with @register_extractor
     skills/        search, ask, chat, match (registered with @register)
     doctypes/ sources/ providers/ privacy/ match/ models/ setup/ store/
-    settings.py scope.py file_kinds.py power.py secrets.py rag.py retrieval.py hooks.py ...
+    settings.py scope.py file_kinds.py power.py secrets.py rag.py retrieval.py rerank.py hooks.py ...
 tests/             mirrors the package; shared fixtures in tests/core/conftest.py and fakes.py
 eval/              queries for ldf eval (comparing embedding models)
 packaging/         PyInstaller spec, entry points, icon generator
@@ -198,6 +198,8 @@ Scope is decided in `core/scope.py` (`ScopePolicy.is_valid_file`), cheapest chec
 | NVIDIA, 8 GB+ VRAM | `qwen3-embedding:0.6b` | `qwen3.5:9b` |
 
 The catalog lives in `core/models/models_catalog.toml`.
+
+**Reranking** (`core/rerank.py`, off by default): with `search.rerank = true` and a model for the `reranker` role (`llama3.2` first), a local yes/no judge re-reads the top `rerank_top_n` hybrid candidates and its score is blended (`rerank_blend`) into Ask and Chat ranking, and into Search only when `search.rerank_search` is also on (one LLM call per candidate, so not for type-as-you-go). It runs before any chat model loads, frees its model afterwards, and never goes to a cloud provider.
 
 ## 6. Configuration
 

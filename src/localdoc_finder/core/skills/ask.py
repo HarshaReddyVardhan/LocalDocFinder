@@ -24,6 +24,7 @@ from localdoc_finder.core.rag import (
     format_citations,
     is_code_heavy,
 )
+from localdoc_finder.core.rerank import rerank_for
 from localdoc_finder.core.retrieval import Candidate, hybrid_candidates
 from localdoc_finder.core.skills.base import (
     UI_PANEL,
@@ -181,6 +182,8 @@ class AskSkill(Skill):
             force_cpu=True,  # the GPU belongs to the LLM
             min_similarity=ctx.similarity_floor,
         )
+        # Before any chat model loads, and on the local side only: the cloud never sees this.
+        candidates = rerank_for(ctx, parsed.text or question, candidates)
         sources = build_sources(candidates, chat_cfg.context_token_budget)
         role = self._role(sources)
         # The privacy rule follows the role that will really answer: code-heavy context goes to
