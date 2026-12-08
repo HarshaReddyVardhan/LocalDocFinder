@@ -18,6 +18,7 @@ POLL_INTERVAL_MS = 60 * 60 * 1000  # "is a day up?" is checked hourly; the check
 
 
 class _Signals(QObject):
+    found = Signal(str)  # version of a release that is now downloading
     done = Signal(object)  # UpdateOutcome
 
 
@@ -29,15 +30,24 @@ class _CheckJob(QRunnable):
 
     def run(self) -> None:
         try:
-            outcome = self._updater.check()
+            outcome = self._find_then_download()
         except Exception as exc:  # worker boundary: whatever happens, the scheduler must hear back
             logger.exception("updates: the check crashed")
             outcome = UpdateOutcome(UpdateKind.FAILED, f"Could not check for updates: {exc}")
         self._signals.done.emit(outcome)
 
+    def _find_then_download(self) -> UpdateOutcome:
+        found = self._updater.find()
+        if found.kind is not UpdateKind.AVAILABLE:
+            return found
+        self._signals.found.emit(found.version or "")
+        return self._updater.download()
+
 
 class UpdateScheduler(QObject):
+    found = Signal(str)  # version of a release found and now downloading
     ready = Signal(str)  # version of a downloaded update
+    failed = Signal()  # the check or download failed; the next tick tries again
 
     def __init__(
         self,
@@ -55,6 +65,7 @@ class UpdateScheduler(QObject):
         self._busy = False
         self._announced: str | None = None
         self._signals = _Signals()
+        self._signals.found.connect(self.found)
         self._signals.done.connect(self._on_done)
         self._timer = QTimer(self)
         self._timer.setInterval(poll_interval_ms)
@@ -80,3 +91,5 @@ class UpdateScheduler(QObject):
         if outcome.kind is UpdateKind.READY and outcome.version != self._announced:
             self._announced = outcome.version
             self.ready.emit(outcome.version or "")
+        elif outcome.kind is UpdateKind.FAILED:
+            self.failed.emit()

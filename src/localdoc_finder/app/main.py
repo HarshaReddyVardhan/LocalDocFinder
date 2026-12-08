@@ -69,6 +69,7 @@ EXIT_BAD_SETTINGS = 2
 
 TRAY_ICON_FILE = Path(__file__).with_name("assets") / "icon.png"  # drawn by packaging/make_icon.py
 APP_USER_MODEL_ID = "LocalDocFinder.App"
+RESTART_TO_UPDATE = "Restart to update"
 
 
 def tray_icon() -> QIcon:
@@ -274,7 +275,22 @@ def build_settings_window(
     return window
 
 
+def announce_download(restart_action: QAction, version: str) -> None:
+    """The tray menu says an update is on its way while it downloads (which may take minutes)."""
+    restart_action.setText(f"Downloading update {version}…")
+    restart_action.setEnabled(False)
+    restart_action.setVisible(True)
+
+
+def withdraw_download(restart_action: QAction) -> None:
+    """A failed download leaves nothing to restart into (a ready update stays offered)."""
+    if not restart_action.isEnabled():
+        restart_action.setVisible(False)
+
+
 def announce_update(tray: QSystemTrayIcon, restart_action: QAction, version: str) -> None:
+    restart_action.setText(RESTART_TO_UPDATE)
+    restart_action.setEnabled(True)
     restart_action.setVisible(True)
     tray.showMessage(
         "LocalDoc Finder",
@@ -537,8 +553,8 @@ def run_app(app: QApplication, settings: Settings, args: argparse.Namespace) -> 
             "Run setup again…",
             lambda: run_setup_wizard(settings, state, updater=updater, on_changed=settings_changed),
         )
-        restart_action = menu.addAction("Restart to update", updater.restart_to_update)
-        restart_action.setVisible(False)  # shown once an update has been downloaded
+        restart_action = menu.addAction(RESTART_TO_UPDATE, updater.restart_to_update)
+        restart_action.setVisible(False)  # shown once an update is found
         menu.addAction("Quit", app.quit)
         app.aboutToQuit.connect(window.shutdown)  # every way of quitting unloads the models
         tray.setContextMenu(menu)
@@ -559,6 +575,8 @@ def run_app(app: QApplication, settings: Settings, args: argparse.Namespace) -> 
             return EXIT_OK
         OllamaStartup(settings.ollama_host, tray).start()
         scheduler = UpdateScheduler(updater, auto_check_enabled(settings.settings_path()))
+        scheduler.found.connect(lambda version: announce_download(restart_action, version))
+        scheduler.failed.connect(lambda: withdraw_download(restart_action))
         scheduler.ready.connect(
             lambda version: on_update_ready(tray, restart_action, updater, version)
         )

@@ -122,7 +122,7 @@ def test_a_crashing_check_still_clears_the_busy_flag(qapp: QApplication) -> None
         def due(self) -> bool:
             return True
 
-        def check(self) -> object:
+        def find(self) -> object:
             raise MemoryError("native layer blew up")
 
     scheduler = UpdateScheduler(Exploding(), lambda: True, startup_delay_ms=10**9)  # type: ignore[arg-type]
@@ -176,3 +176,56 @@ def test_whats_new_dialog_renders_the_notes(qapp: QApplication) -> None:
     assert "Faster search" in dialog.notes.toPlainText()
     assert "1.1.0" in dialog.windowTitle()
     assert NO_NOTES in WhatsNewDialog("1.1.0", "  ").notes.toPlainText()
+
+
+def test_a_found_release_is_announced_before_it_downloads(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    scheduler, _ = scheduler_for(tmp_path, FakeManager("1.1.0"))
+    events: list[str] = []
+    scheduler.found.connect(lambda version: events.append(f"found {version}"))
+    scheduler.ready.connect(lambda version: events.append(f"ready {version}"))
+    scheduler.tick()
+    wait_for(qapp, lambda: len(events) == 2)
+    assert events == ["found 1.1.0", "ready 1.1.0"]
+
+
+def test_a_failed_download_is_reported(qapp: QApplication, tmp_path: Path) -> None:
+    class Broken(FakeManager):
+        def download_updates(self, info: object, progress: object = None) -> None:
+            raise OSError("disk full")
+
+    scheduler, _ = scheduler_for(tmp_path, Broken("1.1.0"))
+    failures: list[int] = []
+    scheduler.failed.connect(lambda: failures.append(1))
+    scheduler.tick()
+    wait_for(qapp, lambda: bool(failures))
+    assert not scheduler._busy
+
+
+def test_the_tray_says_downloading_then_restart(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(QSystemTrayIcon, "showMessage", lambda *_a: None)
+    menu = QMenu()
+    action = menu.addAction(app_main.RESTART_TO_UPDATE)
+    action.setVisible(False)
+    app_main.announce_download(action, "1.1.0")
+    assert action.isVisible()
+    assert not action.isEnabled()  # nothing to restart into yet
+    assert action.text() == "Downloading update 1.1.0…"
+    app_main.announce_update(QSystemTrayIcon(), action, "1.1.0")
+    assert action.isEnabled()
+    assert action.text() == app_main.RESTART_TO_UPDATE
+
+
+def test_a_failed_download_hides_the_tray_entry_but_not_a_ready_one(qapp: QApplication) -> None:
+    menu = QMenu()
+    action = menu.addAction(app_main.RESTART_TO_UPDATE)
+    app_main.announce_download(action, "1.1.0")
+    app_main.withdraw_download(action)
+    assert not action.isVisible()
+    action.setEnabled(True)
+    action.setVisible(True)  # an update that is already downloaded
+    app_main.withdraw_download(action)
+    assert action.isVisible()
