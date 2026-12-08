@@ -738,3 +738,17 @@ def test_quitting_from_the_tray_unloads_the_models(
     assert shutdowns == [1]
     qapp.aboutToQuit.emit()  # the connection was dropped with the window: no second call
     assert shutdowns == [1]
+
+
+def test_a_downloaded_update_is_offered_in_the_header(
+    window: tuple[SearchWindow, FakeService, list[object]],
+) -> None:
+    win, *_ = window
+    assert win.update_button.isHidden()
+    restarts: list[int] = []
+    win.restart_requested.connect(lambda: restarts.append(1))
+    win.offer_update("1.1.0")
+    assert not win.update_button.isHidden()
+    assert win.update_button.text() == "Restart to update to 1.1.0"
+    win.update_button.click()
+    assert restarts == [1]

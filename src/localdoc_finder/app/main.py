@@ -314,6 +314,24 @@ def on_update_ready(
         updater.restart_to_update()
 
 
+def start_update_scheduler(
+    updater: Updater,
+    settings: Settings,
+    tray: QSystemTrayIcon,
+    restart_action: QAction,
+    window: SearchWindow,
+) -> UpdateScheduler:
+    """Daily background checks; the tray and the popup say when an update downloads and is ready."""
+    scheduler = UpdateScheduler(updater, auto_check_enabled(settings.settings_path()))
+    scheduler.found.connect(lambda version: announce_download(restart_action, version))
+    scheduler.failed.connect(lambda: withdraw_download(restart_action))
+    scheduler.ready.connect(window.offer_update)  # before the dialog, which may block
+    scheduler.ready.connect(lambda version: on_update_ready(tray, restart_action, updater, version))
+    window.restart_requested.connect(updater.restart_to_update)
+    scheduler.start()
+    return scheduler
+
+
 class OllamaStartup(QObject):
     """Starts Ollama in the background at launch (it may take seconds); warns if it cannot.
 
@@ -574,13 +592,9 @@ def run_app(app: QApplication, settings: Settings, args: argparse.Namespace) -> 
             leave_without_terms(hotkey, tray)
             return EXIT_OK
         OllamaStartup(settings.ollama_host, tray).start()
-        scheduler = UpdateScheduler(updater, auto_check_enabled(settings.settings_path()))
-        scheduler.found.connect(lambda version: announce_download(restart_action, version))
-        scheduler.failed.connect(lambda: withdraw_download(restart_action))
-        scheduler.ready.connect(
-            lambda version: on_update_ready(tray, restart_action, updater, version)
+        _scheduler = start_update_scheduler(  # held: a collected scheduler stops checking
+            updater, settings, tray, restart_action, window
         )
-        scheduler.start()
         if is_frozen():
             start_watcher()  # a fresh install has had no logon yet; a no-op if one is running
         if args.show:

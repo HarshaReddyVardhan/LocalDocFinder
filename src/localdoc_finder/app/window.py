@@ -345,6 +345,7 @@ class _CallJob(QRunnable):
 class SearchWindow(QWidget):
     settings_requested = Signal()  # the gear in the header: the app owns the Settings window
     cloud_settings_requested = Signal()  # "Manage…" in the model menu: Settings on its Cloud tab
+    restart_requested = Signal()  # "Restart to update" in the header: the app owns the updater
 
     def __init__(
         self,
@@ -521,11 +522,16 @@ class SearchWindow(QWidget):
             "", "settingsButton", "Settings", self.open_settings
         )
         self.settings_button.setIcon(settings_icon(self._scheme))
+        self.update_button = self._header_button(  # hidden until an update is downloaded
+            "", "updateButton", "", self.restart_requested.emit
+        )
+        self.update_button.setVisible(False)
         close = self._header_button("✕", "close", "Close (Esc)", self.dismiss)
         header = QHBoxLayout()
         header.setSpacing(6)
         header.addWidget(self.mode_bar)
         header.addStretch(1)  # empty header space is where the card is dragged from
+        header.addWidget(self.update_button)
         header.addWidget(self.tab_hint)
         header.addSpacing(6)
         header.addWidget(self.settings_button)
@@ -570,6 +576,12 @@ class SearchWindow(QWidget):
         self.choose_model: Callable[[list[CloudChoice]], CloudChoice | str | None] = (
             self._model_menu
         )
+
+    def offer_update(self, version: str) -> None:
+        """Keep a downloaded update in view until the user restarts (the tray balloon fades)."""
+        self.update_button.setText(f"Restart to update to {version}")
+        self.update_button.setToolTip("Restart LocalDoc Finder to install the downloaded update")
+        self.update_button.setVisible(True)
 
     def open_settings(self) -> None:
         """Hide the popup (it stays on top) and ask the app for the Settings window."""

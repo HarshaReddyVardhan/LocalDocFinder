@@ -169,6 +169,8 @@ QPushButton#close, QPushButton#settingsButton {{ background:transparent;
 QPushButton#settingsButton {{ icon-size:16px; }}
 QPushButton#settingsButton:hover {{ background:{button_hover}; color:{fg}; }}
 QPushButton#settingsButton:pressed {{ background:{button_down}; }}
+QPushButton#updateButton {{ background:{accent}; color:#ffffff; border:none;
+    border-radius:13px; padding:4px 12px; font-size:12px; font-weight:600; }}
 QPushButton#close:hover {{ background:{danger}; color:#ffffff; }}
 QPushButton#close:pressed {{ background:{danger_down}; color:#ffffff; }}
 QFrame#tabHint {{ background:{chip}; border-radius:11px; }}
