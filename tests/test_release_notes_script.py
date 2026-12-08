@@ -1,4 +1,5 @@
 import importlib.util
+import io
 from pathlib import Path
 
 import pytest
@@ -83,3 +84,35 @@ def test_a_release_without_user_facing_commits_says_so() -> None:
     assert release_notes.FALLBACK in release_notes.render(
         "0.4.0", ["chore: bump", "not conventional"]
     )
+
+
+def test_git_output_is_read_as_utf8_whatever_the_console_code_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Regression: on Windows the locale decoded git's UTF-8, so arrows came out garbled.
+    calls: list[dict[str, object]] = []
+
+    def fake_run(args: list[str], **kwargs: object) -> object:
+        calls.append(kwargs)
+        stdout = "feat: Settings → Models ▾\n".encode().decode(str(kwargs.get("encoding")))
+        return type("Done", (), {"stdout": stdout})()
+
+    monkeypatch.setattr(release_notes.subprocess, "run", fake_run)
+    assert release_notes.commit_subjects("v1.0.0") == ["feat: Settings → Models ▾"]
+    release_notes.previous_tag("v1.0.1")
+    assert all(call["encoding"] == "utf-8" for call in calls)
+
+
+def test_echoing_the_notes_survives_a_cp1252_build_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252")
+    monkeypatch.setattr(release_notes.sys, "stdout", console)
+    monkeypatch.setattr(release_notes, "commit_subjects", lambda since: ["fix: Model ▾ → cloud"])
+    monkeypatch.setattr(release_notes, "since_tag", lambda version, releases: None)
+    notes = tmp_path / "notes.md"
+    assert release_notes.main(["release_notes.py", "1.2.3", str(notes)]) == 0
+    console.flush()
+    assert "Model ▾ → cloud" in notes.read_text(encoding="utf-8")
+    assert b"Model ? ? cloud" in raw.getvalue()

@@ -10,6 +10,7 @@ then start at the newest *published* version, so a tag whose build failed and wa
 does not swallow its changes. Without a usable folder they start at the previous git tag.
 """
 
+import io
 import json
 import re
 import subprocess
@@ -61,6 +62,7 @@ def previous_tag(current: str) -> str | None:
         ["git", "describe", "--tags", "--abbrev=0", "--exclude", current, "HEAD"],
         capture_output=True,
         text=True,
+        encoding="utf-8",  # git writes UTF-8; the Windows locale would garble it
         check=False,
     )
     return result.stdout.strip() or None
@@ -72,6 +74,7 @@ def commit_subjects(since: str | None) -> list[str]:
         ["git", "log", "--no-merges", "--format=%s", rev],
         capture_output=True,
         text=True,
+        encoding="utf-8",  # git writes UTF-8; the Windows locale would garble it
         check=True,
     )
     return result.stdout.splitlines()
@@ -116,6 +119,9 @@ def main(argv: list[str]) -> int:
     releases = Path(argv[3]) if len(argv) == 4 else None
     notes = render(version, commit_subjects(since_tag(version, releases)))
     output.write_text(notes, encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # The build log may be a cp1252 pipe: an arrow in a commit subject must not stop the build.
+        sys.stdout.reconfigure(errors="replace")
     sys.stdout.write(notes)
     return 0
 
