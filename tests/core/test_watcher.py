@@ -535,7 +535,11 @@ class TestEventStorms:
         self, parts: tuple[Watcher, FakeGate, FakeLauncher, list[int]], env: Env
     ) -> None:
         w, *_ = parts
-        handler = w.handler
+        # Frozen clock: on a slow runner writing 450 files took over a second, the rate window
+        # reset and every event was admitted (CI flake).
+        handler = w.handler = ChangeHandler(
+            env.state, env.projects, env.scope, env.settings, monotonic=lambda: 100.0
+        )
         files = [write(env, f"storm/f{i}.py") for i in range(watcher._MAX_EVENTS_PER_SECOND + 50)]
         for path in files:
             handler.on_modified(FileModifiedEvent(path))

@@ -60,14 +60,21 @@ class ChangeHandler(FileSystemEventHandler):
     """Turns file-system events into queue rows. Cheap: no hashing, no parsing."""
 
     def __init__(
-        self, state: StateDb, projects: Projects, scope: ScopePolicy, settings: Settings
+        self,
+        state: StateDb,
+        projects: Projects,
+        scope: ScopePolicy,
+        settings: Settings,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,  # injected so tests are not timing-bound
     ) -> None:
         self.state = state
         self.projects = projects
         self.scope = scope
         self._blocked = settings.scope.blocked_dirs
         self._debounce = settings.idle.file_debounce_seconds
-        self._window_start = time.monotonic()
+        self._monotonic = monotonic
+        self._window_start = monotonic()
         self._window_events = 0
         self._dropped = 0
         self._trees: queue.Queue[str] = queue.Queue(maxsize=_TREE_QUEUE_SIZE)
@@ -80,7 +87,7 @@ class ChangeHandler(FileSystemEventHandler):
         Dropped events are not lost for good: ``take_dropped`` tells the watcher to reconcile,
         which finds whatever changed by comparing the disk with the manifest.
         """
-        now = time.monotonic()
+        now = self._monotonic()
         if now - self._window_start >= 1.0:
             self._window_start, self._window_events = now, 0
         self._window_events += 1
