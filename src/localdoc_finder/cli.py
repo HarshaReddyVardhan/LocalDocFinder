@@ -180,6 +180,8 @@ def cmd_models(settings: Settings, args: argparse.Namespace) -> int:
             notice = manager.change_embedder(args.embedder, confirmed=args.yes)
             out(notice.message if notice else "already the embedder")
         manager.registry.refresh()
+        for role in manager.drop_unsuitable_overrides():
+            out(f"{role} -> automatic (the saved model cannot serve it)")
         out(format_report(manager.registry.report()))
     return EXIT_OK
 

@@ -176,6 +176,11 @@ class ModelRegistry:
         self.refresh()
         return True
 
+    @property
+    def overrides(self) -> dict[str, str]:
+        """The user's role overrides (a copy)."""
+        return dict(self._overrides)
+
     def set_override(self, role: str, model: str | None) -> None:
         """Apply a user's role override immediately (the settings file is written separately)."""
         if model:

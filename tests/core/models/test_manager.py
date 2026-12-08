@@ -70,6 +70,20 @@ def test_an_embedding_model_is_refused_as_the_chat_model(world: World) -> None:
     assert not world.path.exists()  # nothing was written
 
 
+def test_a_saved_embedder_override_for_chat_is_dropped(world: World) -> None:
+    # Regression: settings.toml held chat = "qwen3-embedding:0.6b", saved by an older version.
+    world.manager.set_override("summarizer", "llama3.2")
+    world.registry.set_override("chat", "qwen3-embedding:0.6b")
+    world.path.write_text(
+        '[models.overrides]\nchat = "qwen3-embedding:0.6b"\nsummarizer = "llama3.2"\n',
+        encoding="utf-8",
+    )
+    assert world.manager.drop_unsuitable_overrides() == ["chat"]
+    assert world.settings()["models"] == {"overrides": {"summarizer": "llama3.2"}}
+    assert world.registry.overrides == {"summarizer": "llama3.2"}
+    assert world.manager.drop_unsuitable_overrides() == []
+
+
 def test_unknown_roles_and_the_embed_role_are_refused(world: World) -> None:
     with pytest.raises(ModelChangeError, match="unknown role"):
         world.manager.set_override("poetry", "x")

@@ -62,6 +62,21 @@ class ModelManager:
         set_setting(self._settings_path, ["models", "overrides", role], model)
         self._registry.set_override(role, model)
 
+    def drop_unsuitable_overrides(self) -> list[str]:
+        """Clear saved overrides an installed model cannot serve (an embedder saved as the chat
+        model by an older version); returns the roles cleared. The resolver already skips them,
+        but a stale entry keeps showing in Settings and in ``settings.toml``."""
+        dropped = [
+            role
+            for role, model in self._registry.overrides.items()
+            if role in ROLES and role != ROLE_EMBED and not self._registry.suits(role, model)
+        ]
+        for role in dropped:
+            logger.info("dropped unsuitable override", extra={"role": role})
+            set_setting(self._settings_path, ["models", "overrides", role], None)
+            self._registry.set_override(role, None)
+        return dropped
+
     def embed_change_notice(self, new_model: str) -> ReindexNotice | None:
         """What switching the embedder costs; ``None`` if it is already the pinned model."""
         return self._registry.reindex_notice(new_model, self._indexed_files())

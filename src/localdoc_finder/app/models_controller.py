@@ -45,6 +45,7 @@ class ModelsController:
     def report(self) -> Report:
         """Re-discover installed models and report roles, flags and recommendations."""
         self.registry.refresh()
+        self.manager.drop_unsuitable_overrides()
         return self.registry.report()
 
     def health(self) -> HealthSnapshot:
