@@ -219,3 +219,96 @@ def test_ready_outcome_carries_the_release_notes() -> None:
 
 def test_a_release_without_notes_has_empty_notes() -> None:
     assert make(FakeManager("1.1.0")).check().notes == ""
+
+
+def test_find_reports_a_release_without_downloading_it() -> None:
+    manager = FakeManager("1.1.0")
+    outcome = make(manager).find()
+    assert outcome.kind is UpdateKind.AVAILABLE
+    assert outcome.version == "1.1.0"
+    assert outcome.progress == 0
+    assert manager.downloaded == []
+
+
+def test_download_without_a_find_is_a_failed_outcome() -> None:
+    outcome = make(FakeManager("1.1.0")).download()
+    assert outcome.kind is UpdateKind.FAILED
+
+
+def test_a_failed_download_is_reported_and_retried() -> None:
+    class Flaky(FakeManager):
+        def download_updates(self, info: object, progress: object = None) -> None:
+            if not self.downloaded:
+                self.downloaded.append("failed")
+                raise OSError("connection reset")
+            self.downloaded.append(info)
+
+    manager = Flaky("1.1.0")
+    updater = make(manager)
+    first = updater.check()
+    assert first.kind is UpdateKind.FAILED
+    assert "connection reset" in first.message
+    assert updater.check().kind is UpdateKind.READY
+
+
+def test_progress_reaches_the_caller() -> None:
+    class Reporting(FakeManager):
+        def download_updates(self, info: object, progress: object = None) -> None:
+            assert callable(progress)
+            for percent in (10, 60, 100):
+                progress(percent)
+
+    heard: list[int] = []
+    make(Reporting("1.1.0")).check(heard.append)
+    assert heard == [10, 60, 100]
+
+
+class TestSharedDownload:
+    """A check while a download runs answers at once and joins that download."""
+
+    def test_a_second_caller_hears_progress_and_shares_the_result(self) -> None:
+        import threading
+
+        started, finish = threading.Event(), threading.Event()
+
+        class Slow(FakeManager):
+            def download_updates(self, info: object, progress: object = None) -> None:
+                assert callable(progress)
+                progress(40)
+                started.set()
+                finish.wait(5)
+                progress(100)
+                self.downloaded.append(info)
+
+        manager = Slow("1.1.0")
+        updater = make(manager)
+        first: list[object] = []
+        background = threading.Thread(target=lambda: first.append(updater.check()))
+        background.start()
+        assert started.wait(5)
+
+        found = updater.find()  # answers without waiting for the download or the network
+        assert found.kind is UpdateKind.AVAILABLE
+        assert found.progress == 40
+        assert "40%" in found.message
+        assert manager.checks == 1
+
+        heard: list[int] = []
+        second: list[object] = []
+        joiner = threading.Thread(target=lambda: second.append(updater.download(heard.append)))
+        joiner.start()
+        deadline = time.time() + 5
+        while not updater._listeners and time.time() < deadline:
+            time.sleep(0.01)
+        finish.set()
+        background.join(5)
+        joiner.join(5)
+        assert first[0] == second[0]
+        assert second[0].kind is UpdateKind.READY  # type: ignore[attr-defined]  # an outcome
+        assert heard == [100]
+        assert len(manager.downloaded) == 1
+
+
+def test_a_finished_download_says_preparing() -> None:
+    outcome = Updater._available(release("1.1.0"), 100)  # type: ignore[arg-type]  # a fake release
+    assert outcome.message == "Preparing version 1.1.0…"
