@@ -115,7 +115,25 @@ class TestPrompt:
         assert rag.NOT_FOUND in system.content
         assert "[1] a.py · retry (lines 3-9)" in user.content
         assert "[2] a.py (page 4)" in user.content
-        assert user.content.endswith("Question: how?")
+        assert "\n\nQuestion: how?\n\n" in user.content
+
+    def test_prompt_states_the_citation_format_example_and_partial_answers(self) -> None:
+        system, user = rag.build_messages("how?", [source(1)])
+        assert (
+            "like [2]" in system.content
+            and "Uploads are scanned before saving [2]." in system.content
+        )
+        assert "exactly as written" in system.content
+        assert "only part of the question" in system.content
+        assert f"reply exactly: {rag.NOT_FOUND}" in system.content
+        # the rule is repeated after the question, where small models read it last
+        assert user.content.endswith(rag.CITATION_REMINDER)
+        assert user.content.index("Question: how?") < user.content.index(rag.CITATION_REMINDER)
+        assert "Cite every fact as [n]" in rag.CITATION_REMINDER
+
+    def test_sources_are_printed_in_number_order(self) -> None:
+        _, user = rag.build_messages("q", [source(n) for n in range(1, 6)])
+        assert re.findall(r"^\[(\d)\] ", user.content, re.MULTILINE) == ["1", "2", "3", "4", "5"]
 
     def test_source_text_is_fenced_and_cannot_fake_the_fence(self) -> None:
         fence = fence_for()
@@ -150,6 +168,38 @@ class TestCitations:
         cited, invalid = cited_sources("See [1] and [9] [12].", [source(1)])
         assert [s.n for s in cited] == [1]
         assert invalid == {9, 12}
+
+    def test_list_adjacent_and_source_word_variants(self) -> None:
+        sources = [source(n) for n in range(1, 6)]
+        for text, expected in [
+            ("A [1, 2] b", [1, 2]),
+            ("A [1][3]", [1, 3]),
+            ("A [Source 4]", [4]),
+            ("A [source 2; 5]", [2, 5]),
+            ("A [Sources 1 and 3]", [1, 3]),
+            ("A [2-4]", [2, 3, 4]),
+            ("A [2\N{EN DASH}4]", [2, 3, 4]),
+        ]:
+            cited, invalid = cited_sources(text, sources)
+            assert [s.n for s in cited] == expected, text
+            assert invalid == set(), text
+
+    def test_invalid_numbers_inside_lists_and_ranges_are_flagged(self) -> None:
+        cited, invalid = cited_sources("A [1, 9] and [2-4]", [source(1), source(2), source(3)])
+        assert [s.n for s in cited] == [1, 2, 3]
+        assert invalid == {9, 4}
+
+    def test_ranges_wider_than_the_source_count_are_ignored(self) -> None:
+        cited, invalid = cited_sources("In [2020-2026] we see [1-9].", [source(1), source(2)])
+        assert cited == [] and invalid == set()
+
+    def test_backwards_range_and_prose_brackets_are_ignored(self) -> None:
+        text = "See [3-1], [note], [a, 1], (1), 2 and [ ] and [0x1F]."
+        cited, invalid = cited_sources(text, [source(1), source(2), source(3)])
+        assert cited == [] and invalid == set()
+
+    def test_no_sources_means_nothing_to_cite(self) -> None:
+        assert cited_sources("[1] [1-2]", []) == ([], set())
 
     def test_references(self) -> None:
         assert source(start_line=3).reference() == "D:/a.py:3"

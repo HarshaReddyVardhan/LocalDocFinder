@@ -18,13 +18,30 @@ SOURCE_COLUMNS = [
 ]  # fmt: skip
 CODE_KINDS = frozenset({"code", "outline"})
 
+# Small local models follow short imperative rules and the last instruction they read, so the
+# citation rule appears in the system message and again after the question.
 SYSTEM_PROMPT = (
-    "You answer questions about the user's own files using ONLY the numbered sources below. "
-    "Cite the sources that support each statement as [n]. If the sources do not contain the "
-    f"answer, reply exactly: {NOT_FOUND} Never use outside knowledge and never invent file names, "
-    "functions or line numbers."
+    "You answer questions about the user's own files using ONLY the numbered sources in the "
+    "user message. Rules:\n"
+    "1. Give the answer first, in one or two sentences, then any detail.\n"
+    "2. End every sentence that states a fact with the source number in square brackets, "
+    "like [2]. Use only numbers that exist. Example: Uploads are scanned before saving [2].\n"
+    "3. Copy numbers, names, settings and identifiers exactly as written in the sources.\n"
+    "4. If the sources answer only part of the question, answer that part with citations "
+    "and say what is missing.\n"
+    f"5. Only if nothing in the sources is relevant, reply exactly: {NOT_FOUND}\n"
+    "6. Never use outside knowledge. Never invent file names, functions or line numbers."
 )
-_CITATION = re.compile(r"\[(\d+)\]")
+CITATION_REMINDER = (
+    "Answer in one or two sentences, then details. Cite every fact as [n], for example [1] "
+    "or [1][3]. Answer what the sources support, even if only in part. If nothing in them is "
+    f"relevant, reply exactly: {NOT_FOUND}"
+)
+_BRACKET = re.compile(r"\[([^\[\]\n]{1,60})\]")
+_CITE_ITEM = re.compile(
+    r"(?:sources?\s*)?(\d{1,4})(?:\s*[-\N{EN DASH}]\s*(\d{1,4}))?", re.IGNORECASE
+)
+_CITE_LIST = re.compile(r"\s*[,;]\s*|\s+and\s+", re.IGNORECASE)
 _HEADER_TOKENS = 20  # per-source overhead in the prompt
 _MIN_SOURCE_TOKENS = 50  # the best source is never cut below this, however small the budget
 
@@ -180,10 +197,30 @@ def format_sources(sources: Sequence[Source], fence: Fence) -> str:
 
 def build_messages(question: str, sources: Sequence[Source]) -> list[Message]:
     fence = fence_for(*(source.text for source in sources))
+    block = format_sources(sources, fence)
     return [
         Message("system", f"{SYSTEM_PROMPT}\n\n{fence.rule}"),
-        Message("user", f"Sources:\n\n{format_sources(sources, fence)}\n\nQuestion: {question}"),
+        Message("user", f"Sources:\n\n{block}\n\nQuestion: {question}\n\n{CITATION_REMINDER}"),
     ]
+
+
+def _bracket_numbers(inner: str, limit: int) -> list[int] | None:
+    """Numbers in ``1``, ``1, 2``, ``1-3`` or ``Source 1``; None if the bracket is not a citation.
+
+    A range wider than ``limit`` (the number of sources) is not a citation: it is a year span or
+    some other number pair, and expanding it would flood the invalid set.
+    """
+    numbers: list[int] = []
+    for part in _CITE_LIST.split(inner.strip()):
+        item = _CITE_ITEM.fullmatch(part.strip())
+        if item is None:
+            return None
+        low = int(item.group(1))
+        high = int(item.group(2)) if item.group(2) else low
+        if high < low or high - low >= limit:
+            return None
+        numbers.extend(range(low, high + 1))
+    return numbers
 
 
 def cited_sources(answer: str, sources: Sequence[Source]) -> tuple[list[Source], set[int]]:
@@ -191,13 +228,13 @@ def cited_sources(answer: str, sources: Sequence[Source]) -> tuple[list[Source],
     by_number = {s.n: s for s in sources}
     order: list[int] = []
     invalid: set[int] = set()
-    for match in _CITATION.finditer(answer):
-        number = int(match.group(1))
-        if number in by_number:
-            if number not in order:
+    for match in _BRACKET.finditer(answer):
+        numbers = _bracket_numbers(match.group(1), len(sources))
+        for number in numbers or []:
+            if number not in by_number:
+                invalid.add(number)
+            elif number not in order:
                 order.append(number)
-        else:
-            invalid.add(number)
     return [by_number[n] for n in order], invalid
 
 
