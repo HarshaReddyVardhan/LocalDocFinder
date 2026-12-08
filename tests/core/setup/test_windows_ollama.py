@@ -151,6 +151,24 @@ def test_signature_really_reads_a_signed_system_binary() -> None:
     assert result.signer
 
 
+def test_signature_check_does_not_inherit_a_powershell_7_module_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Started from PowerShell 7, PSModulePath lists PS7 modules; Windows PowerShell then cannot
+    # load Microsoft.PowerShell.Security and Get-AuthenticodeSignature is missing.
+    monkeypatch.setenv("PSModulePath", r"C:\Program Files\PowerShell\7\Modules")
+    seen: dict[str, str] = {}
+
+    def run(*args: object, env: dict[str, str], **kwargs: object) -> SimpleNamespace:
+        seen.update(env)
+        return SimpleNamespace(stdout='{"valid": true, "signer": "x"}', returncode=0)
+
+    monkeypatch.setattr(windows_ollama.subprocess, "run", run)
+    assert system_with().signature(Path("x.exe")).valid
+    assert not any(key.upper() == "PSMODULEPATH" for key in seen)  # env keys ignore case
+    assert seen["LDF_SIGNATURE_PATH"] == "x.exe"
+
+
 def test_an_invalid_signature_logs_why(caplog: pytest.LogCaptureFixture) -> None:
     stdout = '{"valid": false, "status": "HashMismatch", "message": "tampered", "signer": null}'
     with caplog.at_level("WARNING"):

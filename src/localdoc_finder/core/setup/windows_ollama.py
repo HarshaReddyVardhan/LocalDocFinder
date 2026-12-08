@@ -38,6 +38,18 @@ _SIGNATURE_SCRIPT = (
 )
 
 
+def _windows_powershell_env(path: Path) -> dict[str, str]:
+    """Our environment for ``powershell.exe``, minus ``PSModulePath``, plus the path to check.
+
+    Started from PowerShell 7, ``PSModulePath`` lists PowerShell 7's modules; Windows PowerShell
+    then cannot load ``Microsoft.PowerShell.Security`` and the signature check always fails.
+    Without the variable it rebuilds its own default.
+    """
+    env = {key: value for key, value in os.environ.items() if key.upper() != "PSMODULEPATH"}
+    env[_SIGNATURE_PATH_ENV] = str(path)
+    return env
+
+
 class WindowsOllamaSystem:
     def __init__(
         self, host: str = "http://127.0.0.1:11434", client: httpx.Client | None = None
@@ -101,7 +113,7 @@ class WindowsOllamaSystem:
                 "-Command",
                 _SIGNATURE_SCRIPT,
             ],
-            env={**os.environ, _SIGNATURE_PATH_ENV: str(path)},
+            env=_windows_powershell_env(path),
             capture_output=True,
             text=True,
             timeout=_SIGNATURE_TIMEOUT_SECONDS,
