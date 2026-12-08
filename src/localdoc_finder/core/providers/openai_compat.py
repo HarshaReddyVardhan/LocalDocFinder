@@ -123,16 +123,25 @@ class OpenAICompatibleProvider:
                 stream_options={"include_usage": True},
             )
             usage = Usage()
+            answered = False
             for event in stream:
                 if event.usage is not None:
                     usage = self._usage(event.usage)
                 if event.choices:
                     text = event.choices[0].delta.content
                     if text:
+                        answered = True
                         yield ChatChunk(text)
             yield ChatChunk("", usage)
         except (openai.OpenAIError, OSError) as exc:
             raise self._translate(exc) from exc
+        if not answered:
+            # Reasoning models stream their thinking outside ``content``; if it uses the whole
+            # reply cap, nothing is left to show. Say so instead of answering with a blank.
+            raise ProviderError(
+                f"{self.label}: {model} returned no text (it may have spent the reply limit on "
+                "reasoning); raise the reply limit or pick another model"
+            )
 
     def chat_json(
         self,

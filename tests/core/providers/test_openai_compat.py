@@ -110,6 +110,18 @@ class TestStreaming:
         assert sent["temperature"] == 0.5
         assert sent["messages"][1] == {"role": "user", "content": "hi"}
 
+    def test_a_reply_with_no_text_is_an_error_not_a_silent_blank(
+        self, provider: OpenAICompatibleProvider, client: FakeClient
+    ) -> None:
+        # Regression: a reasoning model spent its whole reply cap thinking; the user saw nothing.
+        usage = SimpleNamespace(prompt_tokens=17, completion_tokens=20)
+        client.completions.stream_events = [event(None), event(None, usage=usage, choices=False)]
+        chunks: list[ChatChunk] = []
+        with pytest.raises(ProviderError, match="no text"):
+            for chunk in provider.stream_chat(MESSAGES, "m", ChatOptions(max_tokens=20)):
+                chunks.append(chunk)
+        assert chunks == [ChatChunk("", Usage(17, 20))]  # the billed tokens are still counted
+
     def test_stream_without_usage_reports_zero(
         self, provider: OpenAICompatibleProvider, client: FakeClient
     ) -> None:
