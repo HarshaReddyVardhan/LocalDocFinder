@@ -9,6 +9,7 @@ from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder.core import evaluation as ev
 from localdoc_finder.core.evaluation import (
+    SWEEP_GRID,
     AnswerRun,
     AnswerScore,
     EvalQuery,
@@ -18,11 +19,13 @@ from localdoc_finder.core.evaluation import (
     Evaluator,
     LegScore,
     ModelResult,
+    SweepCombo,
     facts_found,
     faithfulness_of,
     format_answers,
     format_calibration,
     format_results,
+    format_sweep,
     is_false_positive,
     load_spec,
     ndcg_at,
@@ -31,6 +34,8 @@ from localdoc_finder.core.evaluation import (
     rank_of,
     score_answers,
     score_leg,
+    split_halves,
+    sweep_rows,
 )
 from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.models.catalog import load_catalog
@@ -589,3 +594,51 @@ class TestAskEvaluation:
 
     def test_answers_are_skipped_without_a_gateway(self, tmp_path: Path, corpus: Path) -> None:
         assert make_evaluator(tmp_path).evaluate("fake", self.spec(corpus)).answers is None
+
+
+class TestSweep:
+    def test_the_grid_is_small_and_pairs_the_weights(self) -> None:
+        assert 30 <= len(SWEEP_GRID) <= 60
+        assert len(set(SWEEP_GRID)) == len(SWEEP_GRID)
+        assert SweepCombo.of(Settings().search) in SWEEP_GRID
+        overrides = SWEEP_GRID[0].overrides()
+        assert overrides["vector_weight"] + overrides["keyword_weight"] == pytest.approx(1.0)
+
+    def test_halves_alternate_positives_and_share_negatives(self) -> None:
+        def run(text: str, **kw: object) -> EvalRun:
+            return EvalRun(EvalQuery(text, **kw), [], [])  # type: ignore[arg-type]
+
+        runs = [
+            run("a", expect=("a",)),
+            run("none", expect_none=True),
+            run("b", expect=("b",)),
+            run("c", expect=("c",)),
+        ]
+        even, odd = split_halves(runs)
+        assert [r.query.text for r in even] == ["a", "none", "c"]
+        assert [r.query.text for r in odd] == ["none", "b"]
+
+    def test_rows_are_sorted_best_first_and_mark_the_defaults(self) -> None:
+        good, bad = SweepCombo(0.7, 0.15, 0.5), SweepCombo(0.5, 0.0, 0.3)
+        q = EvalQuery("q", ("hit.txt",))
+
+        def run_all(combo: SweepCombo) -> list[EvalRun]:
+            paths = ["hit.txt"] if combo == good else ["x.txt", "hit.txt"]
+            return [EvalRun(q, paths, paths)]
+
+        rows = sweep_rows(run_all, [bad, good], default=bad)
+        assert [r.combo for r in rows] == [good, bad]
+        assert [r.is_default for r in rows] == [False, True]
+        table = format_sweep(rows)
+        assert "v=0.5 k=0.5 hit=0.00 name=0.3 *" in table
+        assert "* = current defaults" in table
+
+    def test_the_evaluator_sweeps_a_real_index_offline(self, tmp_path: Path, corpus: Path) -> None:
+        spec = EvalSpec(
+            (corpus,), ("fake",), (EvalQuery("water the tomato plants", ("gardening.md",)),)
+        )
+        combos = [SweepCombo(0.7, 0.15, 0.5), SweepCombo(0.5, 0.3, 0.8)]
+        rows = make_evaluator(tmp_path).sweep("fake", spec, combos)
+        assert {r.combo for r in rows} == set(combos)
+        assert all(r.score.recall == 1.0 for r in rows)
+        assert [r.is_default for r in rows].count(True) == 1

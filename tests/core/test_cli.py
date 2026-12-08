@@ -261,6 +261,14 @@ def test_model_info_is_exposed_to_the_report() -> None:
     assert not info.is_embedding
 
 
+@pytest.mark.parametrize("flag", ["--ask", "--judge", "--calibrate"])
+def test_eval_sweep_is_retrieval_only(
+    flag: str, wired: SkillContext, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["eval", "--sweep", flag]) == cli.EXIT_USAGE
+    assert "--sweep tunes retrieval only" in capsys.readouterr().err
+
+
 def with_features(env: Env, monkeypatch: pytest.MonkeyPatch, **on: bool) -> None:
     settings = env.settings.model_copy(update={"features": FeatureSettings(**on)})
     monkeypatch.setattr(cli, "load_settings", lambda: settings)

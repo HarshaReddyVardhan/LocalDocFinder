@@ -21,7 +21,8 @@ import re
 import shutil
 import statistics
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -41,7 +42,7 @@ from localdoc_finder.core.providers.base import EmbedKind, Message, ProviderErro
 from localdoc_finder.core.rag import Source, format_sources
 from localdoc_finder.core.rerank import RERANKER_KEY, Reranker
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import PowerSettings, Settings
+from localdoc_finder.core.settings import PowerSettings, SearchSettings, Settings
 from localdoc_finder.core.skills.ask import AskSkill
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill
@@ -293,6 +294,108 @@ def score_leg(runs: Sequence[EvalRun]) -> LegScore:
     return score
 
 
+# ---------------------------------------------------------------------- weight sweep
+SWEEP_VECTOR_WEIGHTS = (0.5, 0.6, 0.7, 0.8)  # keyword weight is 1 - this
+SWEEP_MULTI_HIT_BONUSES = (0.0, 0.15, 0.3)
+SWEEP_FILENAME_WEIGHTS = (0.3, 0.5, 0.8)
+
+
+@dataclass(frozen=True)
+class SweepCombo:
+    """One setting of the ranking weights under test."""
+
+    vector_weight: float
+    multi_hit_bonus: float
+    filename_weight: float
+
+    @classmethod
+    def of(cls, search: SearchSettings) -> "SweepCombo":
+        return cls(search.vector_weight, search.multi_hit_bonus, search.filename_weight)
+
+    def overrides(self) -> dict[str, float]:
+        return {
+            "vector_weight": self.vector_weight,
+            "keyword_weight": round(1 - self.vector_weight, 6),
+            "multi_hit_bonus": self.multi_hit_bonus,
+            "filename_weight": self.filename_weight,
+        }
+
+    def label(self) -> str:
+        return (
+            f"v={self.vector_weight:.1f} k={1 - self.vector_weight:.1f} "
+            f"hit={self.multi_hit_bonus:.2f} name={self.filename_weight:.1f}"
+        )
+
+
+SWEEP_GRID = tuple(
+    SweepCombo(vector, bonus, name)
+    for vector in SWEEP_VECTOR_WEIGHTS
+    for bonus in SWEEP_MULTI_HIT_BONUSES
+    for name in SWEEP_FILENAME_WEIGHTS
+)
+
+
+@dataclass(frozen=True)
+class SweepRow:
+    """A combination's score on all queries and on each half of the positive ones."""
+
+    combo: SweepCombo
+    score: LegScore
+    even: LegScore  # positives at even positions (plus every negative)
+    odd: LegScore
+    is_default: bool = False
+
+
+def split_halves(runs: Sequence[EvalRun]) -> tuple[list[EvalRun], list[EvalRun]]:
+    """Positive queries alternate between the halves (deterministic); negatives join both."""
+    even: list[EvalRun] = []
+    odd: list[EvalRun] = []
+    position = 0
+    for run in runs:
+        if run.query.positive:
+            (even if position % 2 == 0 else odd).append(run)
+            position += 1
+        elif run.query.negative:
+            even.append(run)
+            odd.append(run)
+    return even, odd
+
+
+def sweep_rows(
+    run_all: Callable[[SweepCombo], Sequence[EvalRun]],
+    combos: Sequence[SweepCombo],
+    default: SweepCombo,
+) -> list[SweepRow]:
+    """Score every combination, best first (nDCG@10, then MRR). ``run_all`` searches all queries
+    under a combination; the metrics are the ones ``ldf eval`` uses."""
+    rows: list[SweepRow] = []
+    for combo in combos:
+        runs = run_all(combo)
+        even, odd = split_halves(runs)
+        rows.append(
+            SweepRow(combo, score_leg(runs), score_leg(even), score_leg(odd), combo == default)
+        )
+    return sorted(rows, key=lambda r: (-r.score.ndcg, -r.score.mrr))
+
+
+def format_sweep(rows: Sequence[SweepRow]) -> str:
+    header = (
+        f"{'weights':<36} {'recall@10':>9} {'strong':>6} {'MRR':>6} {'nDCG@10':>7} {'P@5':>5} "
+        f"{'FP':>5} {'nDCG even':>9} {'nDCG odd':>8}"
+    )
+    lines = [header, "-" * len(header)]
+    for row in rows:
+        label = row.combo.label() + (" *" if row.is_default else "")
+        s = row.score
+        lines.append(
+            f"{label:<36} {s.recall:>9.2f} {s.strong_recall:>6.2f} {s.mrr:>6.3f} "
+            f"{s.ndcg:>7.3f} {s.p_at_5:>5.2f} {s.fp_rate:>5.2f} "
+            f"{row.even.ndcg:>9.3f} {row.odd.ndcg:>8.3f}"
+        )
+    lines.append("* = current defaults")
+    return "\n".join(lines)
+
+
 def percentiles(values: Sequence[float]) -> list[float]:
     if not values:
         return []
@@ -443,22 +546,56 @@ class Evaluator:
     def evaluate(self, model: str, spec: EvalSpec, reuse: bool = False) -> ModelResult:
         result = ModelResult(model)
         try:
-            embedder = self._factory(model)
-            data_dir = self._workdir / _SAFE.sub("_", model)
-            if data_dir.exists() and not reuse:
-                shutil.rmtree(data_dir, ignore_errors=True)
-            with StateDb(data_dir) as state:
-                store = LanceStore(data_dir, state, model, dim=embedder.dim)
-                if store.count() == 0:
-                    result.files, result.index_seconds = self._index(
-                        spec, state, store, embedder, model
-                    )
-                store.maintain()
+            with self._open(model, spec, reuse, result) as (state, store, embedder):
                 self._score(spec, state, store, embedder, result)
         except Exception as exc:  # one broken model must not abort the comparison
             logger.warning("eval: %s failed", model, exc_info=True)
             result.error = f"{type(exc).__name__}: {exc}"
         return result
+
+    def sweep(
+        self,
+        model: str,
+        spec: EvalSpec,
+        combos: Sequence[SweepCombo] = SWEEP_GRID,
+        reuse: bool = False,
+    ) -> list[SweepRow]:
+        """Index once, then re-run the full search leg under every ranking-weight combination."""
+        with self._open(model, spec, reuse, ModelResult(model)) as (state, store, embedder):
+            power = PowerGate(PowerSettings(), probe=lambda: True)
+            power.update()
+            base = self._for_model(model)
+
+            def run(combo: SweepCombo) -> list[EvalRun]:
+                search = base.search.model_copy(update=combo.overrides())
+                settings = base.model_copy(update={"search": search})
+                skill = SearchSkill(SkillContext(settings, state, store, embedder, power))
+                return [self._full_run(skill, query) for query in spec.queries]
+
+            return sweep_rows(run, combos, SweepCombo.of(base.search))
+
+    @contextmanager
+    def _open(
+        self, model: str, spec: EvalSpec, reuse: bool, result: ModelResult
+    ) -> Iterator[tuple[StateDb, LanceStore, EvalEmbedder]]:
+        """The model's throw-away index, built unless ``reuse`` finds one."""
+        embedder = self._factory(model)
+        data_dir = self._workdir / _SAFE.sub("_", model)
+        if data_dir.exists() and not reuse:
+            shutil.rmtree(data_dir, ignore_errors=True)
+        with StateDb(data_dir) as state:
+            store = LanceStore(data_dir, state, model, dim=embedder.dim)
+            if store.count() == 0:
+                result.files, result.index_seconds = self._index(
+                    spec, state, store, embedder, model
+                )
+            store.maintain()
+            yield state, store, embedder
+
+    @staticmethod
+    def _full_run(skill: SearchSkill, query: EvalQuery) -> EvalRun:
+        found = skill.search(query.text, limit=K)
+        return EvalRun(query, [r.path for r in found], [r.path for r in found if not r.weak])
 
     def _index(
         self,
@@ -517,10 +654,8 @@ class Evaluator:
         timings: list[float] = []
         for query in spec.queries:
             started = time.perf_counter()
-            found = skill.search(query.text, limit=K)
+            full_runs.append(self._full_run(skill, query))
             timings.append((time.perf_counter() - started) * 1000)
-            strong = [r.path for r in found if not r.weak]
-            full_runs.append(EvalRun(query, [r.path for r in found], strong))
             vector = self._vector_leg(store, embedder, query.text)
             above = [p for p in vector.paths if vector.similarities[p] >= floor]
             vector_runs.append(EvalRun(query, vector.paths, above))

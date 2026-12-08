@@ -30,6 +30,7 @@ from localdoc_finder.core.evaluation import (
     format_answers,
     format_calibration,
     format_results,
+    format_sweep,
     load_spec,
 )
 from localdoc_finder.core.extractors.ocr import WindowsOcr
@@ -185,6 +186,8 @@ def cmd_models(settings: Settings, args: argparse.Namespace) -> int:
 
 def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
     """Compare embedding models on your own queries (recall, precision, speed)."""
+    if args.sweep and (args.ask or args.judge or args.calibrate):
+        raise EvaluationError("--sweep tunes retrieval only; drop --ask, --judge and --calibrate")
     spec_path = Path(args.spec)
     spec = load_spec(spec_path)
     models = tuple(args.models) if args.models else spec.models
@@ -235,6 +238,12 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
         reranker_factory=reranker_factory if args.ask else None,
         judge=args.judge,
     )
+    if args.sweep:
+        for model in models:
+            err(f"sweeping {model} ...")
+            out(model)
+            out(format_sweep(evaluator.sweep(model, spec, reuse=args.reuse)))
+        return EXIT_OK
     results = []
     for model in models:
         err(f"evaluating {model} ...")
@@ -337,6 +346,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--judge",
         action="store_true",
         help="with --ask: score faithfulness with the local chat model (slow)",
+    )
+    evaluate.add_argument(
+        "--sweep",
+        action="store_true",
+        help="retrieval only: compare ranking-weight combinations (not with --ask)",
     )
     add_cloud_parsers(sub)
     add_setup_parser(sub)
