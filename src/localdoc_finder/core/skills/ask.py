@@ -19,10 +19,10 @@ from localdoc_finder.core.rag import (
     SOURCE_COLUMNS,
     Source,
     build_messages,
-    build_sources,
     cited_sources,
     format_citations,
     is_code_heavy,
+    sources_for,
 )
 from localdoc_finder.core.rerank import rerank_for
 from localdoc_finder.core.retrieval import Candidate, hybrid_candidates
@@ -184,14 +184,14 @@ class AskSkill(Skill):
         )
         # Before any chat model loads, and on the local side only: the cloud never sees this.
         candidates = rerank_for(ctx, parsed.text or question, candidates)
-        sources = build_sources(candidates, chat_cfg.context_token_budget)
+        sources = sources_for(candidates, chat_cfg)
         role = self._role(sources)
         # The privacy rule follows the role that will really answer: code-heavy context goes to
         # ``code_chat``, which can be routed to the cloud while ``chat`` stays local.
         withheld = 0
         if outbound or gateway.will_use_cloud(role):
             candidates, withheld = self._without_private(candidates)
-            sources = build_sources(candidates, chat_cfg.context_token_budget)
+            sources = sources_for(candidates, chat_cfg)
             role = self._role(sources)
         target = _resolved_target(gateway, role)  # decided once; the send must not re-route
         return AskRun(

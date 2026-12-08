@@ -516,6 +516,9 @@ class ChatSettings(_Section):
     context_token_budget: int = Field(default=5000, gt=0)  # retrieved or pinned text per prompt
     history_token_budget: int = Field(default=1500, gt=0)
     retrieve_chunks: int = Field(default=20, gt=0)
+    # Packing limits, off by default: the eval showed no setting that beat sending everything.
+    source_min_relative_score: float = Field(default=0.0, ge=0, le=1)  # of the best hit's score
+    max_sources: int = Field(default=50, gt=0)  # numbered sources per prompt
     code_routing: bool = True  # code-heavy context goes to the ``code_chat`` role
 
 

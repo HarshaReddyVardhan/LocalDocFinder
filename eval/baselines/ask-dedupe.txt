@@ -1,0 +1,12 @@
+model                        recall@10 strong    MRR nDCG@10   P@5    FP  files  index s  p50 ms
+------------------------------------------------------------------------------------------------
+qwen3-embedding:0.6b              1.00   1.00  0.778   0.812  0.25  0.08      0      0.0      68
+  vector leg only                 0.96   0.96  0.740   0.756  0.22  0.00
+    false positives: chocolate chip cookie recipe with brown butter
+
+model                        sources  facts  cites   NF ok  NF bad  faith  p50 s  p90 s
+---------------------------------------------------------------------------------------
+qwen3-embedding:0.6b            0.93   0.47   1.00    1.00    0.15    n/a   20.8   22.2
+    expected file not in sources: register a global keyboard shortcut to open the search window; what is the global hotkey that opens the search window?
+    facts missing: where is the list of secret file patterns like .env and pem keys; decide whether indexing is allowed while the laptop is unplugged; run OCR with the built-in Windows engine; render scanned pdf pages and OCR them; register a global keyboard shortcut to open the search window
+    answered 'Not found' but answerable: wait before processing a file that was just saved; migrate the billing database to postgres; passport photo; how many seconds does the watcher wait after a file is saved before indexing it?

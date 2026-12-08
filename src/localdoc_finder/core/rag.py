@@ -10,6 +10,7 @@ from localdoc_finder.core.extractors.base import KIND_OUTLINE
 from localdoc_finder.core.prompt_safety import Fence, fence_for
 from localdoc_finder.core.providers.base import Message
 from localdoc_finder.core.retrieval import Candidate
+from localdoc_finder.core.settings import ChatSettings
 from localdoc_finder.core.tokens import estimate_tokens, fit_to_budget
 
 NOT_FOUND = "Not found in your indexed files."
@@ -139,21 +140,51 @@ def _merge_neighbours(rows: list[dict[str, Any]]) -> list[_Piece]:
     return merged
 
 
+def above_floor(candidates: Sequence[Candidate], min_relative: float) -> list[Candidate]:
+    """Candidates scoring at least ``min_relative`` of the best score; the best is always kept."""
+    if not candidates or min_relative <= 0:
+        return list(candidates)
+    cutoff = max(c.score for c in candidates) * min_relative
+    return [c for c in candidates if c.score >= cutoff]
+
+
+def _same_text(text: str) -> str:
+    """Case- and whitespace-insensitive form, so versioned copies of a file compare equal."""
+    return " ".join(text.lower().split())
+
+
 def build_sources(
-    candidates: Sequence[Candidate], budget_tokens: int, max_docs: int = 8
+    candidates: Sequence[Candidate],
+    budget_tokens: int,
+    max_docs: int = 8,
+    *,
+    min_relative_score: float = 0.0,
+    max_sources: int | None = None,
 ) -> list[Source]:
     """Group hits by file, merge neighbouring chunks, and pack the best into the token budget.
+
+    Candidates scoring under ``min_relative_score`` of the best are dropped first, pieces with
+    the same text as an earlier one are skipped, and at most ``max_sources`` pieces are kept:
+    a small model refuses when the one useful source sits among many unrelated ones.
 
     A piece that does not fit is skipped, not the end of packing: a smaller, later piece may
     still fit. The best piece is always kept, cut down to the budget if it alone is too big.
     """
     by_path: dict[str, list[dict[str, Any]]] = {}
-    for candidate in candidates:  # best-first, so file order follows relevance
+    # best-first, so file order follows relevance
+    for candidate in above_floor(candidates, min_relative_score):
         by_path.setdefault(candidate.row["path"], []).append(candidate.row)
     sources: list[Source] = []
+    seen: set[str] = set()
     used = 0
     for path, rows in list(by_path.items())[:max_docs]:
         for piece in _merge_neighbours(rows):
+            if max_sources is not None and len(sources) >= max_sources:
+                return sources
+            key = _same_text(piece.text)
+            if key in seen:
+                continue
+            seen.add(key)
             text = piece.text
             cost = estimate_tokens(text) + _HEADER_TOKENS
             if used + cost > budget_tokens:
@@ -178,6 +209,16 @@ def build_sources(
                 )
             )
     return sources
+
+
+def sources_for(candidates: Sequence[Candidate], cfg: ChatSettings) -> list[Source]:
+    """``build_sources`` with the packing limits from the chat settings."""
+    return build_sources(
+        candidates,
+        cfg.context_token_budget,
+        min_relative_score=cfg.source_min_relative_score,
+        max_sources=cfg.max_sources,
+    )
 
 
 def is_code_heavy(sources: Sequence[Source]) -> bool:

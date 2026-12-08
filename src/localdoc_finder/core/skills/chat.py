@@ -24,9 +24,9 @@ from localdoc_finder.core.query_text import retrieval_text
 from localdoc_finder.core.rag import (
     SOURCE_COLUMNS,
     Source,
-    build_sources,
     format_sources,
     is_code_heavy,
+    sources_for,
 )
 from localdoc_finder.core.relevance import keywords, reduce_to_relevant
 from localdoc_finder.core.rerank import rerank_for
@@ -290,7 +290,7 @@ class ChatSkill(Skill):
             min_similarity=ctx.similarity_floor,
         )
         candidates = rerank_for(ctx, text, candidates)
-        return build_sources(candidates, cfg.context_token_budget)
+        return sources_for(candidates, cfg)
 
     # ------------------------------------------------------------------ turns
     def prepare_turn(self, params: ChatInput) -> "PreparedTurn":

@@ -93,14 +93,62 @@ class TestBuildSources:
     def test_smaller_pieces_still_fill_the_room_a_big_one_left(self) -> None:
         small, big = "word " * 40, "word " * 2000
         sources = build_sources(
-            [row("a.py", 1, 2, small), row("b.py", 1, 2, big), row("c.py", 1, 2, small)], 400
+            [row("a.py", 1, 2, small), row("b.py", 1, 2, big), row("c.py", 1, 2, small + "more")],
+            400,
         )
         assert [s.path for s in sources] == ["a.py", "c.py"]
         assert [s.n for s in sources] == [1, 2]
 
     def test_document_cap(self) -> None:
-        sources = build_sources([row(f"{i}.py", 1, 2, "x") for i in range(20)], 50_000, max_docs=3)
+        sources = build_sources(
+            [row(f"{i}.py", 1, 2, f"x{i}") for i in range(20)], 50_000, max_docs=3
+        )
         assert len(sources) == 3
+
+    def test_relevance_floor_drops_weak_hits_but_keeps_the_best(self) -> None:
+        strong = Candidate(row("a.py", 1, 2, "strong").row, 0.9)
+        middling = Candidate(row("b.py", 1, 2, "middling").row, 0.5)
+        weak = Candidate(row("c.py", 1, 2, "weak").row, 0.1)
+        sources = build_sources([strong, middling, weak], 5000, min_relative_score=0.5)
+        assert [s.path for s in sources] == ["a.py", "b.py"]
+        only = build_sources([weak], 5000, min_relative_score=1.0)
+        assert [s.path for s in only] == ["c.py"]
+
+    def test_floor_uses_the_best_score_even_when_not_first(self) -> None:
+        low, high = (
+            Candidate(row("a.py", 1, 2, "a").row, 0.2),
+            Candidate(row("b.py", 1, 2, "b").row, 1.0),
+        )
+        sources = build_sources([low, high], 5000, min_relative_score=0.5)
+        assert [s.path for s in sources] == ["b.py"]
+
+    def test_floor_of_zero_keeps_everything(self) -> None:
+        cands = [Candidate(row(f"{i}.py", 1, 2, str(i)).row, 0.01 * i + 0.001) for i in range(5)]
+        assert len(build_sources(cands, 5000, min_relative_score=0)) == 5
+
+    def test_source_cap_counts_pieces_not_files(self) -> None:
+        cands = [row("a.py", 1, 2, "x"), row("a.py", 50, 60, "y"), row("a.py", 90, 99, "z")]
+        sources = build_sources(cands, 5000, max_sources=2)
+        assert [s.text for s in sources] == ["x", "y"]
+        assert [s.n for s in sources] == [1, 2]
+
+    def test_cap_still_respects_the_budget_and_keeps_the_best(self) -> None:
+        big = "word " * 400
+        sources = build_sources([row(f"{n}.py", 1, 2, big) for n in "abc"], 600, max_sources=5)
+        assert 1 <= len(sources) < 3
+        (only,) = build_sources([row("a.py", 1, 2, big)], 10, max_sources=1)
+        assert only.path == "a.py"
+
+    def test_copies_of_the_same_text_collapse_to_the_best(self) -> None:
+        sources = build_sources(
+            [
+                row("v1/a.py", 1, 2, "same  text"),
+                row("v2/a.py", 1, 2, "Same text"),
+                row("b.py", 1, 2, "other"),
+            ],
+            5000,
+        )
+        assert [s.path for s in sources] == ["v1/a.py", "b.py"]
 
     def test_header_line_is_stripped_but_headerless_text_is_kept(self) -> None:
         headerless = Candidate({**row("a.py", 1, 2, "x").row, "text": "no header here"}, 1.0)
