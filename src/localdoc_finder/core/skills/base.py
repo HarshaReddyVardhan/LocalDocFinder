@@ -13,6 +13,7 @@ from typing import Any, ClassVar, Protocol
 import numpy as np
 from pydantic import BaseModel
 
+from localdoc_finder.core.models.residency import Placement
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.base import EmbedKind
 from localdoc_finder.core.registry import Registry, discover_modules
@@ -23,6 +24,7 @@ from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
 UI_LIST = "list"  # a ranked result list
 UI_PANEL = "panel"  # a streaming text panel (answers, chat)
 UI_TABLE = "table"  # a table (match results)
+PLACEMENT_KEY = "placement"  # extras: () -> Placement, from the LLM gateway
 
 
 class QueryEmbedder(Protocol):
@@ -41,8 +43,17 @@ class SkillContext:
     extras: dict[str, Any] = field(default_factory=dict)
 
     def query_on_cpu(self) -> bool:
-        """Embed queries on the CPU when unplugged or any process holds the chat lock."""
-        return self.power.search_on_cpu() or self.state.lock_held(CHAT_LOCK)
+        """Embed queries on the CPU when unplugged, when the user chose so, or while any process
+        holds the chat lock and the embedder cannot stay on the GPU beside the chat model."""
+        if self.power.search_on_cpu():
+            return True
+        placement = self.extras.get(PLACEMENT_KEY)
+        current = placement() if callable(placement) else Placement.SWAP
+        if current is Placement.BOTH_LOADED:
+            return False
+        if current is Placement.EMBED_ON_CPU:
+            return True
+        return self.state.lock_held(CHAT_LOCK)
 
     @property
     def similarity_floor(self) -> float:

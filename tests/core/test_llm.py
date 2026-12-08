@@ -17,6 +17,7 @@ from localdoc_finder.core.llm import (
 from localdoc_finder.core.models.catalog import load_catalog
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.registry import ModelRegistry
+from localdoc_finder.core.models.residency import Placement, PlacementChoice
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.providers.base import (
@@ -40,6 +41,7 @@ from localdoc_finder.core.settings import (
     PrivacySettings,
     ScopeSettings,
 )
+from localdoc_finder.core.skills.base import PLACEMENT_KEY, SkillContext
 from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
@@ -505,3 +507,61 @@ class TestCloudFallback:
             world.gateway.chat_json(
                 MESSAGES, {}, target=routed(FlakyCloud(ConsentRequiredError("consent")))
             )
+
+
+SMALL_MODELS = {
+    "qwen3-embedding:0.6b": {"caps": ["embedding"], "size": 600 * 1024**2},
+    "llama3.2": {"caps": ["completion"], "size": 2 * 1024**3},
+}
+
+
+class TestPlacement:
+    def test_models_that_fit_together_stay_loaded_together(self, tmp_path: Path) -> None:
+        world = World(tmp_path, SMALL_MODELS)  # 1.2 + 2.3 GB of an 8 GB card
+        assert world.gateway.placement() is Placement.BOTH_LOADED
+        list(world.gateway.stream(MESSAGES))
+        assert world.calls("embed") == []  # the embedder was not unloaded
+        world.state.acquire_lock(CHAT_LOCK, "other-process", 60)
+        assert not world.gateway.query_on_cpu  # searches stay on the GPU beside the chat model
+
+    def test_models_that_do_not_fit_still_swap(self, world: World) -> None:
+        assert world.gateway.placement() is Placement.SWAP  # 1.2 + 6.6 GB of 6.8 usable
+
+    def test_the_user_can_ask_for_swapping_or_for_cpu_queries(self, tmp_path: Path) -> None:
+        world = World(tmp_path, SMALL_MODELS)
+        world.gateway.placement_choice = PlacementChoice.SWAP
+        world.gateway.forget_placement()
+        list(world.gateway.stream(MESSAGES))
+        assert world.calls("embed")[0]["keep_alive"] == 0
+        world.gateway.placement_choice = PlacementChoice.EMBED_ON_CPU
+        world.gateway.forget_placement()
+        assert world.gateway.query_on_cpu  # always, even with no chat running
+
+    def test_the_plan_is_cached_for_a_minute(self, tmp_path: Path) -> None:
+        world = World(tmp_path, SMALL_MODELS)
+        assert world.gateway.placement() is Placement.BOTH_LOADED
+        world.gateway.placement_choice = PlacementChoice.SWAP
+        assert world.gateway.placement() is Placement.BOTH_LOADED
+        world.clock.now += 61
+        assert world.gateway.placement() is Placement.SWAP
+
+
+class TestSkillContextQueries:
+    @pytest.mark.parametrize(
+        ("placement", "lock", "on_cpu"),
+        [
+            (None, False, False),
+            (None, True, True),  # no gateway: the old rule
+            (Placement.SWAP, True, True),
+            (Placement.BOTH_LOADED, True, False),
+            (Placement.EMBED_ON_CPU, False, True),
+        ],
+    )
+    def test_queries_follow_the_placement(
+        self, skill_ctx: SkillContext, placement: Placement | None, lock: bool, on_cpu: bool
+    ) -> None:
+        if placement is not None:
+            skill_ctx.extras[PLACEMENT_KEY] = lambda: placement
+        if lock:
+            skill_ctx.state.acquire_lock(CHAT_LOCK, "other-process", 60)
+        assert skill_ctx.query_on_cpu() is on_cpu

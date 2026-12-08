@@ -14,12 +14,14 @@ from typing import Protocol
 
 from localdoc_finder.core.models.catalog import (
     ROLE_CAPTION,
+    ROLE_CHAT,
     ROLE_EMBED,
     ROLES,
     Catalog,
 )
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware, probe_hardware
+from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice, plan_memory
 from localdoc_finder.core.providers.base import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
@@ -288,6 +290,38 @@ class ModelRegistry:
             best = max(fallbacks, key=lambda m: m.size_bytes or 0)
             return Resolution(role, best.name, "fallback: best installed model with the capability")
         return Resolution(role, None, "no installed model fits")
+
+    def size_mb(self, model: str | None) -> int | None:
+        """Memory ``model`` takes once loaded: the catalog's figure, else its file size plus room
+        for the KV cache; ``None`` when it is unknown or not installed."""
+        if not model:
+            return None
+        known = self._catalog.vram_mb(model) or self._catalog.vram_mb(_canonical(model))
+        if known is not None:
+            return known
+        info = self._lookup().get(_canonical(model))
+        return self._needs_mb(info) if info is not None else None
+
+    def memory_plan(
+        self,
+        *,
+        chat_local: bool = True,
+        choice: PlacementChoice = PlacementChoice.AUTO,
+        hardware: Hardware | None = None,
+    ) -> MemoryPlan:
+        """Whether the embedder and the chat model can stay loaded together on this machine."""
+        hw = hardware or self._probe()
+        embed = self.resolve(ROLE_EMBED, hw).model
+        chat = self.resolve(ROLE_CHAT, hw).model if chat_local else None
+        return plan_memory(
+            hw,
+            self.size_mb(embed),
+            self.size_mb(chat),
+            chat_local=chat_local,
+            choice=choice,
+            embed_model=embed,
+            chat_model=chat,
+        )
 
     def resolve_all(self, hardware: Hardware | None = None) -> dict[str, Resolution]:
         hw = hardware or self._probe()

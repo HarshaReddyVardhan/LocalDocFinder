@@ -1,8 +1,9 @@
 """LLM gateway: picks the model for a role and owns its GPU lifecycle.
 
 Rules from the design:
-* the embedder and the chat model are never on the GPU together (the embedder is unloaded
-  first; queries embed on the CPU while a chat session is active);
+* the embedder and the chat model share the GPU only when both fit with headroom
+  (``core.models.residency``); otherwise the embedder is unloaded first and queries embed on the
+  CPU while a chat session is active, or always when the user chose "embed on the CPU";
 * the chat model loads on demand and stays for ``keep_alive`` between follow-ups;
 * it is unloaded when the session closes, after ``idle_unload_seconds``, when the laptop is
   unplugged, or when a fullscreen app starts;
@@ -19,6 +20,7 @@ from typing import Any, Protocol
 
 from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.models.registry import ModelRegistry
+from localdoc_finder.core.models.residency import MemoryPlan, Placement, PlacementChoice
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.base import (
     ChatChunk,
@@ -43,6 +45,7 @@ _LOCK_GRACE_SECONDS = 60
 _ONE_SHOT_LEASE_SECONDS = 180  # a one-shot call renews this while it streams
 _LEASE_REFRESH_SECONDS = 30  # renew the lock at most this often, not on every token
 _NOTICE_REASON_MAX = 120  # longest provider error shown in a fallback notice
+_PLACEMENT_TTL_SECONDS = 60.0  # the placement is asked on every search: plan it this often
 
 
 class ChatBlockedError(RuntimeError):
@@ -110,6 +113,8 @@ class LlmGateway:
         self.router: TargetRouter | None = None
         # Optional rewrite of what a *local* model is sent (e.g. mask IDs); cloud has its own.
         self.local_filter: Callable[[list[Message]], list[Message]] | None = None
+        self.placement_choice = PlacementChoice.AUTO
+        self._placement: tuple[float, Placement] | None = None  # (planned at, placement)
 
     # ------------------------------------------------------------------ model choice
     def target(self, role: str = ROLE_CHAT, *, local_only: bool = False) -> ChatTarget:
@@ -175,9 +180,38 @@ class LlmGateway:
             keep_alive=self._cfg.keep_alive if session else 0,
         )
 
+    # ------------------------------------------------------------------ memory placement
+    def memory_plan(self) -> MemoryPlan:
+        """Where the embedder lives while the chat model is loaded, with the numbers behind it."""
+        chat_local = not self.will_use_cloud(ROLE_CHAT)
+        return self._registry.memory_plan(chat_local=chat_local, choice=self.placement_choice)
+
+    def placement(self) -> Placement:
+        """The current plan's placement, re-planned at most every minute (and after a change)."""
+        now = self._clock()
+        with self._lock:
+            cached = self._placement
+        if cached is not None and now - cached[0] < _PLACEMENT_TTL_SECONDS:
+            return cached[1]
+        placement = self.memory_plan().placement
+        with self._lock:
+            self._placement = (now, placement)
+        return placement
+
+    def forget_placement(self) -> None:
+        """Plan again on the next call (models or settings changed)."""
+        with self._lock:
+            self._placement = None
+
     @property
     def query_on_cpu(self) -> bool:
-        """While any session owns the GPU, embed queries on the CPU."""
+        """Where search embeds queries: on the GPU when the embedder may stay beside the chat
+        model, on the CPU while a local model owns the GPU (or always, if the user chose so)."""
+        placement = self.placement()
+        if placement is Placement.BOTH_LOADED:
+            return False
+        if placement is Placement.EMBED_ON_CPU:
+            return True
         return self.session_active or self._state.lock_held(CHAT_LOCK)
 
     @contextmanager
@@ -266,6 +300,9 @@ class LlmGateway:
 
     # ------------------------------------------------------------------ calls
     def _free_embedder(self) -> None:
+        """Unload the embedder before a local chat model loads, unless both fit together."""
+        if self.placement() is Placement.BOTH_LOADED:
+            return
         try:
             self._local.unload_embedder()
         except ProviderError:

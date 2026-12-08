@@ -30,7 +30,7 @@ from localdoc_finder.core.rerank import RERANKER_KEY
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.secrets import KeyringStore, KeyStore, KeyStoreError
 from localdoc_finder.core.settings import Settings
-from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.core.skills.base import PLACEMENT_KEY, SkillContext
 from localdoc_finder.core.store.lance import LanceStore
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
 from localdoc_finder.core.wiring import LOGS_DIRNAME as LOGS_DIRNAME  # noqa: PLC0414
@@ -228,6 +228,7 @@ def build_skill_context(
         "provider": provider,
         "models": registry,
         "llm": gateway,
+        PLACEMENT_KEY: gateway.placement,
         "scope": scope,
         "privacy": cloud.privacy,
         "cloud": cloud,

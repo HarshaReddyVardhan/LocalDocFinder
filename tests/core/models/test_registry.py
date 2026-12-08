@@ -346,3 +346,24 @@ class TestDiscovery:
             assert reg.refresh_if_stale(3600) is False
             now[0] += 3601
             assert reg.refresh_if_stale(3600) is True
+
+
+class TestMemoryPlan:
+    def test_catalog_sizes_win_and_unknown_models_use_their_file_size(self) -> None:
+        reg = registry([EMBED, CODER, model("mine:7b", size_gb=4.0)])
+        assert reg.size_mb("qwen2.5-coder:7b") == 5000
+        assert reg.size_mb("mine:7b") == int(4.0 * 1024 * 1.15)
+        assert reg.size_mb("absent") is None
+        assert reg.size_mb(None) is None
+
+    def test_an_8gb_card_keeps_a_small_chat_model_beside_the_embedder(self) -> None:
+        plan = registry([EMBED, LLAMA], pinned_embed="qwen3-embedding:0.6b").memory_plan()
+        assert (plan.embed_model, plan.chat_model) == ("qwen3-embedding:0.6b", "llama3.2")
+        assert plan.placement == "both_loaded"
+
+    def test_cloud_chat_does_not_size_a_local_chat_model(self) -> None:
+        plan = registry([EMBED, LLAMA], pinned_embed="qwen3-embedding:0.6b").memory_plan(
+            chat_local=False
+        )
+        assert plan.placement == "cloud_chat"
+        assert plan.chat_model is None
