@@ -31,6 +31,7 @@ _INSTALLER_TIMED_OUT = -1
 _SIGNATURE_SCRIPT = (
     f"$s = Get-AuthenticodeSignature -LiteralPath $env:{_SIGNATURE_PATH_ENV}; "
     "[pscustomobject]@{valid = ($s.Status -eq 'Valid'); "
+    "status = [string]$s.Status; message = $s.StatusMessage; "
     "signer = if ($s.SignerCertificate) "
     "{ $s.SignerCertificate.GetNameInfo('SimpleName', $false) } else { $null }} "
     "| ConvertTo-Json -Compress"
@@ -117,7 +118,12 @@ class WindowsOllamaSystem:
         if not isinstance(data, dict):
             logger.warning("ollama: could not read the installer signature")
             return Signature(valid=False, signer=None)
-        return Signature(valid=bool(data.get("valid")), signer=data.get("signer"))
+        valid = bool(data.get("valid"))
+        if not valid:  # say why, or a refused installer is a mystery
+            logger.warning(
+                "ollama: signature not valid: %s (%s)", data.get("status"), data.get("message")
+            )
+        return Signature(valid=valid, signer=data.get("signer"))
 
     def run_installer(self, path: Path, args: tuple[str, ...]) -> int:
         try:

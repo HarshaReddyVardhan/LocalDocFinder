@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -142,9 +143,19 @@ def test_signature_timeout_is_invalid(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.skipif(sys.platform != "win32", reason="needs Windows PowerShell")
 def test_signature_really_reads_a_signed_system_binary() -> None:
     binary = Path(os.environ["SYSTEMROOT"]) / "System32" / "cmd.exe"
-    result = system_with().signature(binary)
-    assert result.valid
+    system = system_with()
+    result = system.signature(binary)
+    if not result.valid:  # show what PowerShell said, so a CI failure explains itself
+        raw = system._run_signature_script(shutil.which("powershell") or "powershell", binary)
+        pytest.fail(f"stdout={raw.stdout!r} stderr={raw.stderr!r} code={raw.returncode}")
     assert result.signer
+
+
+def test_an_invalid_signature_logs_why(caplog: pytest.LogCaptureFixture) -> None:
+    stdout = '{"valid": false, "status": "HashMismatch", "message": "tampered", "signer": null}'
+    with caplog.at_level("WARNING"):
+        assert WindowsOllamaSystem._parse_signature(stdout) == Signature(False, None)
+    assert "HashMismatch" in caplog.text and "tampered" in caplog.text
 
 
 def test_run_installer_timeout_is_a_failure_code(monkeypatch: pytest.MonkeyPatch) -> None:
