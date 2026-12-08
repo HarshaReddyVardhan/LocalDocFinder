@@ -573,10 +573,18 @@ class TestLifecycle:
         monkeypatch.setattr(watcher, "_WORKER_STOP_GRACE_SECONDS", 0.2)
         thread = threading.Thread(target=w.run, daemon=True)
         thread.start()
-        path = write(env, "live.py", "value = 1\n")
         deadline = time.time() + 10
+        while not w.observer.is_alive() and time.time() < deadline:
+            time.sleep(0.01)
+        # An alive observer may not have registered its OS watch yet, and a write before that is
+        # never reported: write again until the event arrives (this was the CI flake).
+        path = write(env, "live.py", "value = 1\n")
+        rewrite_at = time.time() + 0.5
         # The startup reconcile can launch a worker before the file event is queued: wait for both.
         while time.time() < deadline and not (launcher.started and path in queued(env)):
+            if path not in queued(env) and time.time() > rewrite_at:
+                write(env, "live.py", "value = 1\n")
+                rewrite_at = time.time() + 0.5
             time.sleep(0.05)
         w.stop()
         thread.join(timeout=10)
