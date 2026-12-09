@@ -816,6 +816,14 @@ class SearchWindow(QWidget):
             self._cloud_ready = available and self._mode in (Mode.ASK, Mode.CHAT)
             self.cloud_button.setVisible(self._cloud_ready)
             self.model_button.setVisible(self._cloud_ready and self.cloud_switcher is not None)
+            # Name the model on the button itself, so it shows before any message is sent.
+            model = destination.split(" / ", 1)[-1] if destination else ""
+            self.model_button.setText(f"{model} ▾" if model else "Model ▾")
+            self.model_button.setToolTip(
+                f"Choose the cloud model\nNow: {destination}"
+                if destination
+                else "Choose the cloud model"
+            )
             tip = "Ask the cloud model instead; you see what is sent first"
             self.cloud_button.setToolTip(
                 f"{tip}\nDestination: {destination}" if destination else tip
