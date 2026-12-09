@@ -133,6 +133,12 @@ class OllamaProvider:
         return self._embedding.model
 
     @property
+    def identity(self) -> str:
+        """Local models are recorded by name alone, so indexes from before cloud embedders
+        existed stay valid."""
+        return self._embedding.model
+
+    @property
     def dim(self) -> int:
         """Output dimension (probes the model once)."""
         if self._dim is None:

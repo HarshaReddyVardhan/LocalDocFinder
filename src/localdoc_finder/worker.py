@@ -19,10 +19,11 @@ from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import ExtractorSet
 from localdoc_finder.core.idle import IdleGate
-from localdoc_finder.core.indexer import BatchEmbedder, Indexer
+from localdoc_finder.core.indexer import BatchEmbedder, Indexer, Withhold
 from localdoc_finder.core.logging_setup import configure_logging
 from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.power import PowerGate
+from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.process import single_instance, stop_requested
 from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.providers.base import Interrupted, ProviderError
@@ -76,6 +77,7 @@ class WorkerParts:
     classifier: DocTypeClassifierSet
     gate: WorkerGate
     unload: Callable[[], None]
+    withhold: Withhold | None = None  # never-send rules, when the embedder is in the cloud
 
 
 def run_worker(parts: WorkerParts, options: WorkerOptions) -> int:
@@ -118,6 +120,7 @@ def run_worker(parts: WorkerParts, options: WorkerOptions) -> int:
         scope=parts.scope,
         classifier=parts.classifier,
         stop_check=stop_check,
+        withhold=parts.withhold,
     )
     started = time.time()
     try:
@@ -166,7 +169,9 @@ def _drain(
         except Interrupted:
             break
         except ProviderError:
-            logger.exception("embedding failed; is Ollama running?")
+            # Ollama is down, the cloud is unreachable or the monthly budget is spent: stop for
+            # now (one line, not one failure per file) and resume when it is fixed.
+            logger.exception("embedding failed; is the embedding service available?")
             for item in items:  # the files are fine: wait for the server without using attempts
                 state.defer(item.path, delay=_PROVIDER_RETRY_SECONDS)
             return EXIT_PROVIDER
@@ -196,25 +201,28 @@ def build_gate(settings: Settings, state: StateDb) -> IdleGate:
 def build_parts(settings: Settings, state: StateDb, gate: WorkerGate) -> WorkerParts:
     """Wire the real collaborators. May use the model server, so call it after the gate passes."""
     scope = runtime.build_scope(settings)
-    provider = runtime.build_provider(settings)
+    provider = runtime.build_provider(settings)  # chat and captions are always local
+    privacy = PrivacyFilter(settings.privacy, scope)
+    embedder = runtime.build_embedder(settings, state, privacy=privacy, local=provider)
     try:
-        store = runtime.open_store(settings, state, provider)
+        store = runtime.open_store(settings, state, embedder)
         return WorkerParts(
             settings=settings,
             state=state,
             store=store,
-            embedder=provider,
-            extractors=runtime.build_extractors(settings, scope, provider),
+            embedder=embedder,
+            extractors=runtime.build_extractors(settings, scope, provider, embedder),
             projects=runtime.build_projects(settings, scope),
             scope=scope,
             classifier=DocTypeClassifierSet(
-                settings.doctypes, settings.scope, runtime.load_prototypes(state, provider)
+                settings.doctypes, settings.scope, runtime.load_prototypes(state, embedder)
             ),
             gate=gate,
-            unload=provider.unload_embedder,
+            unload=embedder.unload_embedder,
+            withhold=privacy.is_never_send if settings.embedding.is_cloud else None,
         )
     except BaseException:
-        provider.unload_embedder()  # a half-built worker must not leave the model on the GPU
+        embedder.unload_embedder()  # a half-built worker must not leave the model on the GPU
         raise
 
 
@@ -262,7 +270,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         state = StateDb(settings.storage.data_dir)
         try:
             if args.model and args.reindex:
-                state.set_meta(EMBEDDER_APPROVED_KEY, args.model)  # the user asked for the rebuild
+                # the user asked for the rebuild (the index records provider and model together)
+                state.set_meta(EMBEDDER_APPROVED_KEY, settings.embedding.identity)
             return _run(settings, state, args)
         finally:
             state.close()
@@ -274,11 +283,12 @@ def _run(settings: Settings, state: StateDb, args: argparse.Namespace) -> int:
     if not ok:  # decided before the model server is touched, so a refusal never loads the GPU
         logger.info("not starting: %s", why)
         return EXIT_OK
-    ensure_ollama_running(settings.ollama_host)  # starts it when installed but stopped
+    if not settings.embedding.is_cloud or settings.images.enable_captions:
+        ensure_ollama_running(settings.ollama_host)  # starts it when installed but stopped
     try:
         parts = build_parts(settings, state, gate)
     except ProviderError:
-        logger.exception("could not reach the model server; is Ollama running?")
+        logger.exception("could not reach the embedding service; is Ollama running?")
         return EXIT_PROVIDER
     except (ModelMismatchError, IndexSchemaError) as exc:
         logger.error("%s", exc)  # the index is untouched; the message says what to do

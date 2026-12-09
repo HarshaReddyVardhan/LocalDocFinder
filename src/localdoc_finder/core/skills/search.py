@@ -211,8 +211,13 @@ class SearchSkill(Skill):
 
     def warm(self) -> None:
         """Load the embedding model ahead of the first query (hides the model-load delay)."""
+        embedder = self.ctx.embedder
+        warm_embedder = getattr(embedder, "warm_embedder", None)  # a cloud embedder has none to do
         try:
-            self.ctx.embedder.embed(["warmup"], kind="query", cpu=self.ctx.query_on_cpu())
+            if callable(warm_embedder):
+                warm_embedder(cpu=self.ctx.query_on_cpu())
+            else:
+                embedder.embed(["warmup"], kind="query", cpu=self.ctx.query_on_cpu())
         except ProviderError:
             logger.debug("search: warm-up failed", exc_info=True)
 

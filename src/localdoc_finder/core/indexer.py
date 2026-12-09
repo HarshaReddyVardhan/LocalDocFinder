@@ -35,6 +35,12 @@ logger = logging.getLogger(__name__)
 _HASH_BLOCK = 1 << 20
 _TITLE_CHARS = 120
 _DOC_SCAN_LIMIT = 100_000
+_WITHHELD_SALT = "withheld"  # keeps a never-send chunk's hash apart from the same text elsewhere
+_NOT_STORED = frozenset({"embed_text", "withheld"})  # chunk-meta keys that are not columns
+
+# ``(path, document type) -> True`` for a file whose text must not be sent to an embedder in the
+# cloud. The type is a rules-only guess (the document vector does not exist yet).
+Withhold = Callable[[str, str | None], bool]
 
 
 class BatchEmbedder(Protocol):
@@ -45,6 +51,12 @@ class BatchEmbedder(Protocol):
         cpu: bool = False,
         stop_check: Callable[[], bool] | None = None,
     ) -> np.ndarray: ...
+
+
+def _title_of(text: str, path: Path) -> str:
+    """A document's title: its first non-blank line, else the file name."""
+    first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    return first_line[:_TITLE_CHARS] or path.name
 
 
 def file_hash(path: str | Path) -> str:
@@ -61,6 +73,7 @@ class IndexStats:
     skipped: int = 0
     deleted: int = 0
     errors: int = 0
+    withheld: int = 0  # files kept off the cloud embedder (searchable by keyword only)
     chunks: int = 0
     embedded: int = 0
     reused: int = 0
@@ -94,6 +107,7 @@ class Indexer:
         scope: ScopePolicy,
         classifier: DocTypeClassifierSet,
         stop_check: Callable[[], bool] = lambda: False,
+        withhold: Withhold | None = None,
     ) -> None:
         self.settings = settings
         self.state = state
@@ -104,6 +118,7 @@ class Indexer:
         self.scope = scope
         self.classifier = classifier
         self.stop_check = stop_check
+        self.withhold = withhold  # set only when the embedder is in the cloud
         self.stats = IndexStats()
         self.versioned_changed = False  # a resume/JD/... was (re)indexed since the last grouping
 
@@ -115,7 +130,18 @@ class Indexer:
             return "", Path(path).name
         return root.name, os.path.relpath(path, root).replace("\\", "/")
 
-    def _metas(self, prepared: _Prepared, chunks: list[Chunk]) -> list[dict[str, Any]]:
+    def _is_withheld(self, path: str, chunks: list[Chunk]) -> bool:
+        """Whether ``path`` must stay off the (cloud) embedder: the never-send rules, judged on
+        the document type the rules alone give it."""
+        if self.withhold is None:
+            return False
+        text = "\n".join(c.text for c in chunks if c.kind != "outline")
+        info = DocInfo(Path(path), _title_of(text, Path(path)), text)
+        return self.withhold(path, self.classifier.classify(info).doc_type)
+
+    def _metas(
+        self, prepared: _Prepared, chunks: list[Chunk], withheld: bool = False
+    ) -> list[dict[str, Any]]:
         path = prepared.path
         project, rel = self._display(path)
         source = self.scope.ai_note_source(path)
@@ -130,8 +156,9 @@ class Indexer:
             embed_text = f"{rel} > {symbol}\n{chunk.text}" if symbol else f"{rel}\n{chunk.text}"
             # The hash covers what the chunk *says*, not where its file lives: renaming or moving
             # a file keeps every vector (the path stays in the row metadata).
+            salt = _WITHHELD_SALT if withheld else ""
             digest = xxhash.xxh3_128_hexdigest(
-                f"{chunk.kind}\0{symbol}\0{chunk.text}".encode(errors="replace")
+                f"{salt}{chunk.kind}\0{symbol}\0{chunk.text}".encode(errors="replace")
             )
             if digest in seen:
                 continue
@@ -140,6 +167,7 @@ class Indexer:
             metas.append(
                 {
                     "embed_text": embed_text,
+                    "withheld": withheld,
                     "text": (head + "\n" + chunk.text)[: cfg.stored_text_chars],
                     "path": path,
                     "project": project,
@@ -153,7 +181,10 @@ class Indexer:
                     "chunk_hash": digest,
                     "model_id": self.store.model_id,
                     "mtime": prepared.mtime,
-                    "content_chars": 0 if chunk.low_content else content_chars(chunk.text),
+                    # 0 keeps the chunk out of the vector leg: a withheld one has no vector
+                    "content_chars": 0
+                    if chunk.low_content or withheld
+                    else content_chars(chunk.text),
                     "name": file_name(path),
                     "search_text": search_text(path, chunk.text),
                 }
@@ -192,7 +223,11 @@ class Indexer:
             return None
         for chunk in chunks:  # a credential pasted into a note must not reach the index
             chunk.text = strip_secret_tokens(chunk.text)
-        prepared.metas = self._metas(prepared, chunks)
+        withheld = self._is_withheld(path, chunks)
+        if withheld:
+            self.stats.withheld += 1
+            logger.info("not sent to the cloud embedder (never-send rules): %s", path)
+        prepared.metas = self._metas(prepared, chunks, withheld)
         prepared.doc_text = "\n".join(c.text for c in chunks if c.kind != "outline")
         return prepared
 
@@ -281,13 +316,21 @@ class Indexer:
         return prepared, deletes, finished
 
     def _vectors_for(self, metas: list[dict[str, Any]]) -> dict[str, np.ndarray]:
-        """Stored vectors for known chunk hashes; embeds only text never embedded before."""
-        vectors = self.store.vectors_for_hashes(m["chunk_hash"] for m in metas)
-        todo: dict[str, str] = {}
+        """Stored vectors for known chunk hashes; embeds only text never embedded before.
+
+        A withheld chunk is never embedded: it gets a zero vector, which no search can match.
+        """
+        sendable = [m for m in metas if not m["withheld"]]
+        vectors = self.store.vectors_for_hashes(m["chunk_hash"] for m in sendable)
+        zero = np.zeros(self.store.dim or 0, dtype=np.float32)  # a writable store knows its dim
         for meta in metas:
+            if meta["withheld"]:
+                vectors[meta["chunk_hash"]] = zero
+        todo: dict[str, str] = {}
+        for meta in sendable:
             if meta["chunk_hash"] not in vectors and meta["chunk_hash"] not in todo:
                 todo[meta["chunk_hash"]] = meta["embed_text"]
-        self.stats.reused += len(metas) - len(todo)
+        self.stats.reused += len(sendable) - len(todo)
         if todo:
             keys = list(todo)
             embedded = self.embedder.embed(
@@ -306,7 +349,7 @@ class Indexer:
         for item in prepared:
             file_vectors: list[np.ndarray] = []
             for meta in item.metas:
-                row = {k: v for k, v in meta.items() if k != "embed_text"}
+                row = {k: v for k, v in meta.items() if k not in _NOT_STORED}
                 row["vector"] = vectors[meta["chunk_hash"]]
                 rows.append(row)
                 file_vectors.append(vectors[meta["chunk_hash"]])
@@ -320,8 +363,7 @@ class Indexer:
         doc_vector = mean / norm if norm else mean
         text = item.doc_text
         path = Path(item.path)
-        first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-        title = first_line[:_TITLE_CHARS] or path.name
+        title = _title_of(text, path)
         kind = self.classifier.classify(DocInfo(path, title, text, doc_vector))
         if kind.doc_type in self.settings.doctypes.versioned_types:
             self.versioned_changed = True  # version groups must be recomputed after this run

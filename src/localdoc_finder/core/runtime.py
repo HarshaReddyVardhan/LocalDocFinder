@@ -24,9 +24,16 @@ from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.models.residency import PlacementChoice
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import DocTypeLookup, PrivacyFilter
+from localdoc_finder.core.providers.base import Embedder
+from localdoc_finder.core.providers.cloud_embed import (
+    CloudEmbedder,
+    EmbeddingBackend,
+    UnavailableBackend,
+)
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.providers.ollama_rerank import LogprobReranker, build_client
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
+from localdoc_finder.core.registry import Registry
 from localdoc_finder.core.rerank import RERANKER_KEY
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.secrets import KeyringStore, KeyStore, KeyStoreError
@@ -46,17 +53,129 @@ _PROTOTYPES_KEY = "doctype_prototypes"
 
 
 def build_provider(settings: Settings) -> OllamaProvider:
+    """The local Ollama provider: chat, captions and model discovery, whatever embeds search."""
     return OllamaProvider(settings.embedding, host=settings.ollama_host)
 
 
+@dataclass(frozen=True)
+class EmbedderParts:
+    """What an embedder factory may need."""
+
+    settings: Settings
+    state: StateDb
+    keys: KeyStore | None
+    privacy: PrivacyFilter | None
+    local: OllamaProvider | None
+
+
+EmbedderFactory = Callable[[EmbedderParts], Embedder]
+EMBEDDERS: Registry[EmbedderFactory] = Registry("embedder")
+LOCAL_EMBEDDER = "local"
+CLOUD_EMBEDDER = "cloud"
+OFFLINE_EMBEDDER = "offline"
+
+
+@EMBEDDERS.register(LOCAL_EMBEDDER)
+def _local_embedder(parts: EmbedderParts) -> Embedder:
+    return parts.local or build_provider(parts.settings)
+
+
+def _cloud_embedder_over(parts: EmbedderParts, backend: EmbeddingBackend) -> CloudEmbedder:
+    settings = parts.settings
+    privacy = parts.privacy or PrivacyFilter(settings.privacy, build_scope(settings))
+    same_index = parts.state.get_meta("model_id") == settings.embedding.identity
+    recorded = parts.state.get_meta("dim") if same_index else None
+    return CloudEmbedder(
+        backend,
+        settings.embedding,
+        privacy,
+        parts.state,
+        settings.cloud.monthly_budget_usd,
+        dim=int(recorded) if recorded else None,
+    )
+
+
+def _cloud_provider_name(settings: Settings) -> str:
+    name = settings.embedding.provider
+    assert name is not None  # the settings validator guarantees a configured provider
+    return name
+
+
+@EMBEDDERS.register(CLOUD_EMBEDDER)
+def _cloud_embedder(parts: EmbedderParts) -> Embedder:
+    """Text is masked before it leaves (``PrivacyFilter``) and every request is priced into the
+    monthly ledger. A missing or unreadable key does not stop the app: searches fall back to
+    keywords and indexing waits, with the reason in the error."""
+    name = _cloud_provider_name(parts.settings)
+    provider_settings = parts.settings.cloud.providers[name]
+    backend: EmbeddingBackend
+    try:
+        key = (parts.keys or KeyringStore()).get(name)
+    except KeyStoreError:
+        logger.warning("embedder: cannot read the API key for %s", name, exc_info=True)
+        key = None
+    if key:
+        backend = OpenAICompatibleProvider(name, provider_settings, key)
+    else:
+        backend = UnavailableBackend(
+            name,
+            provider_settings.label or name,
+            f"no API key stored for {name}; run: ldf keys set {name}",
+        )
+    return _cloud_embedder_over(parts, backend)
+
+
+@EMBEDDERS.register(OFFLINE_EMBEDDER)
+def _offline_embedder(parts: EmbedderParts) -> Embedder:
+    """For a front-end that must send nothing (MCP) over an index built in the cloud: queries
+    cannot be embedded, so retrieval is keyword-only. Nothing is sent, not even masked text."""
+    name = _cloud_provider_name(parts.settings)
+    backend = UnavailableBackend(
+        name,
+        name,
+        "this front-end never sends anything to the cloud, so the search embedder is not used "
+        "(keyword search only)",
+    )
+    return _cloud_embedder_over(parts, backend)
+
+
+def build_embedder(
+    settings: Settings,
+    state: StateDb,
+    keys: KeyStore | None = None,
+    *,
+    privacy: PrivacyFilter | None = None,
+    local: OllamaProvider | None = None,
+    allow_cloud: bool = True,
+) -> Embedder:
+    """The search embedder: the local Ollama provider, or a cloud one (``embedding.provider``).
+
+    ``local`` is the process's Ollama provider, shared so a local embedder and the chat
+    gateway see the same models; ``privacy`` the filter that masks text bound for the cloud.
+    ``allow_cloud=False`` (MCP) never sends a query: a cloud-built index is searched by keyword.
+    """
+    kind = LOCAL_EMBEDDER
+    if settings.embedding.is_cloud:
+        kind = CLOUD_EMBEDDER if allow_cloud else OFFLINE_EMBEDDER
+    return EMBEDDERS.get(kind)(EmbedderParts(settings, state, keys, privacy, local))
+
+
 def build_extractors(
-    settings: Settings, scope: ScopePolicy, provider: OllamaProvider | None = None
+    settings: Settings,
+    scope: ScopePolicy,
+    provider: OllamaProvider | None = None,
+    embedder: Embedder | None = None,
 ) -> ExtractorSet:
-    """Extractors wired with Windows OCR and, when enabled, the vision captioner."""
+    """Extractors wired with Windows OCR and, when enabled, the vision captioner.
+
+    The captioner frees the embedder's VRAM before the vision model loads (a no-op for a cloud
+    embedder, which holds none).
+    """
     captioner = None
     if settings.images.enable_captions and provider is not None:
+        free_gpu = (embedder or provider).unload_embedder
         captioner = OllamaCaptioner(
-            provider.client, settings.images.caption_model, free_gpu=provider.unload_embedder
+            provider.client, settings.images.caption_model, free_gpu=free_gpu
         )
     ctx = ExtractContext(
         scope=scope,
@@ -70,11 +189,11 @@ def build_extractors(
     return ExtractorSet(ctx)
 
 
-def open_store(settings: Settings, state: StateDb, provider: OllamaProvider) -> LanceStore:
-    """Open the vector store, probing the embedding dimension only when the model changed."""
-    model = settings.embedding.model
+def open_store(settings: Settings, state: StateDb, embedder: Embedder) -> LanceStore:
+    """Open the vector store, probing the embedding dimension only when the embedder changed."""
+    model = settings.embedding.identity
     stored_model, stored_dim = state.get_meta("model_id"), state.get_meta("dim")
-    dim = int(stored_dim) if stored_model == model and stored_dim else provider.dim
+    dim = int(stored_dim) if stored_model == model and stored_dim else embedder.dim
     approved = state.get_meta(EMBEDDER_APPROVED_KEY) == model  # a confirmed embedder change
     store = LanceStore(
         settings.storage.data_dir,
@@ -91,18 +210,18 @@ def open_store(settings: Settings, state: StateDb, provider: OllamaProvider) -> 
 
 def open_read_only_store(settings: Settings, state: StateDb) -> LanceStore:
     """Store for searching: opens whatever tables exist, never creates or wipes anything."""
-    return LanceStore(settings.storage.data_dir, state, settings.embedding.model, dim=None)
+    return LanceStore(settings.storage.data_dir, state, settings.embedding.identity, dim=None)
 
 
-def load_prototypes(state: StateDb, provider: OllamaProvider) -> dict[str, np.ndarray]:
-    """Doctype prototype vectors, cached per embedding model so they are embedded once."""
-    model = provider.embed_model
+def load_prototypes(state: StateDb, embedder: Embedder) -> dict[str, np.ndarray]:
+    """Doctype prototype vectors, cached per embedder so they are embedded once."""
+    model = embedder.identity
     cached = state.get_meta(_PROTOTYPES_KEY)
     if cached:
         data = json.loads(cached)
         if data.get("model") == model and set(data["vectors"]) == set(PROTOTYPE_TEXTS):
             return {k: np.asarray(v, dtype=np.float32) for k, v in data["vectors"].items()}
-    prototypes = build_prototypes(lambda texts: provider.embed(texts, kind="doc"))
+    prototypes = build_prototypes(lambda texts: embedder.embed(texts, kind="doc"))
     state.set_meta(
         _PROTOTYPES_KEY,
         json.dumps({"model": model, "vectors": {k: v.tolist() for k, v in prototypes.items()}}),
@@ -119,6 +238,7 @@ def build_model_registry(
         state,
         overrides=settings.models.overrides,
         pinned_embed=settings.embedding.model,
+        embed_provider=settings.embedding.provider,
         resident_vram_mb=provider.resident_vram_mb,
     )
 
@@ -218,6 +338,9 @@ def build_skill_context(
     cloud = build_cloud(
         settings, state, scope, registry, keys, doc_types=store.doc_types_for, consent=consent
     )
+    embedder = build_embedder(
+        settings, state, keys, privacy=cloud.privacy, local=provider, allow_cloud=allow_cloud
+    )
     if allow_cloud:
         gateway.router = cloud.router
     if settings.privacy.mask_ids_locally:
@@ -226,11 +349,12 @@ def build_skill_context(
 
     def extractors() -> ExtractorSet:  # built on first use: OCR setup is not free
         if not cache:
-            cache.append(build_extractors(settings, scope, provider))
+            cache.append(build_extractors(settings, scope, provider, embedder))
         return cache[0]
 
     extras: dict[str, Any] = {
         "provider": provider,
+        "embedder": embedder,
         "models": registry,
         "llm": gateway,
         PLACEMENT_KEY: gateway.placement,
@@ -243,5 +367,5 @@ def build_skill_context(
     if reranker is not None:
         extras[RERANKER_KEY] = reranker
     return SkillContext(
-        settings=settings, state=state, store=store, embedder=provider, power=power, extras=extras
+        settings=settings, state=state, store=store, embedder=embedder, power=power, extras=extras
     )

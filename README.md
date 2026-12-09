@@ -144,6 +144,14 @@ ldf cloud budget 10                          # monthly limit in USD, or "off"
 ldf cloud status
 ```
 
+**Cloud search model (optional).** If your PC is too slow to embed, the search model can also run at OpenAI, Google Gemini, Mistral or OpenRouter (or any OpenAI-compatible service that serves `/embeddings`). This is the one choice that sends your documents out, so it is never the default. Every chunk of text and every query is sent with ID numbers masked (and names, emails and phones too when **Remove personal details** is on); secrets and files under your never-send rules are not sent at all, and stay searchable by keyword only. Cloud embeddings are billed per token and count toward the monthly budget; when the budget is spent, search falls back to keywords and indexing waits. Switching rebuilds the whole index. The Model Context Protocol server never sends anything, so it searches a cloud-built index by keyword only.
+
+```powershell
+ldf cloud models or --embeddings                          # the embedding models a service offers
+ldf models --embedder text-embedding-3-small --provider openai --yes   # switch search to the cloud (rebuilds the index)
+ldf models --embedder qwen3-embedding:0.6b --yes                       # and back to a local Ollama model
+```
+
 ## Privacy and security
 
 - **Local by default.** Files, the search index and every model stay on your PC.

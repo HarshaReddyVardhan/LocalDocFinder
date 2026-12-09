@@ -54,6 +54,11 @@ def add_cloud_parsers(sub: "argparse._SubParsersAction[argparse.ArgumentParser]"
     cloud_sub.add_parser("status", help="providers, routing, budget and spend this month")
     models = cloud_sub.add_parser("models", help="list the chat models a provider offers")
     models.add_argument("name")
+    models.add_argument(
+        "--embeddings",
+        action="store_true",
+        help="list the embedding models instead (for: ldf models --embedder MODEL --provider NAME)",
+    )
 
 
 def _split(assignment: str) -> tuple[str, str]:
@@ -104,7 +109,14 @@ def run_cloud(
     if command == "add":
         _add(args, path, out)
     elif command == "models":
-        _models(args.name, settings, store, out, make_provider or _default_provider)
+        _models(
+            args.name,
+            settings,
+            store,
+            out,
+            make_provider or _default_provider,
+            embeddings=args.embeddings,
+        )
     elif command == "route":
         _route(args.assignment, path, out)
     elif command == "budget":
@@ -141,7 +153,13 @@ def _default_provider(name: str, settings: Settings, key: str) -> OpenAICompatib
 
 
 def _models(
-    name: str, settings: Settings, store: KeyStore, out: Printer, make_provider: ProviderFactory
+    name: str,
+    settings: Settings,
+    store: KeyStore,
+    out: Printer,
+    make_provider: ProviderFactory,
+    *,
+    embeddings: bool = False,
 ) -> None:
     if name not in settings.cloud.providers:
         raise CloudCommandError(f"no provider named {name!r} (see: ldf cloud status)")
@@ -150,9 +168,11 @@ def _models(
         raise CloudCommandError(f"no key stored for {name}; run: ldf keys set {name}")
     provider = make_provider(name, settings, key)
     try:
-        models = provider.list_models()
+        models = provider.list_embedding_models() if embeddings else provider.list_models()
     except ProviderError as exc:
         raise CloudCommandError(str(exc)) from exc
+    if embeddings and not models:
+        out(f"{name} does not offer embedding models")
     for info in models:
         price = provider.price(info.name)
         context = f"  {info.context_length // 1000}k ctx" if info.context_length else ""

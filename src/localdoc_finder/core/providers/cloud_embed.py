@@ -122,6 +122,10 @@ class CloudEmbedder:
         return self._embedding.model
 
     @property
+    def identity(self) -> str:
+        return self._embedding.identity
+
+    @property
     def dim(self) -> int:
         """Output dimension: the recorded one, else probed with one tiny request."""
         if self._dim is None:

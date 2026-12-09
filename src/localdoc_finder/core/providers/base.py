@@ -164,6 +164,11 @@ class Embedder(Protocol):
     def embed_model(self) -> str: ...
 
     @property
+    def identity(self) -> str:
+        """What the index records as its model (``embedding_identity``)."""
+        ...
+
+    @property
     def dim(self) -> int: ...
 
     def embed(

@@ -164,6 +164,7 @@ def build_manager(settings: Settings, state: StateDb) -> ModelManager:
         state,
         settings.settings_path(),
         indexed_files=state.manifest_count,
+        cloud_providers=settings.cloud.providers.keys,
     )
 
 
@@ -179,8 +180,12 @@ def cmd_models(settings: Settings, args: argparse.Namespace) -> int:
             role, _, model = assignment.partition("=")
             manager.set_override(role, model or None)
             out(f"{role} -> {model or 'automatic'}")
+        if args.provider and not args.embedder:
+            raise ModelChangeError("--provider needs --embedder MODEL")
         if args.embedder:
-            notice = manager.change_embedder(args.embedder, confirmed=args.yes)
+            notice = manager.change_embedder(
+                args.embedder, confirmed=args.yes, provider=args.provider
+            )
             out(notice.message if notice else "already the embedder")
         manager.registry.refresh()
         for role in manager.drop_unsuitable_overrides():
@@ -344,6 +349,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--set", action="append", metavar="ROLE=MODEL", help="pin a role (empty clears)"
     )
     models.add_argument("--embedder", metavar="MODEL", help="switch the embedder (re-index needed)")
+    models.add_argument(
+        "--provider",
+        metavar="NAME",
+        help="with --embedder: run the model at this cloud provider (see: ldf cloud models "
+        "NAME --embeddings); leave it out for a local Ollama model",
+    )
     models.add_argument("--yes", action="store_true", help="confirm the re-index for --embedder")
     sub.add_parser("health", help="queue, VRAM, loaded models and cloud spend")
     evaluate = sub.add_parser(

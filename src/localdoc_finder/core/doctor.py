@@ -134,6 +134,8 @@ def _ollama_check(registry: ModelRegistry) -> Check:
 
 def _embed_model_check(settings: Settings, registry: ModelRegistry) -> Check:
     wanted = settings.embedding.model
+    if settings.embedding.is_cloud:  # nothing to install: the provider's API runs it
+        return Check("embedding model", True, f"{wanted} (cloud: {settings.embedding.provider})")
     installed = {m.name.removesuffix(":latest") for m in registry.installed}
     if wanted.removesuffix(":latest") in installed:
         return Check("embedding model", True, wanted)
