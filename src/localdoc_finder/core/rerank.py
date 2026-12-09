@@ -85,7 +85,21 @@ def rerank_candidates(
     cpu: bool = False,
 ) -> list[Candidate]:
     """Reorder the top ``rerank_top_n`` candidates; any failure keeps the original order."""
-    if reranker is None or not cfg.rerank or len(candidates) < 2:
+    if reranker is None or not cfg.rerank:
+        return candidates
+    return rerank_with(reranker, cfg, query, candidates, cpu=cpu)
+
+
+def rerank_with(
+    reranker: Reranker,
+    cfg: SearchSettings,
+    query: str,
+    candidates: list[Candidate],
+    *,
+    cpu: bool = False,
+) -> list[Candidate]:
+    """``rerank_candidates`` without the ``cfg.rerank`` switch (the caller already decided)."""
+    if len(candidates) < 2:
         return candidates
     head = candidates[: cfg.rerank_top_n]
     try:

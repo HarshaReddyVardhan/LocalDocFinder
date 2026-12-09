@@ -340,6 +340,16 @@ class CloudRouter:
         models = self._settings.providers[active].models
         return models.get(role) or models.get(ROLE_CHAT)
 
+    def cloud_target(self, role: str) -> ChatTarget | None:
+        """The cloud model for ``role`` whatever the routing policy says (``None`` without a
+        usable provider). For a helper call that only makes sense in the cloud (reranking) and
+        is made once the caller knows the answer itself goes there; consent, budget and masking
+        still apply because the target is the guarded provider."""
+        model = self.model_for(role)
+        if model is None or self._provider is None:
+            return None
+        return ChatTarget(role, model, self._provider, local=False)
+
     def destination(self, role: str) -> CloudDestination | None:
         model = self.model_for(role)
         if model is None or self._provider is None:

@@ -201,6 +201,8 @@ The catalog lives in `core/models/models_catalog.toml`.
 
 **Reranking** (`core/rerank.py`, off by default): with `search.rerank = true` and a model for the `reranker` role (`llama3.2` first), a local yes/no judge re-reads the top `rerank_top_n` hybrid candidates and its score is blended (`rerank_blend`) into Ask and Chat ranking, and into Search only when `search.rerank_search` is also on (one LLM call per candidate, so not for type-as-you-go). It runs before any chat model loads, frees its model afterwards, and never goes to a cloud provider.
 
+**Cloud reranking** (`core/cloud_rerank.py`, on by default via `search.cloud_rerank`, independent of `search.rerank`): when an Ask or Chat request will be answered by the cloud model (`LlmGateway.will_use_cloud`), the cloud model first rates the top passages 0-10 in one JSON request (fenced, each passage cut to 1200 characters, through `CloudChatProvider` so masking, budget and spend tracking apply) and the ratings go through the same blend. Never-send files are not put in the request, a missing consent skips it silently (no prompt; the answer request asks as usual), any failure keeps the retrieval order, and Search and Match never use it. The model is the provider's `reranker` model if set, else its chat model.
+
 ## 6. Configuration
 
 - **Data folder:** `%LOCALAPPDATA%\LocalDocFinderData` holds the index, the SQLite queue, logs and `settings.toml`. The install folder (`%LOCALAPPDATA%\LocalDocFinder`) is separate, so uninstalling keeps user data. Data from releases named Vector Embed is moved here on first start (`core/data_migration.py`).

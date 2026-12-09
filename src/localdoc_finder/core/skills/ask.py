@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pydantic import Field
 
 from localdoc_finder.core import hooks
+from localdoc_finder.core.cloud_rerank import cloud_rerank_for
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, LlmGateway, NoChatModelError
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.core.privacy.policy import PrivacyFilter
@@ -182,15 +183,18 @@ class AskSkill(Skill):
             force_cpu=True,  # the GPU belongs to the LLM
             min_similarity=ctx.similarity_floor,
         )
-        # Before any chat model loads, and on the local side only: the cloud never sees this.
+        # Before any chat model loads. This is the local reranker: the cloud sees nothing here.
         candidates = rerank_for(ctx, parsed.text or question, candidates)
         sources = sources_for(candidates, chat_cfg)
         role = self._role(sources)
         # The privacy rule follows the role that will really answer: code-heavy context goes to
         # ``code_chat``, which can be routed to the cloud while ``chat`` stays local.
         withheld = 0
-        if outbound or gateway.will_use_cloud(role):
+        cloud = gateway.will_use_cloud(role)
+        if outbound or cloud:
             candidates, withheld = self._without_private(candidates)
+            if cloud:  # the cloud model that will answer first picks the passages that answer
+                candidates = cloud_rerank_for(ctx, parsed.text or question, candidates)
             sources = sources_for(candidates, chat_cfg)
             role = self._role(sources)
         target = _resolved_target(gateway, role)  # decided once; the send must not re-route

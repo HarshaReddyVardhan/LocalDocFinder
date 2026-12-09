@@ -639,6 +639,11 @@ class SearchSettings(_Section):
         default=0.6, ge=0, le=1
     )  # share of the model's verdict in the score
     rerank_timeout_seconds: float = Field(default=20.0, gt=0)  # past this the retrieval order stays
+    # When Ask or Chat will answer with the cloud model, that model first re-reads the retrieved
+    # passages (one extra request) so files that only mention the words drop below the ones that
+    # answer. Independent of `rerank`, which controls the local reranker; never used by Search.
+    # Skipped without a prompt while cloud consent has not been given.
+    cloud_rerank: bool = True
 
 
 class AppSettings(_Section):

@@ -15,6 +15,7 @@ from pathlib import Path
 from pydantic import Field, model_validator
 
 from localdoc_finder.core import hooks
+from localdoc_finder.core.cloud_rerank import cloud_rerank_for
 from localdoc_finder.core.documents import DocumentError, DocumentLoader, LoadedDocument
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, LlmGateway, NoChatModelError
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
@@ -290,7 +291,14 @@ class ChatSkill(Skill):
             min_similarity=ctx.similarity_floor,
         )
         candidates = rerank_for(ctx, text, candidates)
-        return sources_for(candidates, cfg)
+        sources = sources_for(candidates, cfg)
+        # Which model answers depends on what was found (code-heavy goes to ``code_chat``), so
+        # ask the route of the role these passages would get before sending any of them out.
+        role = ROLE_CODE_CHAT if cfg.code_routing and is_code_heavy(sources) else ROLE_CHAT
+        if self._gateway.will_use_cloud(role):
+            candidates = cloud_rerank_for(ctx, text, candidates)
+            sources = sources_for(candidates, cfg)
+        return sources
 
     # ------------------------------------------------------------------ turns
     def prepare_turn(self, params: ChatInput) -> "PreparedTurn":
