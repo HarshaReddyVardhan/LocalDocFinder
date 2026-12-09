@@ -210,7 +210,7 @@ class TestRouter:
                 "openrouter": CloudProviderSettings(
                     base_url="https://openrouter.ai/api/v1",
                     label="OpenRouter",
-                    models={"chat": "vendor/chat-model", "match_scorer": "vendor/judge"},
+                    models={"chat": "vendor/chat-model", "code_chat": "vendor/judge"},
                 )
             },
             active="openrouter",
@@ -249,7 +249,7 @@ class TestRouter:
         self.setup_cloud(env, chat)
         target = chat.gateway.target()
         assert (target.local, target.model, target.fallback) == (False, "vendor/chat-model", True)
-        assert not chat.gateway.target("match_scorer").local
+        assert not chat.gateway.target("code_chat").local
         assert chat.gateway.target("caption").local  # indexing-time roles stay on the machine
 
     def test_local_when_the_user_chose_it(self, env: Env, chat: Chat, power_state: Power) -> None:
@@ -267,7 +267,7 @@ class TestRouter:
 
     def test_cloud_policy_always_uses_the_cloud(self, env: Env, chat: Chat) -> None:
         _, provider, _ = self.setup_cloud(
-            env, chat, routing={"chat": "cloud", "match_scorer": "cloud", "summarizer": "cloud"}
+            env, chat, routing={"chat": "cloud", "code_chat": "cloud", "summarizer": "cloud"}
         )
         target = chat.gateway.target()
         assert (target.local, target.model, target.provider) == (
@@ -276,7 +276,7 @@ class TestRouter:
             provider,
         )
         assert chat.gateway.will_use_cloud()
-        assert chat.gateway.target("match_scorer").model == "vendor/judge"
+        assert chat.gateway.target("code_chat").model == "vendor/judge"
         assert chat.gateway.target("summarizer").model == "vendor/chat-model"  # falls back to chat
 
     def test_auto_stays_local_unless_a_reason_appears(
@@ -331,7 +331,7 @@ class TestRouter:
             worker.start()
             worker.join()
             assert not chat.gateway.target().local
-        assert other == [True]  # e.g. a Match run on another thread stays local
+        assert other == [True]  # e.g. an MCP call on another thread stays local
 
     def test_an_escalated_generator_closed_from_another_thread_ends_its_scope(
         self, env: Env, chat: Chat

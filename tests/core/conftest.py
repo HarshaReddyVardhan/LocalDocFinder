@@ -193,11 +193,11 @@ def cloud(chat: Chat, env: Env, skill_ctx: SkillContext) -> CloudRig:
             "openrouter": CloudProviderSettings(
                 base_url="https://openrouter.ai/api/v1",
                 label="OpenRouter",
-                models={"chat": "vendor/chat", "match_scorer": "vendor/judge"},
+                models={"chat": "vendor/chat"},
             )
         },
         active="openrouter",
-        routing={"chat": "cloud", "match_scorer": "cloud", "code_chat": "cloud"},
+        routing={"chat": "cloud", "code_chat": "cloud"},
     )
     privacy = PrivacyFilter(env.settings.privacy, env.scope)
     consent = CloudConsent()

@@ -17,7 +17,6 @@ from localdoc_finder.core.models.catalog import (
     ROLE_CHAT,
     ROLE_CODE_CHAT,
     ROLE_EMBED,
-    ROLE_MATCH_SCORER,
     ROLES,
     Catalog,
 )
@@ -53,7 +52,7 @@ FLAG_UNUSED = "unused"
 BETTER_OPTION = "better option available"
 # Roles that answer the user while the embedder serves searches. Captions and summaries run
 # during indexing and are never routed to the cloud, so they are not limited here.
-ANSWERING_ROLES = frozenset({ROLE_CHAT, ROLE_CODE_CHAT, ROLE_MATCH_SCORER})
+ANSWERING_ROLES = frozenset({ROLE_CHAT, ROLE_CODE_CHAT})
 
 
 class Discoverable(Protocol):

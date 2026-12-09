@@ -33,6 +33,8 @@ _FAR_FUTURE = 1e18
 STATE_FILENAME = "state.sqlite"
 CHAT_LOCK = "chat"  # held while a chat session is active; the indexing worker never runs then
 
+# Match (removed) never had a table or column of its own, so nothing is dropped here. Chats that
+# were started from Match results stay in ``chat_sessions`` as ordinary chats and reopen as such.
 _SCHEMA_V1 = """
 CREATE TABLE manifest(
     path TEXT PRIMARY KEY, mtime_ns INTEGER NOT NULL, size INTEGER NOT NULL,

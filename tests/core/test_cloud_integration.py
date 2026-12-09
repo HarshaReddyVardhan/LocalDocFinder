@@ -13,7 +13,7 @@ from localdoc_finder.core.skills.chat import ChatInput, ChatSkill
 from localdoc_finder.core.store.lance import sql_quote
 
 # Local chosen for every reasoning role: unset routing means cloud once a provider is active.
-ALL_LOCAL = {"chat": "local", "code_chat": "local", "match_scorer": "local"}
+ALL_LOCAL = {"chat": "local", "code_chat": "local"}
 PUBLIC_NOTE = (
     "# Payments\n\nWe retry failed payments with backoff. Ticket SSN 123-45-6789 leaked once.\n"
 )

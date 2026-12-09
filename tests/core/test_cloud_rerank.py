@@ -65,7 +65,7 @@ def use_cloud_rerank(ctx: SkillContext, *, on: bool = True) -> None:
 
 def local_routing(rig: CloudRig) -> None:
     rig.router._settings = rig.router._settings.model_copy(
-        update={"routing": {"chat": "local", "code_chat": "local", "match_scorer": "local"}}
+        update={"routing": {"chat": "local", "code_chat": "local"}}
     )
 
 

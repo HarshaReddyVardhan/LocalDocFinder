@@ -149,10 +149,10 @@ class TestModelChoices:
     def test_models_are_set_and_cleared_per_role(self, controller: SettingsController) -> None:
         controller.add_provider("openrouter", "k")
         controller.set_cloud_model("openrouter", "chat", "vendor/big")
-        controller.set_cloud_model("openrouter", "match_scorer", "vendor/plain")
+        controller.set_cloud_model("openrouter", "code_chat", "vendor/plain")
         models = controller.settings().cloud.providers["openrouter"].models
-        assert models == {"chat": "vendor/big", "match_scorer": "vendor/plain"}
-        controller.set_cloud_model("openrouter", "match_scorer", "")  # same as chat
+        assert models == {"chat": "vendor/big", "code_chat": "vendor/plain"}
+        controller.set_cloud_model("openrouter", "code_chat", "")  # same as chat
         assert controller.settings().cloud.providers["openrouter"].models == {"chat": "vendor/big"}
         with pytest.raises(SettingsError, match="unknown role"):
             controller.set_cloud_model("openrouter", "poetry", "x")
@@ -189,9 +189,9 @@ class TestRouting:
         assert routing == {"chat": policy, "code_chat": policy}
         assert changes
 
-    def test_match_routing_is_its_own(self, controller: SettingsController) -> None:
-        controller.set_cloud_routing("match_scorer", "cloud")
-        assert controller.settings().cloud.routing == {"match_scorer": "cloud"}
+    def test_the_retired_match_role_is_refused(self, controller: SettingsController) -> None:
+        with pytest.raises(SettingsError, match="unknown role"):
+            controller.set_cloud_routing("match_scorer", "cloud")
 
     def test_local_is_stored_because_the_default_is_the_cloud(
         self, controller: SettingsController
@@ -342,15 +342,15 @@ class TestCloudTab:
         assert controller.settings().cloud.providers["openrouter"].models == {
             "chat": "vendor/plain"
         }
-        line = tab.match_picker.combo.lineEdit()
+        line = tab.chat_picker.combo.lineEdit()
         assert line is not None
-        tab.match_picker.combo.setEditText("some/typed-model")  # any id may be typed
+        tab.chat_picker.combo.setEditText("some/typed-model")  # any id may be typed
         line.editingFinished.emit()
         models = controller.settings().cloud.providers["openrouter"].models
-        assert models["match_scorer"] == "some/typed-model"
-        tab.match_picker.combo.setEditText("")  # back to "same as chat"
+        assert models["chat"] == "some/typed-model"
+        tab.chat_picker.combo.setEditText("")  # cleared
         line.editingFinished.emit()
-        assert "match_scorer" not in controller.settings().cloud.providers["openrouter"].models
+        assert "chat" not in controller.settings().cloud.providers["openrouter"].models
 
     def test_the_completer_matches_anywhere_in_the_name(self, tab: CloudTab) -> None:
         completer = tab.chat_picker.combo.completer()
@@ -470,10 +470,8 @@ class TestRoutingControls:
     ) -> None:
         tab.add_provider.click()
         controller.set_cloud_routing("chat", "auto")
-        controller.set_cloud_routing("match_scorer", "cloud")
         tab.refresh()
         assert tab.routing.chat.currentData() == "auto"
-        assert tab.routing.match.currentData() == "cloud"
 
     def test_the_default_with_a_provider_is_always_use_the_cloud(
         self, qapp: QApplication, tab: CloudTab
@@ -481,7 +479,6 @@ class TestRoutingControls:
         tab.add_provider.click()
         assert tab.routing.chat.currentData() == "cloud"
         assert tab.routing.chat.currentText() == "Always use the cloud"
-        assert tab.routing.match.currentData() == "cloud"
 
     def test_choosing_saves_for_that_feature(
         self, qapp: QApplication, tab: CloudTab, controller: SettingsController
@@ -490,9 +487,9 @@ class TestRoutingControls:
         tab.routing.chat.setCurrentIndex(tab.routing.chat.findData("cloud"))
         tab.routing.chat.activated.emit(tab.routing.chat.currentIndex())
         assert controller.settings().cloud.routing == {"chat": "cloud", "code_chat": "cloud"}
-        tab.routing.match.setCurrentIndex(tab.routing.match.findData("auto"))
-        tab.routing.match.activated.emit(tab.routing.match.currentIndex())
-        assert controller.settings().cloud.policy("match_scorer") == "auto"
+        tab.routing.chat.setCurrentIndex(tab.routing.chat.findData("auto"))
+        tab.routing.chat.activated.emit(tab.routing.chat.currentIndex())
+        assert controller.settings().cloud.policy("chat") == "auto"
 
     def test_a_chosen_model_left_on_local_routing_says_so_and_offers_the_fix(
         self, qapp: QApplication, tab: CloudTab, controller: SettingsController

@@ -73,7 +73,9 @@ def test_downgrade_is_next_smaller_fitting_model() -> None:
 
 
 def test_shared_model_is_counted_once() -> None:
-    plan = pick_starter(load_catalog(), machine(8192), roles=(ROLE_CHAT, "match_scorer"))
+    base = load_catalog()
+    catalog = base.model_copy(update={"roles": {**base.roles, "summarizer": ["qwen3.5:9b"]}})
+    plan = pick_starter(catalog, machine(8192), roles=(ROLE_CHAT, "summarizer"))
     assert plan.models == ("qwen3.5:9b",)
     assert plan.total_download_mb == 6100
 
@@ -103,3 +105,13 @@ def test_fits_treats_unknown_size_as_fitting_and_checks_cpu_rules() -> None:
     assert fits(None, None, cpu, 100)
     assert not fits(cat.entry("qwen3.5:9b"), 100, cpu, 10_000)  # not cpu_ok
     assert not fits(cat.entry("llama3.2"), 2300, machine(0, 4000), 2000)  # below min_ram_mb
+
+
+def test_a_catalog_copy_that_still_lists_the_match_role_loads() -> None:
+    from localdoc_finder.core.models.catalog import CatalogError, parse_catalog
+
+    catalog = parse_catalog('[roles]\nchat = ["a"]\nmatch_scorer = ["a"]\n')
+    assert catalog.preferences("chat") == ["a"]
+    assert catalog.preferences("match_scorer") == []
+    with pytest.raises(CatalogError, match="unknown roles"):
+        parse_catalog('[roles]\nchat = ["a"]\npoetry = ["a"]\n')

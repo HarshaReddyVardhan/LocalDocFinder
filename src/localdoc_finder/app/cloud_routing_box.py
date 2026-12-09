@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_MATCH_SCORER
+from localdoc_finder.core.models.catalog import ROLE_CHAT
 
 POLICY_CHOICES = (
     ("local", "Only when I press Answer better"),
@@ -33,7 +33,6 @@ class RoutingBox(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.chat = _policy_combo()
-        self.match = _policy_combo()
         self.fallback = QCheckBox("If the cloud fails, answer with the local model")
         self.forget = QPushButton("Forget \u201cdon\u2019t ask again\u201d")
         self.forget.setToolTip("The next cloud request asks for your consent again")
@@ -51,11 +50,9 @@ class RoutingBox(QWidget):
         form.setContentsMargins(0, 0, 0, 0)
         form.addRow(self.hint_row)
         form.addRow("Ask && Chat uses the cloud", self.chat)
-        form.addRow("Match uses the cloud", self.match)
         form.addRow(self.fallback)
         form.addRow(self.forget)
         self.chat.activated.connect(lambda _i: self._picked(ROLE_CHAT, self.chat))
-        self.match.activated.connect(lambda _i: self._picked(ROLE_MATCH_SCORER, self.match))
         self.forget.clicked.connect(self.forget_clicked)
         self.fallback.clicked.connect(self.fallback_changed)
         self.use_cloud.clicked.connect(self._use_cloud)
@@ -63,10 +60,9 @@ class RoutingBox(QWidget):
     def set_fallback(self, enabled: bool) -> None:
         self.fallback.setChecked(enabled)
 
-    def set_policies(self, chat: str, match: str, chat_model: str = "") -> None:
+    def set_policies(self, chat: str, chat_model: str = "") -> None:
         """Show the saved policies; ``chat_model`` is the provider's chat model, if chosen."""
         self.chat.setCurrentIndex(max(0, self.chat.findData(chat)))
-        self.match.setCurrentIndex(max(0, self.match.findData(match)))
         self._chat_model = chat_model
         self._show_hint()
 

@@ -1,4 +1,4 @@
-"""Settings -> Cloud & Privacy: pick which jobs the provider does (Search, Ask & Chat, Match)."""
+"""Settings -> Cloud & Privacy: pick which jobs the provider does (Search and Ask & Chat)."""
 
 from dataclasses import replace
 from types import SimpleNamespace
@@ -120,8 +120,8 @@ class TestJobRouting:
 
     def test_unticking_stores_an_explicit_local(self, controller: SettingsController) -> None:
         controller.add_provider("openai", "sk-1")
-        controller.set_cloud_job("match_scorer", False)
-        assert controller.settings().cloud.routing["match_scorer"] == "local"
+        controller.set_cloud_job("chat", False)
+        assert controller.settings().cloud.routing["chat"] == "local"
 
 
 class TestRemovingTheProviderThatRunsSearch:
@@ -294,11 +294,12 @@ class TestChecksFollowRouting:
         self, tab: CloudTab, controller: SettingsController
     ) -> None:
         controller.set_cloud_routing("chat", "cloud")
-        controller.set_cloud_routing("match_scorer", "auto")
         tab.refresh()
         assert tab.jobs.chat.checkState() == Qt.CheckState.Checked
-        assert tab.jobs.match.checkState() == Qt.CheckState.PartiallyChecked
-        assert tab.jobs.match.toolTip() == "cloud when this PC can't"
+        controller.set_cloud_routing("chat", "auto")
+        tab.refresh()
+        assert tab.jobs.chat.checkState() == Qt.CheckState.PartiallyChecked
+        assert tab.jobs.chat.toolTip() == "cloud when this PC can't"
         controller.set_cloud_routing("chat", "local")
         tab.refresh()
         assert tab.jobs.chat.checkState() == Qt.CheckState.Unchecked
@@ -321,7 +322,6 @@ class TestChecksFollowRouting:
         self, tab: CloudTab
     ) -> None:
         assert tab.jobs.chat.checkState() == Qt.CheckState.Checked
-        assert tab.jobs.match.checkState() == Qt.CheckState.Checked
 
     def test_unticking_it_saves_an_explicit_local(
         self, tab: CloudTab, controller: SettingsController
@@ -335,28 +335,19 @@ class TestChecksFollowRouting:
     def test_a_click_on_a_partly_ticked_box_ticks_it(
         self, tab: CloudTab, controller: SettingsController
     ) -> None:
-        controller.set_cloud_routing("match_scorer", "auto")
+        controller.set_cloud_routing("chat", "auto")
         tab.refresh()
-        tab.jobs.match.click()
-        assert controller.settings().cloud.policy("match_scorer") == "cloud"
-        assert tab.jobs.match.checkState() == Qt.CheckState.Checked
-
-    def test_match_has_its_own_box(self, tab: CloudTab, controller: SettingsController) -> None:
-        controller.set_cloud_job("chat", False)
-        controller.set_cloud_job("match_scorer", False)
-        tab.refresh()
-        tab.jobs.match.click()
-        cloud = controller.settings().cloud
-        assert cloud.policy("match_scorer") == "cloud"
-        assert cloud.policy("chat") == "local"
+        tab.jobs.chat.click()
+        assert controller.settings().cloud.policy("chat") == "cloud"
+        assert tab.jobs.chat.checkState() == Qt.CheckState.Checked
 
     def test_the_combos_move_the_checkboxes(self, tab: CloudTab) -> None:
         tab.routing.chat.setCurrentIndex(tab.routing.chat.findData("local"))
         tab.routing.chat.activated.emit(tab.routing.chat.currentIndex())
         assert tab.jobs.chat.checkState() == Qt.CheckState.Unchecked
-        tab.routing.match.setCurrentIndex(tab.routing.match.findData("auto"))
-        tab.routing.match.activated.emit(tab.routing.match.currentIndex())
-        assert tab.jobs.match.checkState() == Qt.CheckState.PartiallyChecked
+        tab.routing.chat.setCurrentIndex(tab.routing.chat.findData("auto"))
+        tab.routing.chat.activated.emit(tab.routing.chat.currentIndex())
+        assert tab.jobs.chat.checkState() == Qt.CheckState.PartiallyChecked
 
     def test_the_other_routing_options_start_folded_away(self, tab: CloudTab) -> None:
         assert tab.routing.isHidden() and not tab.more_routing.isChecked()

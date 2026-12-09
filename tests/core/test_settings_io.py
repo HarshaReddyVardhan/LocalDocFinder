@@ -2,6 +2,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from tests.core.test_settings import OLD_MATCH_TOML
 
 from localdoc_finder.core import settings as s
 from localdoc_finder.core.settings_io import set_setting
@@ -229,3 +230,18 @@ def test_old_match_settings_are_gone_after_the_next_save(tmp_path: Path) -> None
     assert "match" not in saved
     assert saved["features"] == {"chat": True}
     assert saved["schema_version"] == s.SCHEMA_VERSION
+
+
+def test_old_match_role_keys_are_gone_after_the_next_save(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        OLD_MATCH_TOML,
+        encoding="utf-8",
+    )
+    set_setting(path, ["search", "hotkey"], "ctrl+alt+f9")
+    saved = read(path)
+    assert saved["models"] == {"overrides": {"chat": "llama3.2"}}
+    cloud = saved["cloud"]
+    assert cloud["routing"] == {"chat": "auto"}
+    assert cloud["providers"]["openrouter"]["models"] == {"chat": "vendor/chat"}
+    assert "match_scorer" not in path.read_text(encoding="utf-8")

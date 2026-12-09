@@ -18,7 +18,6 @@ from localdoc_finder.core.models.benchmark import BenchResult, load_results
 from localdoc_finder.core.models.catalog import (
     ROLE_CHAT,
     ROLE_CODE_CHAT,
-    ROLE_MATCH_SCORER,
     ROLES,
 )
 from localdoc_finder.core.protection import SystemProtection
@@ -39,7 +38,7 @@ from localdoc_finder.core.updates import UpdateKind, UpdateOutcome, Updater
 PACKAGE_NAME = "localdoc-finder"
 NO_UPDATES = "Updates are not available in this build."
 _TOKENS_PER_K = 1000
-ROUTED_ROLES = (ROLE_CHAT, ROLE_MATCH_SCORER)  # what Settings lets the user point at the cloud
+ROUTED_ROLES = (ROLE_CHAT,)  # what Settings lets the user point at the cloud
 ROUTING_POLICIES = ("local", "auto", "cloud")
 _CENTS_THRESHOLD_USD = 0.1  # below this a price is shown to three decimals
 ProviderFactory = Callable[[str, CloudProviderSettings, str], OpenAICompatibleProvider]
@@ -260,7 +259,7 @@ class SettingsController:
         self._on_changed()
 
     def set_cloud_model(self, name: str, role: str, model: str | None) -> None:
-        """Choose the model a provider uses for ``role``; empty clears it (Match: same as chat)."""
+        """Choose the model a provider uses for ``role``; empty clears it."""
         self._known(name)
         if role not in ROLES:
             raise SettingsError(f"unknown role {role!r}")

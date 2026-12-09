@@ -23,10 +23,10 @@ from pydantic_settings import (
 from localdoc_finder.core.data_migration import migrate_legacy_data, rename_data_dir
 from localdoc_finder.core.file_kinds import PRESET_KINDS, FileKind
 from localdoc_finder.core.model_names import model_family, same_model
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT, ROLE_MATCH_SCORER
+from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.core.providers.presets import PRESETS
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 APP_DIR_NAME = "LocalDocFinder"  # the Velopack install folder; uninstall deletes all of it
 DATA_DIR_NAME = "LocalDocFinderData"  # a sibling, so uninstalling never takes the index with it
 # Names from before the app was called LocalDoc Finder; their data is moved on first start.
@@ -85,6 +85,42 @@ def _drop_match(raw: RawSettings) -> RawSettings:
     return out
 
 
+_RETIRED_ROLE = "match_scorer"  # the model role Match used
+
+
+def _without_retired_role(table: object) -> object:
+    if isinstance(table, dict) and _RETIRED_ROLE in table:
+        return {k: v for k, v in table.items() if k != _RETIRED_ROLE}
+    return table
+
+
+def _drop_match_role(raw: RawSettings) -> RawSettings:
+    """v6 -> v7: the ``match_scorer`` role is gone; its routing choice, its model per cloud
+    provider and its local model override are dropped silently."""
+    out = dict(raw)
+    models = out.get("models")
+    if isinstance(models, dict) and "overrides" in models:
+        out["models"] = {**models, "overrides": _without_retired_role(models["overrides"])}
+    cloud = out.get("cloud")
+    if isinstance(cloud, dict):
+        cloud = dict(cloud)
+        if "routing" in cloud:
+            cloud["routing"] = _without_retired_role(cloud["routing"])
+        providers = cloud.get("providers")
+        if isinstance(providers, dict):
+            cloud["providers"] = {
+                name: _provider_without_retired_role(entry) for name, entry in providers.items()
+            }
+        out["cloud"] = cloud
+    return out
+
+
+def _provider_without_retired_role(entry: object) -> object:
+    if isinstance(entry, dict) and "models" in entry:
+        return {**entry, "models": _without_retired_role(entry["models"])}
+    return entry
+
+
 # Maps "from version" -> function producing the next version's layout.
 MIGRATIONS: dict[int, Migration] = {
     1: _keep_optional_features_on,
@@ -92,6 +128,7 @@ MIGRATIONS: dict[int, Migration] = {
     3: _prefixes_to_profiles,
     4: _drop_rank_fusion_keys,
     5: _drop_match,
+    6: _drop_match_role,
 }
 
 
@@ -598,7 +635,7 @@ class CloudProviderSettings(_Section):
 
 
 # Roles that reason over documents to answer the user; they prefer an active cloud provider.
-CLOUD_FIRST_ROLES = frozenset({ROLE_CHAT, ROLE_CODE_CHAT, ROLE_MATCH_SCORER})
+CLOUD_FIRST_ROLES = frozenset({ROLE_CHAT, ROLE_CODE_CHAT})
 
 
 class CloudSettings(_Section):
@@ -615,7 +652,7 @@ class CloudSettings(_Section):
 
     def policy(self, role: str) -> str:
         """The user's choice for ``role``. Unset, the roles that reason over documents (chat,
-        code chat, match scoring) use the cloud once a provider is active, because cloud models
+        code chat) use the cloud once a provider is active, because cloud models
         answer better and faster; with no provider, and for every other role, it is ``local``."""
         chosen = self.routing.get(role)
         if chosen is not None:

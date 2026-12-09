@@ -1,15 +1,14 @@
-"""One checkbox per job the active provider can do: Search, Ask & Chat, Match."""
+"""One checkbox per job the active provider can do: Search and Ask & Chat."""
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from localdoc_finder.app.cloud_model_picker import ModelPicker
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_MATCH_SCORER
+from localdoc_finder.core.models.catalog import ROLE_CHAT
 
 AUTO_TIP = "cloud when this PC can't"
 JOB_TIPS = {
     ROLE_CHAT: "Ask, Chat and questions about code are answered by the cloud model",
-    ROLE_MATCH_SCORER: "Match scores each requirement with the cloud model",
 }
 SEARCH_TIP = "The cloud reads your documents and queries to find results; the index is rebuilt"
 
@@ -47,20 +46,18 @@ class JobsBox(QWidget):
         self.title = QLabel("")
         self.search = JobCheck("Search")
         self.chat = JobCheck("Ask && Chat")
-        self.match = JobCheck("Match")
         self.search_model = ModelPicker("Search model")
         self.search_model.star.setVisible(False)  # favourites are for chat models
         self.search_hint = QLabel(SEARCH_TIP)
         self.search_hint.setWordWrap(True)
         self.chat.setToolTip(JOB_TIPS[ROLE_CHAT])
-        self.match.setToolTip(JOB_TIPS[ROLE_MATCH_SCORER])
         self.search_row = QWidget()  # the picker and its note: only for a provider that embeds
         under = QVBoxLayout(self.search_row)
         under.setContentsMargins(0, 0, 0, 0)
         under.addWidget(self.search_model)
         under.addWidget(self.search_hint)
         checks = QHBoxLayout()
-        for box in (self.search, self.chat, self.match):
+        for box in (self.search, self.chat):
             checks.addWidget(box)
         checks.addStretch(1)
         layout = QVBoxLayout(self)
@@ -69,7 +66,6 @@ class JobsBox(QWidget):
         layout.addLayout(checks)
         layout.addWidget(self.search_row)
         self.chat.clicked.connect(lambda: self._clicked(ROLE_CHAT, self.chat))
-        self.match.clicked.connect(lambda: self._clicked(ROLE_MATCH_SCORER, self.match))
         self.search.clicked.connect(lambda: self.search_toggled.emit(self._ticked(self.search)))
         self.search_model.chosen.connect(self.search_model_chosen)
 
@@ -83,9 +79,8 @@ class JobsBox(QWidget):
     def set_provider(self, label: str) -> None:
         self.title.setText(f"Use {label} for")
 
-    def set_policies(self, chat: str, match: str) -> None:
+    def set_policies(self, chat: str) -> None:
         self.chat.show_policy(chat)
-        self.match.show_policy(match)
 
     def set_search(
         self,

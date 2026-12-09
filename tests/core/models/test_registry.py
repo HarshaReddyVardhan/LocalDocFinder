@@ -366,7 +366,7 @@ class TestMemoryPlan:
         assert small.runs_locally("chat")
         big = registry([EMBED, CODER, VISION], pinned_embed="qwen3-embedding:0.6b")
         assert not big.runs_locally("chat")  # 5 GB beside the embedder leaves under 3 GB
-        assert not big.runs_locally("match_scorer")  # falls back to the same chat model
+        assert not big.runs_locally("code_chat")  # falls back to the same chat model
         assert big.runs_locally("caption")  # indexing-time roles are not limited
         nothing = registry([EMBED], pinned_embed="qwen3-embedding:0.6b")
         assert nothing.runs_locally("chat")  # the "pull a model" error explains this case

@@ -95,7 +95,7 @@ class TestCloud:
             parse(
                 "cloud", "add", "openrouter", "--base-url", "https://openrouter.ai/api/v1",
                 "--label", "OpenRouter", "--model", "chat=vendor/chat",
-                "--model", "match_scorer=vendor/judge",
+                "--model", "code_chat=vendor/judge",
                 "--use",
             ),
             env.settings,
@@ -107,7 +107,7 @@ class TestCloud:
         provider = cloud.providers["openrouter"]
         assert provider.base_url == "https://openrouter.ai/api/v1"
         assert provider.label == "OpenRouter"
-        assert provider.models == {"chat": "vendor/chat", "match_scorer": "vendor/judge"}
+        assert provider.models == {"chat": "vendor/chat", "code_chat": "vendor/judge"}
         assert cloud.active == "openrouter"
 
     def test_a_preset_supplies_the_address_and_label(self, env: Env) -> None:
@@ -226,13 +226,13 @@ class TestCloud:
     def test_route_sets_policies(self, env: Env) -> None:
         out = Out()
         cli_cloud.run_cloud(
-            parse("cloud", "route", "chat=auto", "match_scorer=cloud"),
+            parse("cloud", "route", "chat=auto", "code_chat=cloud"),
             env.settings,
             MemoryKeyStore(),
             out,
         )
-        assert out == ["chat -> auto", "match_scorer -> cloud"]
-        assert reload(env).cloud.routing == {"chat": "auto", "match_scorer": "cloud"}
+        assert out == ["chat -> auto", "code_chat -> cloud"]
+        assert reload(env).cloud.routing == {"chat": "auto", "code_chat": "cloud"}
 
     def test_budget_set_and_cleared(self, env: Env) -> None:
         out = Out()

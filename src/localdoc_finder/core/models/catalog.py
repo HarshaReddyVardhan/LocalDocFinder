@@ -10,15 +10,14 @@ CATALOG_FILENAME = "models_catalog.toml"
 
 ROLE_EMBED = "embed"
 ROLE_CHAT = "chat"
-ROLE_MATCH_SCORER = "match_scorer"
 ROLE_CODE_CHAT = "code_chat"
 ROLE_CAPTION = "caption"
 ROLE_SUMMARIZER = "summarizer"
 ROLE_RERANKER = "reranker"
+RETIRED_ROLES = frozenset({"match_scorer"})  # still in a user's catalog copy: ignored, not an error
 ROLES = (
     ROLE_EMBED,
     ROLE_CHAT,
-    ROLE_MATCH_SCORER,
     ROLE_CODE_CHAT,
     ROLE_CAPTION,
     ROLE_SUMMARIZER,
@@ -66,10 +65,11 @@ def parse_catalog(text: str) -> Catalog:
         catalog = Catalog.model_validate(tomllib.loads(text))
     except (tomllib.TOMLDecodeError, ValueError) as exc:
         raise CatalogError(f"invalid model catalog: {exc}") from exc
-    unknown_roles = sorted(set(catalog.roles) - set(ROLES))
+    unknown_roles = sorted(set(catalog.roles) - set(ROLES) - RETIRED_ROLES)
     if unknown_roles:
         raise CatalogError(f"unknown roles in catalog: {', '.join(unknown_roles)}")
-    return catalog
+    kept = {role: names for role, names in catalog.roles.items() if role not in RETIRED_ROLES}
+    return catalog.model_copy(update={"roles": kept})
 
 
 def load_catalog(override_dir: Path | None = None) -> Catalog:

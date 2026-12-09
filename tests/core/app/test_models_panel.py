@@ -122,7 +122,7 @@ class TestRendering:
         assert "unused" in widget.models.item(names["deepseek-r1:8b"], 3).text()
         assert widget.models.item(names["qwen3.5:9b"], 3).text() == "ok"
         assert "RTX 2070" in widget.hardware.text()
-        assert widget.roles.rowCount() == 7
+        assert widget.roles.rowCount() == 6
         chat_row = role_row(widget, "chat")
         assert widget.roles.item(chat_row, ROLE_COLUMN).text() == "Answers"
         assert "Ask" in widget.roles.item(chat_row, ROLE_COLUMN).toolTip()  # where it is used
@@ -456,7 +456,7 @@ def test_cloud_note_says_where_to_change_it_and_the_backup() -> None:
 class TestCloudJobs:
     def test_without_a_provider_every_job_runs_here(self, controller: ModelsController) -> None:
         places = controller.places()
-        assert set(places) == {"chat", "code_chat", "match_scorer"}
+        assert set(places) == {"chat", "code_chat"}
         assert all(place.cloud is None for place in places.values())
 
     def test_a_cloud_job_shows_the_provider_and_its_model(

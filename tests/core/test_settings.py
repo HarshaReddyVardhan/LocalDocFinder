@@ -5,6 +5,28 @@ import pytest
 
 from localdoc_finder.core import settings as s
 
+OLD_MATCH_TOML = """\
+schema_version = 5
+[features]
+chat = true
+match = true
+[match]
+recall_k = 20
+[models.overrides]
+chat = 'llama3.2'
+match_scorer = 'qwen3:8b'
+[cloud]
+active = 'openrouter'
+[cloud.routing]
+chat = 'auto'
+match_scorer = 'cloud'
+[cloud.providers.openrouter]
+base_url = 'https://openrouter.ai/api/v1'
+[cloud.providers.openrouter.models]
+chat = 'vendor/chat'
+match_scorer = 'vendor/judge'
+"""  # a settings file as an older release wrote it, with every Match key
+
 
 @pytest.fixture(autouse=True)
 def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -249,3 +271,25 @@ def test_v5_match_settings_are_dropped_silently(tmp_path: Path) -> None:
     migrated = s.migrate({"schema_version": 5, "features": {"match": True}, "match": {}})
     assert migrated["features"] == {}
     assert "match" not in migrated
+
+
+def test_old_match_role_keys_load_and_are_dropped(tmp_path: Path) -> None:
+    path = write_toml(
+        tmp_path,
+        OLD_MATCH_TOML,
+    )
+    cfg = s.load_settings(path)
+    assert cfg.models.overrides == {"chat": "llama3.2"}
+    assert cfg.cloud.routing == {"chat": "auto"}
+    assert cfg.cloud.providers["openrouter"].models == {"chat": "vendor/chat"}
+
+
+def test_v6_settings_lose_the_match_role_keys() -> None:
+    raw = {
+        "schema_version": 6,
+        "cloud": {"routing": {"match_scorer": "cloud"}, "providers": {"p": {"base_url": "u"}}},
+    }
+    out = s.migrate(raw)
+    assert out["cloud"]["routing"] == {}
+    assert out["cloud"]["providers"] == {"p": {"base_url": "u"}}
+    assert s.migrate({"schema_version": 6})["schema_version"] == s.SCHEMA_VERSION

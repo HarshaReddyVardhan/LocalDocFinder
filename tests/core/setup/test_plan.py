@@ -65,8 +65,11 @@ def test_a_model_outside_the_catalog_is_allowed_with_unknown_size() -> None:
 
 
 def test_extras_add_models_and_dedupe_shared_downloads() -> None:
+    shared = CATALOG.model_copy(
+        update={"roles": {**CATALOG.roles, "summarizer": ["qwen3.5:9b"]}}  # same model as chat
+    )
     plan = plan_setup(
-        CATALOG, GPU8, SetupChoices(extras=("match_scorer", "caption"), features=FEATURES)
+        shared, GPU8, SetupChoices(extras=("summarizer", "caption"), features=FEATURES)
     )
     names = [m.model for m in plan.models]
     assert names == ["qwen3-embedding:0.6b", "qwen3.5:9b", "qwen3.5:9b", "qwen2.5vl:3b"]

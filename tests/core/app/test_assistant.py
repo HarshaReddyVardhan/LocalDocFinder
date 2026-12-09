@@ -150,7 +150,7 @@ class TestAnswerBetter:
     @pytest.fixture
     def local_by_default(self, cloud: CloudRig) -> CloudRig:
         cloud.router._settings = cloud.router._settings.model_copy(
-            update={"routing": {"chat": "local", "code_chat": "local", "match_scorer": "local"}}
+            update={"routing": {"chat": "local", "code_chat": "local"}}
         )
         cloud.consent.revoke()
         return cloud

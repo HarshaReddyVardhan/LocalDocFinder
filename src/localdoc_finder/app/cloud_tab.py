@@ -30,7 +30,7 @@ from localdoc_finder.app.cloud_search import CloudSearchController, SearchPlan
 from localdoc_finder.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.app.settings_tabs import SettingsTab, ask_secret
 from localdoc_finder.app.theme import scheme_in_use, section_title, style_check_boxes
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_MATCH_SCORER
+from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.settings import CloudProviderSettings, SettingsError
 
 DEFAULT_BUDGET_USD = 10.0
@@ -163,7 +163,6 @@ class CloudTab(SettingsTab):
         self.models_title = section_title("")
         self.jobs = JobsBox()
         self.chat_picker = ModelPicker("Ask & Chat model")
-        self.match_picker = ModelPicker("Match model", "Same as Ask & Chat")
         self.refresh_models = QPushButton("Refresh list")
         self.models_status = QLabel("")
         self.models_status.setWordWrap(True)
@@ -173,7 +172,6 @@ class CloudTab(SettingsTab):
         models.addWidget(self.models_title)
         models.addWidget(self.jobs)
         models.addWidget(self.chat_picker)
-        models.addWidget(self.match_picker)
         refresh_row = QHBoxLayout()
         refresh_row.addWidget(self.refresh_models)
         refresh_row.addWidget(self.models_status, 1)
@@ -189,8 +187,8 @@ class CloudTab(SettingsTab):
         models.addWidget(self.more_routing)
         models.addWidget(self.routing)
 
-    def _pickers(self) -> tuple[tuple[str, ModelPicker], tuple[str, ModelPicker]]:
-        return (ROLE_CHAT, self.chat_picker), (ROLE_MATCH_SCORER, self.match_picker)
+    def _pickers(self) -> tuple[tuple[str, ModelPicker]]:
+        return ((ROLE_CHAT, self.chat_picker),)
 
     # ------------------------------------------------------------------ drawing
     def refresh(self) -> None:
@@ -272,9 +270,9 @@ class CloudTab(SettingsTab):
         if provider is None:
             return
         cloud = self._controller.settings().cloud
-        chat, match = cloud.policy(ROLE_CHAT), cloud.policy(ROLE_MATCH_SCORER)
-        self.jobs.set_policies(chat, match)
-        self.routing.set_policies(chat, match, provider.models.get(ROLE_CHAT, ""))
+        chat = cloud.policy(ROLE_CHAT)
+        self.jobs.set_policies(chat)
+        self.routing.set_policies(chat, provider.models.get(ROLE_CHAT, ""))
         self.routing.set_fallback(cloud.fallback_to_local)
 
     def _fill_search(self) -> None:
