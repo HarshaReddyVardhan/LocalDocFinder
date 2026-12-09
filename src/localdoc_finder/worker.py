@@ -25,8 +25,7 @@ from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.process import single_instance, stop_requested
 from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.providers.base import ProviderError
-from localdoc_finder.core.providers.ollama import Interrupted
+from localdoc_finder.core.providers.base import Interrupted, ProviderError
 from localdoc_finder.core.reconcile import reconcile
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.settings import Settings, load_settings

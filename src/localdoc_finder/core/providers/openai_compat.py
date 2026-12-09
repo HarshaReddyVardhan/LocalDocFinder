@@ -14,8 +14,10 @@ from openai import OpenAI
 
 from localdoc_finder.core.providers.base import (
     CAP_COMPLETION,
+    CAP_EMBEDDING,
     ChatChunk,
     ChatOptions,
+    EmbeddingBatch,
     InvalidJsonError,
     JsonResult,
     Message,
@@ -25,7 +27,7 @@ from localdoc_finder.core.providers.base import (
     ProviderUnavailableError,
     Usage,
 )
-from localdoc_finder.core.providers.presets import ProviderPreset, preset_for
+from localdoc_finder.core.providers.presets import EMBEDDING_MODEL_ID, ProviderPreset, preset_for
 from localdoc_finder.core.secrets import scrub
 from localdoc_finder.core.settings import CloudProviderSettings
 
@@ -67,6 +69,8 @@ class OpenAICompatibleProvider:
         )
         # (input, output) USD per million tokens; seeded from settings, extended by discovery
         self._pricing: dict[str, tuple[float, float]] = dict(settings.pricing)
+        for model_id, per_million in self._preset.embedding_prices.items():
+            self._pricing.setdefault(model_id, (per_million, 0.0))  # the user's price wins
 
     # ------------------------------------------------------------------ helpers
     def _translate(self, exc: Exception) -> ProviderError:
@@ -210,6 +214,36 @@ class OpenAICompatibleProvider:
                 )
             )
         return sorted(models, key=lambda info: info.name.lower())
+
+    def list_embedding_models(self) -> list[ModelInfo]:
+        """The models that can embed text: the listing's embedding ids plus the preset's known
+        ones (some services keep embeddings out of ``/models``). Empty for a service with no
+        ``/embeddings`` endpoint. The chat listing (``list_models``) is unchanged."""
+        if not self._preset.embeddings:
+            return []
+        try:
+            listing = self._client.models.list()
+        except (openai.OpenAIError, OSError) as exc:
+            raise self._translate(exc) from exc
+        names = {self._clean_id(entry.id) for entry in listing.data}
+        found = {name for name in names if EMBEDDING_MODEL_ID.search(name)}
+        found |= set(self._preset.embedding_prices)
+        return [
+            ModelInfo(name=name, provider=self.name, capabilities=frozenset({CAP_EMBEDDING}))
+            for name in sorted(found, key=str.lower)
+        ]
+
+    def embed(self, model: str, texts: list[str]) -> EmbeddingBatch:
+        """One ``/embeddings`` request. Errors are translated and the key scrubbed from them."""
+        try:
+            response = self._client.embeddings.create(model=model, input=texts)
+        except (openai.OpenAIError, OSError) as exc:
+            raise self._translate(exc) from exc
+        ordered = sorted(response.data, key=lambda item: item.index)
+        usage = getattr(response, "usage", None)
+        return EmbeddingBatch(
+            [list(item.embedding) for item in ordered], int(getattr(usage, "prompt_tokens", 0) or 0)
+        )
 
     def _clean_id(self, raw_id: str) -> str:
         prefix = self._preset.strip_prefix

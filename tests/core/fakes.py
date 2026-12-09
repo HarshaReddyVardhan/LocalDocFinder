@@ -11,12 +11,12 @@ from localdoc_finder.core.providers.base import (
     ChatChunk,
     ChatOptions,
     EmbedKind,
+    Interrupted,
     JsonResult,
     Message,
     ModelInfo,
     Usage,
 )
-from localdoc_finder.core.providers.ollama import Interrupted
 
 DIM = 16
 

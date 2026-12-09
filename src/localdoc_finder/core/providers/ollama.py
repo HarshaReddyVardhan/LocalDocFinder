@@ -23,6 +23,7 @@ from localdoc_finder.core.providers.base import (
     ChatChunk,
     ChatOptions,
     EmbedKind,
+    Interrupted,
     InvalidJsonError,
     JsonResult,
     Message,
@@ -32,6 +33,7 @@ from localdoc_finder.core.providers.base import (
     ProviderUnavailableError,
     PullProgress,
     Usage,
+    normalise_vectors,
 )
 from localdoc_finder.core.settings import EmbeddingSettings
 
@@ -67,10 +69,6 @@ def _check_context(model: str, usage: Usage, options: ChatOptions) -> None:
         )
     else:
         logger.debug("ollama: prompt size", extra=extra)
-
-
-class Interrupted(Exception):  # noqa: N818  # control-flow signal, not an error
-    """Raised between embedding batches when the caller's ``stop_check`` says to stop."""
 
 
 def _is_transient(exc: BaseException) -> bool:
@@ -165,16 +163,7 @@ class OllamaProvider:
         vectors: np.ndarray = np.asarray(response["embeddings"], dtype=np.float32)
         if vectors.shape[0] != len(texts):
             raise ProviderError(f"expected {len(texts)} vectors, got {vectors.shape[0]}")
-        return self._finish(vectors)
-
-    def _finish(self, vectors: np.ndarray) -> np.ndarray:
-        """Matryoshka-truncate to the configured dim, then L2-normalise."""
-        if vectors.shape[1] > self._embedding.dim:
-            vectors = vectors[:, : self._embedding.dim]
-        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-        norms[norms == 0] = 1.0
-        normalised: np.ndarray = (vectors / norms).astype(np.float32)
-        return normalised
+        return normalise_vectors(vectors, self._embedding.dim)
 
     def embed(
         self,

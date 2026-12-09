@@ -45,7 +45,7 @@ def test_embedding_provider_must_be_a_configured_cloud_provider(tmp_path: Path) 
     path = write_toml(
         tmp_path, '[embedding]\nprovider = "openai"\nmodel = "text-embedding-3-small"\n'
     )
-    with pytest.raises(s.SettingsError, match="embedding.provider is 'openai'"):
+    with pytest.raises(s.SettingsError, match=r"embedding\.provider is 'openai'"):
         s.load_settings(path)
 
 

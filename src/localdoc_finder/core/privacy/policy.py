@@ -157,6 +157,18 @@ class PrivacyFilter:
         with self._names_lock:
             self._learned_names.clear()
 
+    def mask_for_embedding(self, text: str) -> str:
+        """``text`` as a cloud embedder may see it: IDs masked, personal details replaced when
+        that option is on (the same masking as a cloud chat request).
+
+        A pure function of the text and the settings, so one text always yields one vector:
+        unlike ``prepare`` it uses and keeps no names learned from earlier requests.
+        """
+        masked = mask_sensitive(text).text
+        if self.redacts_personal:
+            masked = PersonalRedactor(self._settings.known_names).redact(masked).text
+        return masked
+
     @staticmethod
     def mask_ids(messages: list[Message]) -> list[Message]:
         """IDs masked, nothing else changed: the "mask IDs for local models too" option."""

@@ -1,6 +1,6 @@
 """Provider contracts. Skills depend on these protocols, never on ollama or openai directly."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 
@@ -31,6 +31,10 @@ class InvalidJsonError(ProviderError):
     """The model answered, but not with parseable JSON (worth one more try)."""
 
 
+class Interrupted(Exception):  # noqa: N818  # control-flow signal, not an error
+    """Raised between embedding batches when the caller's ``stop_check`` says to stop."""
+
+
 @dataclass(frozen=True)
 class Message:
     role: Literal["system", "user", "assistant"]
@@ -41,6 +45,14 @@ class Message:
 class Usage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class EmbeddingBatch:
+    """One embeddings request's answer: a vector per input text, in input order."""
+
+    vectors: list[list[float]]
+    prompt_tokens: int = 0  # 0 when the service did not report usage
 
 
 @dataclass(frozen=True)
@@ -96,6 +108,16 @@ class PullProgress:
         return self.completed / self.total if self.total else 0.0
 
 
+def normalise_vectors(vectors: np.ndarray, max_dim: int) -> np.ndarray:
+    """Matryoshka-truncate to ``max_dim`` columns, then L2-normalise each row."""
+    if vectors.shape[1] > max_dim:
+        vectors = vectors[:, :max_dim]
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    normalised: np.ndarray = (vectors / norms).astype(np.float32)
+    return normalised
+
+
 @runtime_checkable
 class ChatProvider(Protocol):
     name: str
@@ -128,3 +150,32 @@ class EmbedProvider(Protocol):
     def embed(self, texts: list[str], kind: EmbedKind = "doc", cpu: bool = False) -> np.ndarray:
         """L2-normalised vectors, one row per text."""
         ...
+
+
+class Embedder(Protocol):
+    """What the search index needs from an embedding backend, local (Ollama) or cloud.
+
+    ``cpu`` is a local-only hint a cloud embedder ignores; ``warm_embedder`` and
+    ``unload_embedder`` manage local VRAM and are no-ops for a cloud embedder, so callers never
+    need to know which kind they hold.
+    """
+
+    @property
+    def embed_model(self) -> str: ...
+
+    @property
+    def dim(self) -> int: ...
+
+    def embed(
+        self,
+        texts: list[str],
+        kind: EmbedKind = "doc",
+        cpu: bool = False,
+        stop_check: Callable[[], bool] | None = None,
+    ) -> np.ndarray: ...
+
+    def embed_query(self, query: str, cpu: bool = False) -> np.ndarray: ...
+
+    def warm_embedder(self, cpu: bool = False) -> None: ...
+
+    def unload_embedder(self) -> None: ...

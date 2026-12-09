@@ -25,10 +25,21 @@ class ProviderPreset:
     # services whose compatibility layer ignores response_format (Anthropic).
     json_mode: JsonMode = "schema"
     headers: dict[str, str] = field(default_factory=dict)
+    # Whether the service serves ``/embeddings`` (a cloud search model). The chat listing still
+    # hides embedding models (``exclude``); ``list_embedding_models`` is the separate view.
+    embeddings: bool = False
+    # Embedding models known to work, offered even when the service's listing omits them, with
+    # their USD price per million input tokens (the listing carries no price for them).
+    embedding_prices: dict[str, float] = field(default_factory=dict)
 
 
 def _pattern(words: str) -> re.Pattern[str]:
     return re.compile(words, re.IGNORECASE)
+
+
+# What an embedding model's id looks like in a ``/models`` listing: "text-embedding-3-small",
+# "mistral-embed", "gemini-embedding-001", "bge-m3", "e5-large".
+EMBEDDING_MODEL_ID = _pattern(r"embed|\bbge\b|\be5\b|\bgte\b")
 
 
 PRESETS: dict[str, ProviderPreset] = {
@@ -40,6 +51,11 @@ PRESETS: dict[str, ProviderPreset] = {
             "https://openrouter.ai/api/v1",
             "https://openrouter.ai/keys",
             headers={"X-Title": "LocalDoc Finder"},
+            embeddings=True,
+            embedding_prices={
+                "openai/text-embedding-3-small": 0.02,
+                "openai/text-embedding-3-large": 0.13,
+            },
         ),
         ProviderPreset(
             "openai",
@@ -49,6 +65,8 @@ PRESETS: dict[str, ProviderPreset] = {
             exclude=_pattern(
                 "embedding|tts|whisper|dall-e|moderation|realtime|audio|transcribe|image|search"
             ),
+            embeddings=True,
+            embedding_prices={"text-embedding-3-small": 0.02, "text-embedding-3-large": 0.13},
         ),
         ProviderPreset(
             "gemini",
@@ -57,6 +75,8 @@ PRESETS: dict[str, ProviderPreset] = {
             "https://aistudio.google.com/apikey",
             exclude=_pattern("embedding|imagen|veo|aqa|tts"),
             strip_prefix="models/",
+            embeddings=True,
+            embedding_prices={"gemini-embedding-001": 0.15},
         ),
         ProviderPreset(
             "anthropic",
@@ -78,6 +98,8 @@ PRESETS: dict[str, ProviderPreset] = {
             "https://api.mistral.ai/v1",
             "https://console.mistral.ai/api-keys",
             exclude=_pattern("embed|moderation|ocr"),
+            embeddings=True,
+            embedding_prices={"mistral-embed": 0.10},
         ),
         ProviderPreset(
             "deepseek",
@@ -85,7 +107,7 @@ PRESETS: dict[str, ProviderPreset] = {
             "https://api.deepseek.com/v1",
             "https://platform.deepseek.com/api_keys",
         ),
-        ProviderPreset(CUSTOM, "Custom (OpenAI-compatible)", "", ""),
+        ProviderPreset(CUSTOM, "Custom (OpenAI-compatible)", "", "", embeddings=True),
     )
 }
 
