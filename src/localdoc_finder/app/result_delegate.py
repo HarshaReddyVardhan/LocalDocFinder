@@ -1,4 +1,4 @@
-"""Draws a search hit the way Explorer does: file icon, bold name, full path underneath.
+"""Draws a search hit as a ruled row: file icon, the name, the full path underneath.
 
 The selected row also shows its snippet. A thin bar under the icon shows the result's relevance;
 less relevant results are drawn greyed, and the first of them carries a "Less relevant" heading.
@@ -11,8 +11,16 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from PySide6.QtCore import QFileInfo, QModelIndex, QPersistentModelIndex, QRect, QSize, Qt
-from PySide6.QtGui import QFont, QFontMetrics, QIcon, QPainter, QPixmap
+from PySide6.QtCore import (
+    QFileInfo,
+    QModelIndex,
+    QPersistentModelIndex,
+    QPointF,
+    QRect,
+    QSize,
+    Qt,
+)
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -46,6 +54,7 @@ WEAK_ICON_OPACITY = 0.5
 DIVIDER_TEXT = "Less relevant"
 DIVIDER_STRENGTH = 0.5
 BAR_HEIGHT = 3
+REVEAL_STROKE = 1.3  # the drawn folder outline, in px
 BAR_GAP = 3  # between the icon and its relevance bar
 # Their icon is part of the file (or differs per file), so one icon per extension would be wrong.
 PER_FILE_ICON_EXTS = frozenset({"", ".exe", ".lnk", ".ico", ".msi", ".url", ".appx"})
@@ -123,14 +132,40 @@ class ResultDelegate(QStyledItemDelegate):
         return icon
 
     @staticmethod
-    def _reveal_icon() -> QIcon:
-        return QApplication.style().standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon)
+    def _draw_reveal(painter: QPainter, box: QRect, colour: QColor) -> None:
+        """An outlined folder in the path's colour (the stock icon is a glossy blue picture)."""
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(colour, REVEAL_STROKE)
+        pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        left, right = box.left() + 2.5, box.right() - 1.5
+        top, bottom = box.top() + 4.5, box.bottom() - 3.5
+        tab = left + (right - left) * 0.4
+        folder = QPainterPath(QPointF(left, bottom))
+        for x, y in (
+            (left, top),
+            (tab, top),
+            (tab + 2, top + 2),
+            (right, top + 2),
+            (right, bottom),
+        ):
+            folder.lineTo(QPointF(x, y))
+        folder.closeSubpath()
+        painter.drawPath(folder)
+        painter.restore()
+
+    @staticmethod
+    def _name_font(font: QFont) -> QFont:
+        name = QFont(font)
+        name.setWeight(QFont.Weight.DemiBold)
+        return name
 
     @staticmethod
     def reveal_box(item_rect: QRect, row: ResultRow, font: QFont) -> QRect:
         """The folder button: the right end of the path line. Clicks are hit-tested by the view."""
-        bold = QFont(font)
-        bold.setBold(True)
+        bold = ResultDelegate._name_font(font)
         divider = QFontMetrics(font).height() + 2 * LINE_GAP if row.divider_above else 0
         area = item_rect.adjusted(PADDING, PADDING + divider, -PADDING, -PADDING)
         line_top = area.top() + QFontMetrics(bold).height() + LINE_GAP
@@ -198,6 +233,16 @@ class ResultDelegate(QStyledItemDelegate):
         self._draw_relevance(painter, option, row, icon_box)
         self._draw_text(painter, option, row, area, self._selected(option, index))
         painter.restore()
+        self._draw_rule(painter, option)
+
+    @staticmethod
+    def _draw_rule(painter: QPainter, option: QStyleOptionViewItem) -> None:
+        """A hairline under every row: the results read as a ruled list, not floating cards."""
+        painter.save()
+        painter.setPen(QPen(option.palette.color(option.palette.ColorRole.Light), 1))
+        bottom = option.rect.bottom()
+        painter.drawLine(option.rect.left(), bottom, option.rect.right(), bottom)
+        painter.restore()
 
     @staticmethod
     def _draw_divider(painter: QPainter, option: QStyleOptionViewItem, height: int) -> None:
@@ -218,7 +263,7 @@ class ResultDelegate(QStyledItemDelegate):
         colour = (
             secondary_text(option.palette, DIVIDER_STRENGTH)
             if row.weak
-            else option.palette.color(option.palette.ColorRole.Highlight).lighter(170)
+            else option.palette.color(option.palette.ColorRole.Highlight)
         )
         bar = QRect(icon_box.left(), icon_box.bottom() + BAR_GAP, width, BAR_HEIGHT)
         painter.fillRect(bar, colour)
@@ -232,8 +277,7 @@ class ResultDelegate(QStyledItemDelegate):
         selected: bool,
     ) -> None:
         left = area.left() + ICON_SIZE + GAP
-        bold = QFont(option.font)
-        bold.setBold(True)
+        bold = self._name_font(option.font)
         bold_metrics, metrics = QFontMetrics(bold), QFontMetrics(option.font)
         meta_width = min(META_MAX_WIDTH, metrics.horizontalAdvance(row.meta)) if row.meta else 0
         first = QRect(
@@ -264,8 +308,9 @@ class ResultDelegate(QStyledItemDelegate):
             area.right() - left - REVEAL_SIZE - GAP,
             metrics.height(),
         )
-        self._reveal_icon().paint(painter, self.reveal_box(option.rect, row, option.font))
-        painter.setPen(secondary_text(option.palette, PATH_STRENGTH))
+        path_colour = secondary_text(option.palette, PATH_STRENGTH)
+        self._draw_reveal(painter, self.reveal_box(option.rect, row, option.font), path_colour)
+        painter.setPen(path_colour)
         place = f"{row.project}  {row.path}" if row.project else row.path
         painter.drawText(
             second,

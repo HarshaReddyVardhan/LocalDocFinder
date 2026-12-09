@@ -276,7 +276,13 @@ QPushButton#updateButton:hover {{ background:{accent_hover}; }}
 QPushButton#updateButton:focus {{ border-color:{ink}; }}
 QFrame#tabHint {{ background:transparent; border:none; }}
 QLabel#keyCap {{ background:{field}; color:{ink_2}; border:1px solid {rule_2};
-    border-bottom-width:2px; padding:0 5px; font-family:{mono}; font-size:{text_caption}px; }}
+    border-bottom-width:2px; padding:0 5px; font-family:{mono}; font-size:{text_caption}px;
+    max-height:18px; }}
+QPushButton#footerButton {{ background:transparent; border:1px solid transparent; color:{ink_2};
+    padding:2px 6px; min-height:0; font-size:{text_caption}px; }}
+QPushButton#footerButton:hover {{ background:{paper_3}; color:{ink}; }}
+QPushButton#footerButton:pressed {{ background:{rule}; }}
+QPushButton#footerButton:focus {{ border-color:{accent}; }}
 QLabel#tabHintText, QLabel#status, QLabel#hints, QLabel#refineLabel {{ color:{muted};
     font-size:{text_caption}px; }}
 QListWidget {{ background:transparent; border:none; border-top:1px solid {rule}; outline:0; }}
@@ -295,10 +301,8 @@ class CardColours:
     The theme wants no depth; the faint shadow only lifts a frameless window off the desktop.
     """
 
-    top: QColor
-    bottom: QColor
+    paper: QColor
     edge: QColor
-    highlight: QColor  # the 1px line along the top edge (transparent: no sheen)
     shadow: QColor  # the darkest shadow ring; outer rings fade from it
 
 
@@ -307,13 +311,7 @@ _SHADOW_ALPHA = {Scheme.LIGHT: 26, Scheme.DARK: 110}
 
 def card_colours(scheme: Scheme) -> CardColours:
     t = TOKENS[scheme]
-    return CardColours(
-        QColor(t.paper),
-        QColor(t.paper),
-        QColor(t.rule_2),
-        QColor(0, 0, 0, 0),
-        QColor(0, 0, 0, _SHADOW_ALPHA[scheme]),
-    )
+    return CardColours(QColor(t.paper), QColor(t.rule_2), QColor(0, 0, 0, _SHADOW_ALPHA[scheme]))
 
 
 def search_icon(scheme: Scheme, size: int = 18) -> QIcon:

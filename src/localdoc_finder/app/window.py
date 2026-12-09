@@ -25,7 +25,6 @@ from PySide6.QtCore import (
     QMimeData,
     QObject,
     QPoint,
-    QPointF,
     QRectF,
     QRunnable,
     Qt,
@@ -43,10 +42,8 @@ from PySide6.QtGui import (
     QHelpEvent,
     QHideEvent,
     QKeySequence,
-    QLinearGradient,
     QMouseEvent,
     QPainter,
-    QPainterPath,
     QPaintEvent,
     QPen,
     QResizeEvent,
@@ -119,7 +116,7 @@ logger = logging.getLogger(__name__)
 
 SHADOW = 18  # transparent margin around the card that the soft shadow is painted into
 SHADOW_RINGS = 9  # rings of fading shadow; more is smoother and costs nothing noticeable
-CARD_RADIUS = 14  # px; Windows 11 uses 8 for flyouts, launchers go a little rounder
+CARD_RADIUS = 0  # px; a square sheet of paper, as the theme draws every surface
 EXPANDED_HEIGHT = 580  # including the shadow margin
 POPUP_WIDTH = 860
 MIN_WIDTH = 560
@@ -131,7 +128,7 @@ MAINTAIN_MS = 15_000
 STREAM_STOP_WAIT_SECONDS = 10.0  # how long ending a chat waits for the answer to stop
 SCRATCH_MIN_CHARS = 200  # pasted text longer than this (or multi-line) becomes a scratch document
 PLACEHOLDERS = {
-    "search": "Search your files…   ? to ask   ·   Tab for modes",
+    "search": "Search your files…   (? to ask, Tab for modes)",
     "ask": "Ask a question about your files…  (Enter to ask)",
     "chat": "Chat about the pinned documents…  (Enter to send, Ctrl+V pastes a document)",
     "match": "Paste a job description (Ctrl+V) and press Enter to rank your documents…",
@@ -484,8 +481,8 @@ class SearchWindow(QWidget):
         self._card = card = QFrame()
         card.setObjectName("card")
         inner = QVBoxLayout(card)
-        inner.setContentsMargins(14, 10, 14, 8)
-        inner.setSpacing(8)
+        inner.setContentsMargins(22, 14, 22, 10)
+        inner.setSpacing(10)
         inner.addLayout(self._build_header())
         inner.addWidget(self.input)
         inner.addWidget(self.body, 1)
@@ -539,7 +536,7 @@ class SearchWindow(QWidget):
         return header
 
     def _build_tab_hint(self) -> QFrame:
-        """A key cap and its meaning in a tinted chip, set apart from the mode pills."""
+        """A key cap and its meaning, set apart from the mode tabs."""
         chip = QFrame()
         chip.setObjectName("tabHint")
         key = QLabel("Tab")
@@ -547,7 +544,7 @@ class SearchWindow(QWidget):
         text = QLabel("to switch")
         text.setObjectName("tabHintText")
         row = QHBoxLayout(chip)
-        row.setContentsMargins(5, 3, 10, 3)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
         row.addWidget(key)
         row.addWidget(text)
@@ -610,6 +607,14 @@ class SearchWindow(QWidget):
         self.recent_button.setToolTip("Your earlier searches (kept on this PC only)")
         self.recent_button.setVisible(False)
         self.recent_button.clicked.connect(self.show_recent)
+        for button in (
+            self.cloud_button,
+            self.model_button,
+            self.history_button,
+            self.recent_button,
+        ):
+            button.setObjectName("footerButton")  # quiet text buttons beside the key hints
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
         grip = QSizeGrip(self)
         bottom = QHBoxLayout()
         bottom.setSpacing(8)
@@ -624,7 +629,7 @@ class SearchWindow(QWidget):
 
     # ------------------------------------------------------------------ the card
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        """A soft shadow, then the card: a faint top-to-bottom gloss, a hairline, a sheen."""
+        """A faint shadow, then the card: flat paper inside a hairline."""
         colours = card_colours(self._scheme)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -637,18 +642,11 @@ class SearchWindow(QWidget):
             painter.setBrush(shade)
             ring_rect = card.adjusted(-spread, -spread * 0.6, spread, spread * 1.2)
             painter.drawRoundedRect(ring_rect, CARD_RADIUS + spread, CARD_RADIUS + spread)
-        gloss = QLinearGradient(card.topLeft(), card.bottomLeft())
-        gloss.setColorAt(0, colours.top)
-        gloss.setColorAt(1, colours.bottom)
-        path = QPainterPath()
-        path.addRoundedRect(card, CARD_RADIUS, CARD_RADIUS)
-        painter.fillPath(path, gloss)
+        painter.fillRect(card, colours.paper)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)  # a crisp 1px hairline
         painter.setPen(QPen(colours.edge, 1))
-        painter.drawPath(path)
-        painter.setPen(QPen(colours.highlight, 1))
-        inset = CARD_RADIUS * 0.8
-        sheen = card.top() + 1
-        painter.drawLine(QPointF(card.left() + inset, sheen), QPointF(card.right() - inset, sheen))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(card.adjusted(0, 0, -1, -1))
         painter.end()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
