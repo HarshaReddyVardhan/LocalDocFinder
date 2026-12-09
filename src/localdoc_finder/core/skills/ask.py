@@ -5,13 +5,19 @@ Flow: hybrid retrieval (about 20 chunks) -> merge neighbours and group by file -
 "Not found" without calling the model at all.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 from pydantic import Field
 
 from localdoc_finder.core import hooks
-from localdoc_finder.core.cloud_rerank import cloud_rerank_for
+from localdoc_finder.core.cloud_rerank import (
+    RerankPlan,
+    cloud_rerank_outcome,
+    plan_cloud_rerank,
+    ranking_note,
+    run_cloud_rerank,
+)
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, LlmGateway, NoChatModelError
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.core.privacy.policy import PrivacyFilter
@@ -24,6 +30,7 @@ from localdoc_finder.core.rag import (
     format_citations,
     is_code_heavy,
     sources_for,
+    unpacked_sources,
 )
 from localdoc_finder.core.rerank import rerank_for
 from localdoc_finder.core.retrieval import Candidate, hybrid_candidates
@@ -73,11 +80,20 @@ class AskResult:
     not_found: bool = False
     role: str = ROLE_CHAT
     withheld: int = 0  # private files kept out of a cloud request
+    ranked: int = 0  # passages the cloud model was asked to rate before answering
     notice: str = ""  # the cloud failed and the local model answered
 
 
+# Finishes a rerank that waited for consent: the sources to answer from, and passages ranked.
+FinishRerank = Callable[[], tuple[list[Source], int]]
+
+
 class AskRun:
-    """One answer in progress; iterate ``deltas()`` and read ``result`` afterwards."""
+    """One answer in progress; iterate ``deltas()`` and read ``result`` afterwards.
+
+    With a ``rerank`` pending (the user has not agreed to send yet) ``messages`` and ``sources``
+    are the superset the preview shows; ``deltas()`` runs the rerank first and narrows both.
+    """
 
     def __init__(
         self,
@@ -89,15 +105,33 @@ class AskRun:
         *,
         withheld: int = 0,
         target: ChatTarget | None = None,
+        ranked: int = 0,
+        rerank: tuple[RerankPlan, FinishRerank] | None = None,
     ) -> None:
         self._target = target
+        self._rerank = rerank
         self._gateway = gateway
         self._question = question
         self.messages = build_messages(question, sources)  # built once: preview == what is sent
         self._session = session
-        self.result = AskResult(sources=sources, role=role, withheld=withheld)
+        self.result = AskResult(sources=sources, role=role, withheld=withheld, ranked=ranked)
+
+    @property
+    def ranking_line(self) -> str:
+        """For the consent preview: the cloud model ranks the shown passages first. Else ``""``."""
+        return self._rerank[0].preview_line() if self._rerank else ""
+
+    def _finish_rerank(self) -> None:
+        """Rerank the previewed passages (the user has agreed by now); answer from the best."""
+        if self._rerank is None:
+            return
+        _, finish = self._rerank
+        self._rerank = None
+        self.result.sources, self.result.ranked = finish()
+        self.messages = build_messages(self._question, self.result.sources)
 
     def deltas(self) -> Iterator[str]:
+        self._finish_rerank()
         result = self.result
         if not result.sources:
             result.answer, result.not_found = NOT_FOUND, True
@@ -126,6 +160,8 @@ class AskRun:
         if result.withheld:
             noun = "file was" if result.withheld == 1 else "files were"
             withheld = f"\n({result.withheld} private {noun} not sent to the cloud)"
+        if result.ranked:
+            withheld += f"\n({ranking_note(result.ranked, len(result.sources))})"
         if result.notice:
             withheld = f"\n({result.notice})" + withheld
         if result.not_found:
@@ -189,13 +225,20 @@ class AskSkill(Skill):
         role = self._role(sources)
         # The privacy rule follows the role that will really answer: code-heavy context goes to
         # ``code_chat``, which can be routed to the cloud while ``chat`` stays local.
-        withheld = 0
+        withheld, ranked = 0, 0
+        plan: RerankPlan | None = None
         cloud = gateway.will_use_cloud(role)
         if outbound or cloud:
             candidates, withheld = self._without_private(candidates)
             if cloud:  # the cloud model that will answer first picks the passages that answer
-                candidates = cloud_rerank_for(ctx, parsed.text or question, candidates)
-            sources = sources_for(candidates, chat_cfg)
+                plan = plan_cloud_rerank(ctx, parsed.text or question, candidates)
+            if plan is not None:  # waits for the user's yes: the preview shows every passage
+                sources = unpacked_sources(plan.passages)
+            else:
+                if cloud:
+                    outcome = cloud_rerank_outcome(ctx, parsed.text or question, candidates)
+                    candidates, ranked = outcome.candidates, outcome.ranked
+                sources = sources_for(candidates, chat_cfg)
             role = self._role(sources)
         target = _resolved_target(gateway, role)  # decided once; the send must not re-route
         return AskRun(
@@ -206,7 +249,16 @@ class AskSkill(Skill):
             session,
             withheld=withheld,
             target=target,
+            ranked=ranked,
+            rerank=(plan, self._finisher(plan)) if plan is not None else None,
         )
+
+    def _finisher(self, plan: RerankPlan) -> FinishRerank:
+        def finish() -> tuple[list[Source], int]:
+            outcome = run_cloud_rerank(self.ctx, plan)
+            return sources_for(outcome.candidates, self.ctx.settings.chat), outcome.ranked
+
+        return finish
 
     def _role(self, sources: list[Source]) -> str:
         code = self.ctx.settings.chat.code_routing and is_code_heavy(sources)

@@ -15,7 +15,13 @@ from pathlib import Path
 from pydantic import Field, model_validator
 
 from localdoc_finder.core import hooks
-from localdoc_finder.core.cloud_rerank import cloud_rerank_for
+from localdoc_finder.core.cloud_rerank import (
+    RerankPlan,
+    cloud_rerank_outcome,
+    plan_cloud_rerank,
+    ranking_note,
+    run_cloud_rerank,
+)
 from localdoc_finder.core.documents import DocumentError, DocumentLoader, LoadedDocument
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, LlmGateway, NoChatModelError
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
@@ -28,6 +34,7 @@ from localdoc_finder.core.rag import (
     format_sources,
     is_code_heavy,
     sources_for,
+    unpacked_sources,
 )
 from localdoc_finder.core.relevance import keywords, reduce_to_relevant
 from localdoc_finder.core.rerank import rerank_for
@@ -97,6 +104,17 @@ class ChatTurn:
     reply: str = ""
     truncated: list[str] = field(default_factory=list)
     notice: str = ""  # the cloud failed and the local model answered
+    ranked: int = 0  # passages the cloud model was asked to rate before answering
+    used: int = 0  # passages the answer was written from
+
+    def notes(self) -> list[str]:
+        """Parenthesised notes for after the reply."""
+        found = [f"({self.notice})"] if self.notice else []
+        if self.ranked:
+            found.append(f"({ranking_note(self.ranked, self.used)})")
+        if self.truncated:
+            found.append(f"(cut to fit the context: {', '.join(self.truncated)})")
+        return found
 
 
 @dataclass
@@ -109,6 +127,16 @@ class PreparedTurn:
     cut: list[str]
     target: ChatTarget | None
     role: str = ROLE_CHAT
+    ranked: int = 0
+    used: int = 0
+    # A cloud rerank that waits for the user's yes: ``messages`` then hold every passage the
+    # preview shows, and the send reranks first and narrows them (``ChatSkill._finish_rerank``).
+    rerank: "_Rerank | None" = None
+
+    @property
+    def ranking_line(self) -> str:
+        """For the consent preview: the cloud model ranks the shown passages first. Else ``""``."""
+        return self.rerank.plan.preview_line() if self.rerank else ""
 
 
 @dataclass(frozen=True)
@@ -116,6 +144,14 @@ class _TurnContext:
     docs: list[LoadedDocument]
     scratch: str
     sources: list[Source]
+    ranked: int = 0
+    rerank: RerankPlan | None = None  # waits for the user's consent; ``sources`` are a superset
+
+
+@dataclass(frozen=True)
+class _Rerank:
+    plan: RerankPlan
+    context: _TurnContext
 
 
 def _renumbered(sources: list[Source]) -> list[Source]:
@@ -234,8 +270,9 @@ class ChatSkill(Skill):
         """What the reply is about: the pinned documents, else passages found for the message."""
         docs, scratch = self._pinned(session_id)
         pinned = bool(docs) or bool(scratch.strip())
-        sources = [] if pinned else self._retrieved_sources(message, session_id)
-        return _TurnContext(docs, scratch, sources)
+        if pinned:
+            return _TurnContext(docs, scratch, [])
+        return self._retrieved_context(message, session_id)
 
     def role_for(self, context: "_TurnContext") -> str:
         """``code_chat`` when the conversation is mostly about code (and routing is on)."""
@@ -273,7 +310,7 @@ class ChatSkill(Skill):
         history = trim_history(self.ctx.state.messages(session_id), cfg.history_token_budget)
         return [Message("system", system), *history, Message("user", message)], cut
 
-    def _retrieved_sources(self, message: str, session_id: int) -> list[Source]:
+    def _retrieved_context(self, message: str, session_id: int) -> _TurnContext:
         ctx = self.ctx
         cfg = ctx.settings.chat
         earlier = [m.content for m in ctx.state.messages(session_id) if m.role == "user"]
@@ -295,10 +332,16 @@ class ChatSkill(Skill):
         # Which model answers depends on what was found (code-heavy goes to ``code_chat``), so
         # ask the route of the role these passages would get before sending any of them out.
         role = ROLE_CODE_CHAT if cfg.code_routing and is_code_heavy(sources) else ROLE_CHAT
-        if self._gateway.will_use_cloud(role):
-            candidates = cloud_rerank_for(ctx, text, candidates)
-            sources = sources_for(candidates, cfg)
-        return sources
+        if not self._gateway.will_use_cloud(role):
+            return _TurnContext([], "", sources)
+        privacy = privacy_of(ctx)
+        if privacy is not None:
+            candidates = [c for c in candidates if not privacy.is_never_send(c.row["path"])]
+        plan = plan_cloud_rerank(ctx, text, candidates)
+        if plan is not None:  # waits for the user's yes: the preview shows every passage
+            return _TurnContext([], "", unpacked_sources(plan.passages), rerank=plan)
+        outcome = cloud_rerank_outcome(ctx, text, candidates)
+        return _TurnContext([], "", sources_for(outcome.candidates, cfg), outcome.ranked)
 
     # ------------------------------------------------------------------ turns
     def prepare_turn(self, params: ChatInput) -> "PreparedTurn":
@@ -309,7 +352,18 @@ class ChatSkill(Skill):
         target = self._target(role)
         cloud = self._gateway.will_use_cloud(role) if target is None else not target.local
         messages, cut = self._prompt(session_id, params.message, context, cloud)
-        return PreparedTurn(session_id, params.message, messages, cut, target, role)
+        pending = _Rerank(context.rerank, context) if context.rerank else None
+        return PreparedTurn(
+            session_id,
+            params.message,
+            messages,
+            cut,
+            target,
+            role,
+            ranked=context.ranked,
+            used=len(context.sources),
+            rerank=pending,
+        )
 
     def turn(self, params: ChatInput) -> tuple[ChatTurn, Iterator[str]]:
         return self.start_turn(self.prepare_turn(params), params.keep_loaded)
@@ -328,7 +382,27 @@ class ChatSkill(Skill):
         except (ChatBlockedError, NoChatModelError):
             return None
 
+    def _finish_rerank(self, prepared: "PreparedTurn") -> None:
+        """Rerank the previewed passages (the user has agreed by now); answer from the best.
+
+        The reply is built from the very passages that were previewed, in the new order; the
+        retrieval is not run again.
+        """
+        pending = prepared.rerank
+        if pending is None:
+            return
+        prepared.rerank = None
+        outcome = run_cloud_rerank(self.ctx, pending.plan)
+        sources = sources_for(outcome.candidates, self.ctx.settings.chat)
+        context = replace(pending.context, sources=sources, rerank=None)
+        prepared.messages, prepared.cut = self._prompt(
+            prepared.session_id, prepared.user_text, context, True
+        )
+        prepared.ranked, prepared.used = outcome.ranked, len(sources)
+
     def _generate(self, turn: ChatTurn, prepared: "PreparedTurn", keep: bool) -> Iterator[str]:
+        self._finish_rerank(prepared)
+        turn.truncated, turn.ranked, turn.used = prepared.cut, prepared.ranked, prepared.used
         user_text = prepared.user_text
         stream = self._gateway.stream(
             prepared.messages, prepared.role, session=keep, target=prepared.target
@@ -364,11 +438,7 @@ class ChatSkill(Skill):
             return
         turn, deltas = self.turn(params)
         yield from deltas
-        notes = [f"({turn.notice})"] if turn.notice else []
-        if turn.truncated:
-            notes.append("(cut to fit the context: " + ", ".join(turn.truncated) + ")")
-        notes.append(f"[session {turn.session_id}]")
-        yield "\n\n" + " ".join(notes)
+        yield "\n\n" + " ".join([*turn.notes(), f"[session {turn.session_id}]"])
 
     def run(self, params: SkillInput) -> ChatTurn | list[SessionSummary]:
         assert isinstance(params, ChatInput)

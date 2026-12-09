@@ -9,8 +9,9 @@ Privacy rules, all inherited rather than re-implemented:
 * the request goes through the guarded ``CloudChatProvider``, so consent, the budget, ID masking
   and spend tracking apply exactly as for an answer;
 * passages of files under the never-send rules are never put in the request;
-* without the user's consent nothing is sent and nobody is prompted: the retrieval order stays,
-  and the answer request itself asks as usual;
+* without the user's consent nothing is sent and nobody is prompted. A GUI request that still
+  waits for the user's yes plans the rerank instead (``RerankPlan``): the consent preview shows
+  exactly the passages the plan will send, and the rerank runs once the user has agreed;
 * the passages are untrusted file text: fenced, and the model is told to treat them as data.
 """
 
@@ -18,6 +19,7 @@ import logging
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import dataclass
 from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, ValidationError
@@ -30,6 +32,7 @@ from localdoc_finder.core.prompt_safety import fence_for
 from localdoc_finder.core.providers.base import InvalidJsonError, Message, ProviderError
 from localdoc_finder.core.rerank import rerank_with
 from localdoc_finder.core.retrieval import Candidate
+from localdoc_finder.core.runtime import CloudContext
 from localdoc_finder.core.skills.base import SkillContext
 
 logger = logging.getLogger(__name__)
@@ -125,7 +128,76 @@ def cloud_reranker_for(ctx: SkillContext) -> CloudReranker | None:
     return CloudReranker(gateway, gateway.router, timeout_seconds=cfg.rerank_timeout_seconds)
 
 
-def cloud_rerank_for(ctx: SkillContext, query: str, candidates: list[Candidate]) -> list[Candidate]:
+@dataclass(frozen=True)
+class RerankPlan:
+    """A cloud rerank that waits for the user's consent, with its passages fixed up front.
+
+    ``passages`` are the top ``rerank_top_n`` sendable candidates in retrieval order. They are a
+    superset of what the answer may use, and the consent preview shows all of them, so what the
+    user approves is what leaves: the rerank sends exactly these, the answer a subset.
+    """
+
+    query: str
+    passages: list[Candidate]
+
+    def preview_line(self) -> str:
+        """The one line the consent preview shows beside the passages."""
+        return (
+            f"The cloud model first ranks these {len(self.passages)} passages, "
+            "then answers from the best of them."
+        )
+
+
+@dataclass(frozen=True)
+class RerankOutcome:
+    """The candidates after the cloud rerank, and how many passages were sent to be rated."""
+
+    candidates: list[Candidate]
+    ranked: int = 0  # 0: nothing was sent (no consent, budget spent, too few passages)
+
+
+def ranking_note(ranked: int, used: int) -> str:
+    """``12 passages ranked, 5 used`` for the note after an answer, or ``""`` without a rerank."""
+    if not ranked:
+        return ""
+    noun = "passage" if ranked == 1 else "passages"
+    return f"{ranked} {noun} ranked, {used} used"
+
+
+def _is_private(ctx: SkillContext, candidate: Candidate) -> bool:
+    privacy = ctx.extras.get("privacy")
+    return isinstance(privacy, PrivacyFilter) and privacy.is_never_send(str(candidate.row["path"]))
+
+
+def plan_cloud_rerank(
+    ctx: SkillContext, query: str, candidates: list[Candidate]
+) -> RerankPlan | None:
+    """The rerank to run after the user's consent, or ``None`` when it is not waiting for one.
+
+    ``None`` also when the cloud rerank is off or there is nothing to reorder; the caller then
+    uses ``cloud_rerank_outcome`` (consent already given: session consent or ``--cloud-ok``).
+    """
+    cloud = ctx.extras.get("cloud")
+    if not isinstance(cloud, CloudContext) or cloud.consent.granted:
+        return None
+    if cloud_reranker_for(ctx) is None:
+        return None
+    sendable = [c for c in candidates if not _is_private(ctx, c)]
+    passages = sendable[: ctx.settings.search.rerank_top_n]
+    return RerankPlan(query, passages) if len(passages) >= 2 else None
+
+
+def run_cloud_rerank(ctx: SkillContext, plan: RerankPlan) -> RerankOutcome:
+    """Run a planned rerank (the user has agreed by now): the plan's passages, reordered.
+
+    A failure keeps the retrieval order, as for any cloud rerank.
+    """
+    return cloud_rerank_outcome(ctx, plan.query, list(plan.passages))
+
+
+def cloud_rerank_outcome(
+    ctx: SkillContext, query: str, candidates: list[Candidate]
+) -> RerankOutcome:
     """``candidates`` reordered by the cloud model, for a request that will be answered there.
 
     The caller has already decided the answer goes to the cloud (``LlmGateway.will_use_cloud``);
@@ -133,22 +205,25 @@ def cloud_rerank_for(ctx: SkillContext, query: str, candidates: list[Candidate])
     """
     reranker = cloud_reranker_for(ctx)
     if reranker is None or len(candidates) < 2:
-        return candidates
-    privacy = ctx.extras.get("privacy")
-    held_back = {  # never-send files stay where they are and are not shown to the model
-        i
-        for i, c in enumerate(candidates)
-        if isinstance(privacy, PrivacyFilter) and privacy.is_never_send(str(c.row["path"]))
-    }
+        return RerankOutcome(candidates)
+    # never-send files stay where they are and are not shown to the model
+    held_back = {i for i, c in enumerate(candidates) if _is_private(ctx, c)}
     sendable = [c for i, c in enumerate(candidates) if i not in held_back]
+    if len(sendable) < 2:
+        return RerankOutcome(candidates)
     try:
         ranked = rerank_with(reranker, ctx.settings.search, query, sendable)
     except ConsentRequiredError:
         logger.debug("cloud rerank: no cloud consent yet, keeping the retrieval order")
-        return candidates
+        return RerankOutcome(candidates)
     except ChatBlockedError as exc:
         logger.info("cloud rerank: skipped, keeping the retrieval order: %s", exc)
-        return candidates
+        return RerankOutcome(candidates)
     for i in sorted(held_back):  # ascending, so each lands at its original position
         ranked.insert(i, candidates[i])
-    return ranked
+    return RerankOutcome(ranked, min(len(sendable), ctx.settings.search.rerank_top_n))
+
+
+def cloud_rerank_for(ctx: SkillContext, query: str, candidates: list[Candidate]) -> list[Candidate]:
+    """``cloud_rerank_outcome`` without the count."""
+    return cloud_rerank_outcome(ctx, query, candidates).candidates

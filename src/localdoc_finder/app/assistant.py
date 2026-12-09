@@ -51,6 +51,7 @@ class CloudPreview:
     badge: str  # "☁ Sending 6 excerpts (≈3.1k tokens) to OpenRouter / model"
     shield: str  # "🛡 2 sensitive items will be masked: ..." or ""
     text: str  # the exact text that will be sent, after masking
+    ranking: str = ""  # "The cloud model first ranks these N passages, ..." or ""
 
 
 @dataclass
@@ -158,7 +159,9 @@ class AssistantService:
         gateway = self.gateway
         return any(gateway.will_use_cloud(role) for role in (ROLE_CHAT, ROLE_CODE_CHAT))
 
-    def _preview(self, cloud: CloudContext, messages: list[Message], excerpts: int) -> CloudPreview:
+    def _preview(
+        self, cloud: CloudContext, messages: list[Message], excerpts: int, ranking: str = ""
+    ) -> CloudPreview:
         assert cloud.provider is not None
         destination = str(cloud.router.destination(ROLE_CHAT))
         outbound = cloud.provider.prepare(messages)
@@ -168,6 +171,7 @@ class AssistantService:
             privacy.badge(outbound, destination, excerpts),
             privacy.shield_note(outbound),
             privacy.preview(outbound),
+            ranking,
         )
 
     def cloud_preview_ask(self, question: str, *, escalate: bool = True) -> CloudPreview | None:
@@ -182,7 +186,7 @@ class AssistantService:
             return None
         run = self._prepare_cloud_ask(cloud, question, escalate)
         self._previewed = _Previewed("ask", question, run)
-        return self._preview(cloud, run.messages, len(run.result.sources))
+        return self._preview(cloud, run.messages, len(run.result.sources), run.ranking_line)
 
     def cloud_preview_chat(
         self, message: str, state: ChatState, *, escalate: bool = True
@@ -194,7 +198,7 @@ class AssistantService:
         prepared = self._prepare_cloud_turn(cloud, message, state, escalate)
         self._previewed = _Previewed("chat", message, prepared)
         excerpts = len(state.pinned) + (1 if state.scratch else 0) or 1
-        return self._preview(cloud, prepared.messages, excerpts)
+        return self._preview(cloud, prepared.messages, excerpts, prepared.ranking_line)
 
     @staticmethod
     def _scope(cloud: CloudContext, escalate: bool) -> AbstractContextManager[None]:
@@ -390,9 +394,7 @@ class AssistantService:
             state.session_id = turn.session_id
             for text in deltas:
                 yield Delta(text)
-            notes = [f"({turn.notice})"] if turn.notice else []
-            if turn.truncated:
-                notes.append(f"(cut to fit the context: {', '.join(turn.truncated)})")
+            notes = turn.notes()
             note = "\n\n" + "\n".join(notes) if notes else ""
             yield Finished(note=note, session_id=turn.session_id)
         except _KNOWN_ERRORS as exc:

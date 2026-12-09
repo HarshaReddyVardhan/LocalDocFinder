@@ -21,8 +21,9 @@ def confirm_cloud_dialog(preview: CloudPreview) -> CloudAnswer:
     """Show the privacy badge and let the user inspect the exact text before anything is sent."""
     box = QMessageBox(QApplication.activeWindow())  # owned by the popup, so it stays on top of it
     box.setWindowTitle("Answer better with the cloud?")
+    ranking = f"\n{preview.ranking}" if preview.ranking else ""
     note = f"\n{preview.shield}" if preview.shield else ""
-    box.setText(preview.badge + note)
+    box.setText(preview.badge + ranking + note)
     box.setInformativeText("Nothing is sent until you press Send.")
     box.setDetailedText(preview.text)  # the "View what will be sent" panel
     remember = QCheckBox(REMEMBER_TEXT)

@@ -14,6 +14,8 @@ from localdoc_finder.core.cloud_rerank import (
     cloud_rerank_for,
     parse_scores,
     passage_messages,
+    plan_cloud_rerank,
+    ranking_note,
 )
 from localdoc_finder.core.llm import ChatBlockedError
 from localdoc_finder.core.models.catalog import ROLE_RERANKER
@@ -385,3 +387,49 @@ class TestSearchNeverUsesIt:
         use_cloud_rerank(skill_ctx)
         assert SearchSkill(skill_ctx).search(QUERY)
         assert cloud.inner.sent == []
+
+
+class TestRerankPlan:
+    def candidates(self, indexed: dict[str, str]) -> list[Candidate]:
+        return [
+            Candidate({"text": "h\npub-a", "path": indexed["payments"]}, 0.9),
+            Candidate({"text": "h\nprivate text", "path": indexed["private"]}, 0.8),
+            Candidate({"text": "h\npub-b", "path": indexed["decisions"]}, 0.7),
+            Candidate({"text": "h\npub-c", "path": indexed["decisions"]}, 0.6),
+        ]
+
+    def test_a_request_waiting_for_consent_plans_the_sendable_top_n(
+        self, skill_ctx: SkillContext, cloud: CloudRig, indexed: dict[str, str]
+    ) -> None:
+        use_cloud_rerank(skill_ctx)
+        search = skill_ctx.settings.search.model_copy(update={"rerank_top_n": 2})
+        skill_ctx.settings = skill_ctx.settings.model_copy(update={"search": search})
+        cloud.consent.revoke()
+        plan = plan_cloud_rerank(skill_ctx, QUERY, self.candidates(indexed))
+        assert plan is not None
+        assert [c.row["text"] for c in plan.passages] == ["h\npub-a", "h\npub-b"]
+        assert plan.preview_line() == (
+            "The cloud model first ranks these 2 passages, then answers from the best of them."
+        )
+        assert cloud.inner.sent == []  # planning sends nothing
+
+    def test_no_plan_once_the_user_has_agreed(
+        self, skill_ctx: SkillContext, cloud: CloudRig, indexed: dict[str, str]
+    ) -> None:
+        use_cloud_rerank(skill_ctx)
+        cloud.consent.grant_session()
+        assert plan_cloud_rerank(skill_ctx, QUERY, self.candidates(indexed)) is None
+
+    def test_no_plan_when_the_setting_is_off_or_too_little_is_sendable(
+        self, skill_ctx: SkillContext, cloud: CloudRig, indexed: dict[str, str]
+    ) -> None:
+        cloud.consent.revoke()
+        use_cloud_rerank(skill_ctx, on=False)
+        assert plan_cloud_rerank(skill_ctx, QUERY, self.candidates(indexed)) is None
+        use_cloud_rerank(skill_ctx)
+        assert plan_cloud_rerank(skill_ctx, QUERY, self.candidates(indexed)[:2]) is None
+
+    def test_the_note_counts_passages_ranked_and_used(self) -> None:
+        assert ranking_note(12, 5) == "12 passages ranked, 5 used"
+        assert ranking_note(1, 1) == "1 passage ranked, 1 used"
+        assert ranking_note(0, 3) == ""

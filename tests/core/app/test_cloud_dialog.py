@@ -55,3 +55,12 @@ def test_cancelling_remembers_nothing_even_with_the_box_ticked(
 ) -> None:
     press(monkeypatch, "Cancel", tick=True)
     assert run() == CloudAnswer(send=False, remember=False)
+
+
+def test_the_ranking_line_sits_between_the_badge_and_the_shield(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    boxes = press(monkeypatch, "Send", tick=False)
+    preview = CloudPreview("OpenRouter / m", "badge", "shield", "text", "ranks then answers")
+    confirm_cloud_dialog(preview)
+    assert boxes[0].text() == "badge\nranks then answers\nshield"

@@ -45,6 +45,7 @@ _CITE_ITEM = re.compile(
 _CITE_LIST = re.compile(r"\s*[,;]\s*|\s+and\s+", re.IGNORECASE)
 _HEADER_TOKENS = 20  # per-source overhead in the prompt
 _MIN_SOURCE_TOKENS = 50  # the best source is never cut below this, however small the budget
+_UNLIMITED_TOKENS = 10**9
 
 
 @dataclass(frozen=True)
@@ -219,6 +220,12 @@ def sources_for(candidates: Sequence[Candidate], cfg: ChatSettings) -> list[Sour
         min_relative_score=cfg.source_min_relative_score,
         max_sources=cfg.max_sources,
     )
+
+
+def unpacked_sources(candidates: Sequence[Candidate]) -> list[Source]:
+    """Every candidate's text as sources, without the packing limits: the most an answer built
+    from these candidates can contain (what a consent preview must cover)."""
+    return build_sources(candidates, _UNLIMITED_TOKENS, max_docs=max(len(candidates), 1))
 
 
 def is_code_heavy(sources: Sequence[Source]) -> bool:
