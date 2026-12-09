@@ -36,6 +36,7 @@ from localdoc_finder.core.providers.base import (
     ModelInfo,
     ProviderError,
 )
+from localdoc_finder.core.settings import embedding_identity
 from localdoc_finder.core.store.sqlite import StateDb
 
 logger = logging.getLogger(__name__)
@@ -122,6 +123,7 @@ class ModelRegistry:
         hardware_probe: Callable[[], Hardware] = probe_hardware,
         overrides: Mapping[str, str] | None = None,
         pinned_embed: str | None = None,
+        embed_provider: str | None = None,
         clock: Callable[[], float] = time.time,
         resident_vram_mb: Callable[[], int] = lambda: 0,
     ) -> None:
@@ -132,6 +134,7 @@ class ModelRegistry:
         self._probe = hardware_probe
         self._overrides = dict(overrides or {})
         self._pinned_embed = pinned_embed
+        self._embed_provider = embed_provider  # a cloud provider key; ``None``: local Ollama
         self._clock = clock
         self._installed: list[ModelInfo] = []
         self._retry_after = 0.0  # no automatic refresh before this time (a provider was down)
@@ -200,8 +203,21 @@ class ModelRegistry:
         else:
             self._overrides.pop(role, None)
 
-    def set_pinned_embed(self, model: str) -> None:
+    def set_pinned_embed(self, model: str, provider: str | None = None) -> None:
         self._pinned_embed = model
+        self._embed_provider = provider
+
+    @property
+    def embed_provider(self) -> str | None:
+        """The cloud provider that runs search, or ``None`` when Ollama runs it locally."""
+        return self._embed_provider
+
+    @property
+    def embed_identity(self) -> str | None:
+        """What the index records as its model (``embedding_identity``); ``None`` if unpinned."""
+        if self._pinned_embed is None:
+            return None
+        return embedding_identity(self._embed_provider, self._pinned_embed)
 
     def preferences(self, role: str) -> list[str]:
         """The catalog's best-first model names for ``role``."""
@@ -267,6 +283,9 @@ class ModelRegistry:
         hw = hardware or self._probe()
         installed = self._lookup()
 
+        if role == ROLE_EMBED and self._embed_provider is not None:
+            # Cloud search: nothing to look for among the installed Ollama models.
+            return Resolution(role, self._pinned_embed, f"cloud: {self._embed_provider}")
         pinned = self._pinned_embed if role == ROLE_EMBED else None
         chosen = pinned or self._overrides.get(role)
         if not chosen:
@@ -325,13 +344,18 @@ class ModelRegistry:
         chat = self.resolve(ROLE_CHAT, hw).model if chat_local else None
         return plan_memory(
             hw,
-            self.size_mb(embed),
+            self._embed_mb(embed),
             self.size_mb(chat),
             chat_local=chat_local,
             choice=choice,
             embed_model=embed,
             chat_model=chat,
+            embed_cloud=self._embed_provider is not None,
         )
+
+    def _embed_mb(self, embed_model: str | None) -> int | None:
+        """Memory the embedder holds here: none for a cloud embedder, however its model is named."""
+        return 0 if self._embed_provider is not None else self.size_mb(embed_model)
 
     def runs_locally(self, role: str, hardware: Hardware | None = None) -> bool:
         """Whether ``role`` may answer on this machine: its model fits beside the embedder with
@@ -344,7 +368,7 @@ class ModelRegistry:
         if model is None:
             return True
         embed = self.resolve(ROLE_EMBED, hw).model
-        return local_chat_fits(hw, self.size_mb(embed), self.size_mb(model))
+        return local_chat_fits(hw, self._embed_mb(embed), self.size_mb(model))
 
     def resolve_all(self, hardware: Hardware | None = None) -> dict[str, Resolution]:
         hw = hardware or self._probe()
@@ -358,6 +382,8 @@ class ModelRegistry:
         budget = self._budget(hardware)
         out: list[Recommendation] = []
         for role, resolution in resolutions.items():
+            if role == ROLE_EMBED and self._embed_provider is not None:
+                continue  # search runs in the cloud: no local embedder to recommend
             prefs = self._catalog.preferences(role)
             current = (
                 prefs.index(resolution.model)
@@ -385,7 +411,8 @@ class ModelRegistry:
         resolutions = self.resolve_all(hw)
         selected: dict[str, list[str]] = {}
         for role, resolution in resolutions.items():
-            if resolution.model:
+            cloud_search = role == ROLE_EMBED and self._embed_provider is not None
+            if resolution.model and not cloud_search:
                 selected.setdefault(_canonical(resolution.model), []).append(role)
         preferred = {_canonical(n) for names in self._catalog.roles.values() for n in names}
         rows: list[ModelRow] = []
@@ -406,20 +433,33 @@ class ModelRegistry:
         return Report(hw, resolutions, rows, self.recommendations(resolutions, hw), candidates)
 
     # ------------------------------------------------------------------ embed pinning
-    def reindex_notice(self, new_model: str, indexed_files: int) -> ReindexNotice | None:
-        """What switching the pinned embedder costs; ``None`` if it is not a change."""
-        current = self._pinned_embed
-        if current is not None and _canonical(current) == _canonical(new_model):
+    def reindex_notice(
+        self, new_model: str, indexed_files: int, provider: str | None = None
+    ) -> ReindexNotice | None:
+        """What switching the pinned embedder costs; ``None`` if it is not a change.
+
+        ``provider`` is the cloud provider that would run the new embedder (``None``: local).
+        """
+        current = self.embed_identity
+        wanted = embedding_identity(provider, new_model)
+        if current is not None and _canonical(current) == _canonical(wanted):
             return None
         seconds = indexed_files * _SECONDS_PER_FILE
+        target = new_model if provider is None else f"{new_model} (cloud: {provider})"
+        sent = (
+            ""
+            if provider is None
+            else f" Every indexed chunk and every query is sent to {provider} to be embedded "
+            "(IDs masked, files under the never-send rules skipped) and billed per token."
+        )
         return ReindexNotice(
             files=indexed_files,
             estimated_seconds=seconds,
             message=(
-                f"Switching embedder to {new_model} requires re-indexing "
+                f"Switching embedder to {target} requires re-indexing "
                 f"~{indexed_files} files (about {seconds / 60:.0f} min). The whole index is "
                 "rebuilt from the start: vectors from different embedders cannot be mixed, so "
                 "the current index is deleted and search is incomplete until the rebuild "
-                "finishes (it runs while the PC is idle and plugged in)."
+                f"finishes (it runs while the PC is idle and plugged in).{sent}"
             ),
         )

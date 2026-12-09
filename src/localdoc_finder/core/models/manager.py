@@ -6,14 +6,15 @@ worker rebuilds the index with the new model.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 
 from localdoc_finder.core.models.catalog import ROLE_EMBED, ROLES
 from localdoc_finder.core.models.registry import ModelRegistry, ReindexNotice
 from localdoc_finder.core.providers.base import PullProgress
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.settings_io import set_setting
+from localdoc_finder.core.settings import embedding_identity
+from localdoc_finder.core.settings_io import set_setting, set_settings
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
 
 logger = logging.getLogger(__name__)
@@ -33,12 +34,15 @@ class ModelManager:
         state: StateDb,
         settings_path: Path,
         indexed_files: Callable[[], int] = lambda: 0,
+        *,
+        cloud_providers: Callable[[], Collection[str]] = lambda: (),
     ) -> None:
         self._registry = registry
         self._provider = provider
         self._state = state
         self._settings_path = settings_path
         self._indexed_files = indexed_files
+        self._cloud_providers = cloud_providers  # keys of ``cloud.providers`` that may embed
 
     @property
     def registry(self) -> ModelRegistry:
@@ -77,23 +81,45 @@ class ModelManager:
             self._registry.set_override(role, None)
         return dropped
 
-    def embed_change_notice(self, new_model: str) -> ReindexNotice | None:
-        """What switching the embedder costs; ``None`` if it is already the pinned model."""
-        return self._registry.reindex_notice(new_model, self._indexed_files())
+    def embed_change_notice(
+        self, new_model: str, provider: str | None = None
+    ) -> ReindexNotice | None:
+        """What switching the embedder costs; ``None`` if it is already the pinned one.
 
-    def change_embedder(self, new_model: str, confirmed: bool = False) -> ReindexNotice | None:
-        """Switch the embedder after explicit confirmation; returns the notice that was shown."""
-        notice = self.embed_change_notice(new_model)
+        ``provider`` names the cloud provider that would run it (``None``: local Ollama).
+        """
+        self._check_provider(provider)
+        return self._registry.reindex_notice(new_model, self._indexed_files(), provider)
+
+    def _check_provider(self, provider: str | None) -> None:
+        if provider is not None and provider not in self._cloud_providers():
+            raise ModelChangeError(
+                f"no cloud provider named {provider!r}; add it first (ldf cloud add)"
+            )
+
+    def change_embedder(
+        self, new_model: str, confirmed: bool = False, provider: str | None = None
+    ) -> ReindexNotice | None:
+        """Switch the embedder after explicit confirmation; returns the notice that was shown.
+
+        Works in every direction: local to cloud, cloud to local, or between cloud providers
+        (the index records the provider with the model, so each is a different embedder).
+        """
+        notice = self.embed_change_notice(new_model, provider)
         if notice is None:
             return None
         if not confirmed:
             raise ModelChangeError(notice.message + " Confirm to continue.")
         # The provider still holds the old model; left loaded it sits beside the new one in VRAM.
         self._provider.unload_embedder()
-        set_setting(self._settings_path, ["embedding", "model"], new_model)
-        self._registry.set_pinned_embed(new_model)
-        self._state.set_meta(EMBEDDER_APPROVED_KEY, new_model)  # the only way the index is wiped
+        set_settings(  # one atomic write: model and provider are only valid together
+            self._settings_path,
+            [(["embedding", "model"], new_model), (["embedding", "provider"], provider)],
+        )
+        self._registry.set_pinned_embed(new_model, provider)
+        identity = embedding_identity(provider, new_model)
+        self._state.set_meta(EMBEDDER_APPROVED_KEY, identity)  # the only way the index is wiped
         # The worker wipes the old vectors on its next run; a due reconcile re-queues every file.
         self._state.set_meta("last_reconcile", "0")
-        logger.info("embedder changed", extra={"model": new_model})
+        logger.info("embedder changed", extra={"model": new_model, "provider": provider})
         return notice

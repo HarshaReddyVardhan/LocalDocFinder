@@ -65,6 +65,7 @@ class MemoryPlan:
     chat_mb: int | None
     embed_model: str | None = None
     chat_model: str | None = None
+    embed_cloud: bool = False  # search embeds in the cloud: it holds no memory here
 
     @property
     def needed_mb(self) -> int | None:
@@ -85,6 +86,8 @@ class MemoryPlan:
 
     def summary(self) -> str:
         """One line for Settings and ``ldf models``."""
+        if self.embed_cloud:
+            return self._cloud_embed_summary()
         if self.placement is Placement.CLOUD_CHAT:
             return f"Chat runs in the cloud; only the embedder ({_gb(self.embed_mb)}) is local."
         memory = "VRAM" if self.on_gpu else "RAM"
@@ -98,6 +101,15 @@ class MemoryPlan:
             Placement.SWAP: "models swap: each answer waits a few seconds for a model to load",
         }[self.placement]
         return f"{sizes}: {outcome}."
+
+    def _cloud_embed_summary(self) -> str:
+        if self.placement is Placement.CLOUD_CHAT:
+            return "Search and chat run in the cloud; no model is loaded on this PC."
+        memory = "VRAM" if self.on_gpu else "RAM"
+        return (
+            f"Search runs in the cloud; chat {_gb(self.chat_mb)} of {_gb(self.budget_mb)} usable "
+            f"{memory} ({_gb(self.total_mb)} total): nothing to swap."
+        )
 
     def advice(self) -> tuple[str, ...]:
         """What would stop the swapping; empty when nothing swaps."""
@@ -124,11 +136,13 @@ def plan_memory(
     choice: PlacementChoice = PlacementChoice.AUTO,
     embed_model: str | None = None,
     chat_model: str | None = None,
+    embed_cloud: bool = False,
 ) -> MemoryPlan:
     """Decide where the embedder lives while a chat model is loaded.
 
     An unknown size is treated as not fitting: keeping both loaded on a guess could push a model
-    out of VRAM mid-answer, which is slower than a planned swap.
+    out of VRAM mid-answer, which is slower than a planned swap. A cloud embedder (``embed_cloud``,
+    size 0) never competes with the chat model for memory, so there is nothing to swap.
     """
     if hardware.has_gpu:
         total = hardware.vram_total_mb
@@ -146,6 +160,7 @@ def plan_memory(
         chat_mb,
         embed_model,
         chat_model,
+        embed_cloud,
     )
     return replace(plan, placement=_placement(plan, chat_local))
 
@@ -153,6 +168,8 @@ def plan_memory(
 def _placement(plan: MemoryPlan, chat_local: bool) -> Placement:
     if not chat_local:
         return Placement.CLOUD_CHAT
+    if plan.embed_cloud:
+        return Placement.BOTH_LOADED  # the chat model has the memory to itself
     if plan.choice is PlacementChoice.SWAP:
         return Placement.SWAP
     if plan.choice is PlacementChoice.EMBED_ON_CPU and plan.on_gpu:
