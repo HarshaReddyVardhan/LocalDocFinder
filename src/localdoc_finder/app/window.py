@@ -122,6 +122,9 @@ POPUP_WIDTH = 860
 MIN_WIDTH = 560
 TOP_FRACTION = 0.18  # the card opens this far down the screen, where launchers sit
 DEBOUNCE_MS = 180
+# The keyword-only first page is painted only if the full search is still out after this long:
+# a fast local embedder answers sooner (no flicker), a slow cloud one never leaves a blank list.
+FIRST_PAINT_MS = 120
 _T = TypeVar("_T")
 RENDER_MS = 80  # streamed text is re-rendered at most this often
 MAINTAIN_MS = 15_000
@@ -207,6 +210,7 @@ def skill_modes() -> list[SkillMode]:
 
 class _Signals(QObject):
     done = Signal(int, object)  # generation, SearchOutcome
+    quick_done = Signal(int, object)  # generation, SearchOutcome of the keyword-only pass
     streamed = Signal(int, object)  # generation, assistant Event
     status = Signal(str)
     # mode-change token, is a cloud provider configured, and where it would send ("" if none)
@@ -223,13 +227,19 @@ class _SearchJob(QRunnable):
         project: str | None,
         service: SearchService,
         signals: _Signals,
+        *,
+        quick: bool = False,
     ) -> None:
         super().__init__()
         self._args = (generation, query, project, service, signals)
+        self._quick = quick
 
     def run(self) -> None:
         generation, query, project, service, signals = self._args
-        signals.done.emit(generation, service.search(query, project))
+        if self._quick:
+            signals.quick_done.emit(generation, service.search_quick(query, project))
+        else:
+            signals.done.emit(generation, service.search(query, project))
 
 
 class _WarmJob(QRunnable):
@@ -397,10 +407,7 @@ class SearchWindow(QWidget):
         self._render_timer.timeout.connect(self._render_answer)
 
         self._build_ui()
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(DEBOUNCE_MS)
-        self._timer.timeout.connect(self.run_search)
+        self._init_search_stages()
         self._maintain = QTimer(self)
         self._maintain.setInterval(MAINTAIN_MS)
         self._maintain.timeout.connect(self.maintain_model)
@@ -560,6 +567,21 @@ class SearchWindow(QWidget):
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.clicked.connect(action)
         return button
+
+    def _init_search_stages(self) -> None:
+        """Timers and state of the search: debounce, then an instant keyword page, then the full
+        results."""
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(DEBOUNCE_MS)
+        self._timer.timeout.connect(self.run_search)
+        self._signals.quick_done.connect(self._on_quick_outcome)
+        self._first_paint = QTimer(self)  # the full search's head start over the keyword pass
+        self._first_paint.setSingleShot(True)
+        self._first_paint.timeout.connect(self._paint_quick)
+        self._quick_outcome: SearchOutcome | None = None  # keyword pass, waiting for its moment
+        self._full_pending = False  # the full search of the current query has not returned
+        self._quick_painted = False  # the list shows the keyword pass, not yet the full results
 
     def _init_cloud_state(self) -> None:
         self._signals.cloud_checked.connect(self._on_cloud_checked)
@@ -1255,25 +1277,61 @@ class SearchWindow(QWidget):
     def run_search(self) -> None:
         query = self.input.text().strip()
         self._generation += 1
+        self._first_paint.stop()
+        self._quick_outcome = None
+        self._full_pending = self._quick_painted = False
         if not query:
             self._found = self._results = []
             self.list.clear()
             self.refine_bar.setVisible(False)
             self._fit_height()
             return
-        job = _SearchJob(self._generation, query, self._project, self._service, self._signals)
-        self._pool.start(job)
+        self._full_pending = True
+        self._first_paint.start(FIRST_PAINT_MS)
+        args = (self._generation, query, self._project, self._service, self._signals)
+        self._pool.start(_SearchJob(*args))
+        self._pool.start(_SearchJob(*args, quick=True))
 
     def _on_outcome(self, generation: int, outcome: SearchOutcome) -> None:
         if generation != self._generation or self._mode is not Mode.SEARCH:
             return  # a newer query is already running
-        self.show_results(outcome)
+        refining = self._quick_painted
+        self._full_pending = self._quick_painted = False
+        self._first_paint.stop()
+        self._quick_outcome = None
+        self.show_results(outcome, keep_selection=refining)
 
-    def show_results(self, outcome: SearchOutcome) -> None:
+    def _on_quick_outcome(self, generation: int, outcome: SearchOutcome) -> None:
+        if generation != self._generation or self._mode is not Mode.SEARCH:
+            return  # a newer query is already running
+        if not self._full_pending:
+            return  # the full results got here first: the keyword page is redundant
+        self._quick_outcome = outcome
+        if not self._first_paint.isActive():  # the full search is already late
+            self._paint_quick()
+
+    def _paint_quick(self) -> None:
+        """Show the keyword pass while the full search is still out. A failure or an empty page
+        is left for the full search to report: it would only flash and be replaced."""
+        outcome = self._quick_outcome
+        if outcome is None or not self._full_pending or outcome.message or not outcome.results:
+            return
+        self._quick_outcome = None
+        self._quick_painted = True
+        self.show_results(outcome)
+        self.status.setText(f"{len(outcome.results)} keyword matches  ·  refining…")
+
+    def show_results(self, outcome: SearchOutcome, *, keep_selection: bool = False) -> None:
+        """Show a search's results. ``keep_selection`` keeps the highlighted file if it is still
+        in the list (the full results replacing the keyword page)."""
+        picked = self.selected()
+        previous = picked.path if keep_selection and picked is not None else None
         self._found = outcome.results
         self.refine_bar.set_results(self._found)
         self.refine_bar.setVisible(bool(self._found))
         self._fill_list()
+        if previous is not None:
+            self._reselect(previous)
         self._fit_height()
         if outcome.message:
             self.status.setText(outcome.message)
@@ -1296,6 +1354,13 @@ class SearchWindow(QWidget):
         self.list.setUpdatesEnabled(True)
         if self._results:
             self.list.setCurrentRow(0)
+
+    def _reselect(self, path: str) -> None:
+        """Put the highlight back on ``path`` if the refreshed list still has it."""
+        for row, result in enumerate(self._results):
+            if result.path == path:
+                self.list.setCurrentRow(row)
+                return
 
     def _show_refined(self) -> None:
         """The user picked another file type or sort order."""

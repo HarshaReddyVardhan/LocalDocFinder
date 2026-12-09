@@ -254,6 +254,17 @@ class TestSearchService:
         assert builds == [1]
         assert service.on_battery() is False
 
+    def test_quick_search_never_embeds(self, skill_ctx: SkillContext, env: Env) -> None:
+        (env.root / "payments.py").write_text("def retry_payments():\n    return 1\n", "utf-8")
+        env.indexer.index_paths([str(env.root / "payments.py")])
+        env.store.maintain()
+        embedded = len(env.embedder.calls)
+        service = SearchService(lambda: skill_ctx)
+        (hit,) = service.search_quick("retry payments", None).results
+        assert Path(hit.path).name == "payments.py"
+        assert hit.indexed_at > 0
+        assert len(env.embedder.calls) == embedded  # the query was not embedded
+
     def test_hits_carry_when_they_were_indexed(self, skill_ctx: SkillContext, env: Env) -> None:
         (env.root / "payments.py").write_text("def retry_payments():\n    return 1\n", "utf-8")
         env.indexer.index_paths([str(env.root / "payments.py")])
@@ -313,6 +324,9 @@ class FakeService:
     def search(self, query: str, project: str | None) -> SearchOutcome:
         self.queries.append((query, project))
         return SearchOutcome(self.results, 12.0)
+
+    def search_quick(self, query: str, project: str | None) -> SearchOutcome:
+        return SearchOutcome(self.results, 3.0)
 
 
 @pytest.fixture

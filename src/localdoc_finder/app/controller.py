@@ -5,6 +5,7 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -167,12 +168,15 @@ class SearchService:
     def __init__(self, context_factory: Callable[[], SkillContext]) -> None:
         self._factory = context_factory
         self._skill: SearchSkill | None = None
+        self._build_lock = threading.Lock()
 
     @property
     def skill(self) -> SearchSkill:
-        if self._skill is None:
-            self._skill = SearchSkill(self._factory())
-        return self._skill
+        # The instant and the full search start together on the first query: build once.
+        with self._build_lock:
+            if self._skill is None:
+                self._skill = SearchSkill(self._factory())
+            return self._skill
 
     def reset(self) -> None:
         """Forget the built skill so the next query uses the current settings."""
@@ -214,9 +218,17 @@ class SearchService:
         self.skill.ctx.state.clear_search_history()
 
     def search(self, query: str, project: str | None) -> SearchOutcome:
+        return self._run(query, project, vector=True)
+
+    def search_quick(self, query: str, project: str | None) -> SearchOutcome:
+        """Keyword and file-name matches only: never waits for the query embedding."""
+        return self._run(query, project, vector=False)
+
+    def _run(self, query: str, project: str | None, *, vector: bool) -> SearchOutcome:
         started = time.perf_counter()
         try:
-            results = self._with_indexed_at(self.skill.search(query, current_project=project))
+            found = self.skill.search(query, current_project=project, vector=vector)
+            results = self._with_indexed_at(found)
             message = ""
         except Exception as exc:  # search disabled, model server down, empty index ...
             results, message = [], f"{type(exc).__name__}: {exc}"
