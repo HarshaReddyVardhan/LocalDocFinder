@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 from tests.core.conftest import Env, Power
 
+from localdoc_finder.core import hooks
+from localdoc_finder.core.hooks import QueryRan
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.skills import search as search_mod
 from localdoc_finder.core.skills.base import SKILLS, SkillContext, create_skill, load_skills
@@ -236,6 +238,51 @@ class TestSearch:
         skill.ctx.power._settings = disabled.power
         with pytest.raises(SearchDisabledError):
             skill.search("retry payments")
+
+    def test_keyword_only_pass_never_embeds_and_still_ranks(
+        self, skill: SearchSkill, indexed: dict[str, str]
+    ) -> None:
+        def boom(*_a: object, **_k: object) -> None:
+            raise AssertionError("the keyword-only pass must not embed the query")
+
+        skill.ctx.embedder.embed = boom  # type: ignore[method-assign,assignment]
+        # Every query word is in the files: no similarity, yet term coverage alone vouches for
+        # them, so they are not all demoted to "less relevant".
+        results = skill.search("retry failed payments", vector=False)
+        names = [Path(r.path).name for r in results]
+        assert names[0] in {"payments.py", "meeting.md"}
+        assert not results[0].weak
+        assert results[0].relevance > 0
+        assert "greet.py" not in names
+
+    def test_keyword_only_pass_finds_files_by_name(
+        self, skill: SearchSkill, indexed: dict[str, str]
+    ) -> None:
+        def boom(*_a: object, **_k: object) -> None:
+            raise AssertionError("the keyword-only pass must not embed the query")
+
+        skill.ctx.embedder.embed = boom  # type: ignore[method-assign,assignment]
+        results = skill.search("greet", vector=False)
+        assert results[0].path == indexed["greet"]
+        assert not results[0].weak
+
+    def test_a_partial_keyword_match_is_weak_without_a_similarity(
+        self, skill: SearchSkill, indexed: dict[str, str]
+    ) -> None:
+        # One word of four: not enough evidence on its own, exactly as in the full search.
+        results = skill.search("retry chocolate cookie recipe", vector=False)
+        assert results
+        assert all(r.weak for r in results)
+
+    def test_keyword_only_pass_is_not_counted_as_a_query(
+        self, skill: SearchSkill, indexed: dict[str, str]
+    ) -> None:
+        seen: list[QueryRan] = []
+        with hooks.BUS.subscribed(QueryRan, seen.append):
+            skill.search("greet", vector=False)
+            assert seen == []
+            skill.search("greet")
+        assert len(seen) == 1
 
     def test_search_refuses_to_mix_vectors_from_another_embedder(
         self, skill: SearchSkill, indexed: dict[str, str]

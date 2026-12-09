@@ -218,14 +218,22 @@ class SearchSkill(Skill):
 
     # ------------------------------------------------------------------ search
     def search(
-        self, query: str, limit: int | None = None, current_project: str | None = None
+        self,
+        query: str,
+        limit: int | None = None,
+        current_project: str | None = None,
+        *,
+        vector: bool = True,
     ) -> list[SearchResult]:
-        results = self._search(query, limit, current_project)
-        hooks.emit(hooks.QueryRan(query, len(results)))
+        """Ranked results. ``vector=False`` is the instant keyword + file-name pass: it never
+        calls the embedder, and is not counted as a query (the full pass follows it)."""
+        results = self._search(query, limit, current_project, vector)
+        if vector:
+            hooks.emit(hooks.QueryRan(query, len(results)))
         return results
 
     def _search(
-        self, query: str, limit: int | None, current_project: str | None
+        self, query: str, limit: int | None, current_project: str | None, vector: bool
     ) -> list[SearchResult]:
         if not self.ctx.power.search_allowed():
             raise SearchDisabledError("search is disabled on battery")
@@ -257,8 +265,9 @@ class SearchSkill(Skill):
             where=parsed.where,
             force_cpu=self.ctx.query_on_cpu(),
             min_similarity=floor,
+            vector=vector,
         )
-        if cfg.rerank_search:  # slow: off unless asked for
+        if cfg.rerank_search and vector:  # slow: off unless asked for, never in the instant pass
             candidates = rerank_for(self.ctx, parsed.text, candidates)
         files: dict[str, FileEvidence] = {}
         best_rows: dict[str, Row] = {}

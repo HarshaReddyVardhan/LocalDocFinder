@@ -66,6 +66,7 @@ def hybrid_candidates(
     unique_key: tuple[str, str] = ("path", "chunk_hash"),
     query_vector: np.ndarray | None = None,
     min_similarity: float = 0.0,
+    vector: bool = True,
 ) -> list[Candidate]:
     """Vector and keyword hits for ``text`` in ``table``, best first.
 
@@ -74,7 +75,8 @@ def hybrid_candidates(
 
     ``force_cpu`` embeds the query on the CPU (used while a chat model owns the GPU). A caller
     that already embedded the query passes ``query_vector``. If the model server is unreachable
-    only the keyword leg contributes.
+    only the keyword leg contributes. ``vector=False`` skips the vector leg and never calls the
+    embedder: a first page of keyword hits while a slow (cloud) query embedding is in flight.
     """
     n = limit or cfg.candidates
     hits: dict[tuple[str, str], _Hits] = {}
@@ -83,19 +85,23 @@ def hybrid_candidates(
         key = (row[unique_key[0]], row[unique_key[1]])
         return hits.setdefault(key, _Hits(row))
 
-    try:
+    def vector_leg() -> None:
         if query_vector is not None:
-            vector = query_vector
+            embedding = query_vector
         else:
             cpu = force_cpu or power.search_on_cpu()
-            vector = embedder.embed([text], kind="query", cpu=cpu)[0]
+            embedding = embedder.embed([text], kind="query", cpu=cpu)[0]
         floor = cfg.min_content_chars if table == CHUNKS else 0
-        rows = store.vector_search(table, vector, columns, where, n, min_content_chars=floor)
+        rows = store.vector_search(table, embedding, columns, where, n, min_content_chars=floor)
         for rank, row in enumerate(rows, 1):
             found = hit(row)
             found.similarity, found.vector_rank = 1.0 - float(row["_distance"]), rank
-    except ProviderError:
-        logger.info("retrieval: embedding unavailable, using keyword search only")
+
+    if vector:
+        try:
+            vector_leg()
+        except ProviderError:
+            logger.info("retrieval: embedding unavailable, using keyword search only")
     terms = fts_terms(keyword_terms(text))  # the embedder keeps the whole question
     if terms:
         for rank, row in enumerate(store.fts_search(table, terms, columns, where, n), 1):

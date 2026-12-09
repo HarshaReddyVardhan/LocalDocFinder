@@ -204,3 +204,23 @@ def test_works_on_the_documents_table(env: Env, skill_ctx: SkillContext) -> None
         unique_key=("path", "path"),
     )  # fmt: skip
     assert len(found) == 1
+
+
+def test_keyword_only_never_calls_the_embedder(env: Env, skill_ctx: SkillContext) -> None:
+    pay = index(env, "pay.txt", "retry failed payments with backoff\n")
+    index(env, "other.txt", "completely unrelated gardening notes\n")
+    skill_ctx.store.maintain()
+
+    def boom(*_args: object, **_kwargs: object) -> np.ndarray:
+        raise AssertionError("the keyword-only pass must not embed the query")
+
+    skill_ctx.embedder.embed = boom  # type: ignore[method-assign]
+    found = hybrid_candidates(
+        skill_ctx.store, skill_ctx.embedder, skill_ctx.power, skill_ctx.settings.search,
+        table=CHUNKS, text="payments", columns=COLUMNS, vector=False,
+    )  # fmt: skip
+    assert [c.row["path"] for c in found] == [pay]  # only what BM25 matched
+    (top,) = found
+    assert top.similarity is None and top.vector_rank is None
+    assert top.keyword_rank == 1
+    assert top.score == pytest.approx(skill_ctx.settings.search.keyword_weight)
