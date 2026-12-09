@@ -116,13 +116,13 @@ Everything works with local models. If you also want a hosted model for harder q
 
 Keys go to Windows Credential Manager. With several providers, the **Active** radio chooses which one is used.
 
-**When the cloud is used.** Nothing leaves your PC unless you agree. By default only the **Answer better ☁** button in the popup uses the cloud, and it first shows exactly what would be sent (with IDs masked). In Settings you can change that per feature, for Ask & Chat and for Match:
+**When the cloud is used.** Nothing leaves your PC unless you agree. With no provider set up, local models do all the work. Once a provider is active, Ask & Chat and Match answer through it by default, because cloud models give better and faster answers; every request first shows exactly what would be sent (with IDs masked). Search and indexing always stay on your PC. In Settings you can change that per feature, for Ask & Chat and for Match:
 
 | Setting | Meaning |
 | --- | --- |
-| Only when I press Answer better | The default. Local models do the work. |
+| Only when I press Answer better | Local models do the work; the cloud only when you ask for it. |
 | When the local model can't | Local first; the cloud when no local model fits or the PC is on battery. |
-| Always use the cloud | Every request goes to the cloud. |
+| Always use the cloud | The default once a provider is active. Every request goes to the cloud. |
 
 Routed requests show the same "what will be sent" dialog. Tick **Don't ask again until LocalDoc Finder restarts** to skip it for the rest of the session; **Forget "don't ask again"** in Settings takes that back, and restarting the app does too.
 
