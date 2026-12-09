@@ -717,7 +717,8 @@ class Evaluator:
 
     def _for_model(self, model: str) -> Settings:
         """The settings with ``model`` as the embedder, so its prefixes and floor apply."""
-        embedding = self._settings.embedding.model_copy(update={"model": model})
+        # The eval compares local Ollama models, whatever embedder the user's index runs on.
+        embedding = self._settings.embedding.model_copy(update={"model": model, "provider": None})
         return self._settings.model_copy(update={"embedding": embedding})
 
     def _vector_leg(self, store: LanceStore, embedder: EvalEmbedder, text: str) -> _VectorRun:

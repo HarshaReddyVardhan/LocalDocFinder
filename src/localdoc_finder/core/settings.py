@@ -349,10 +349,19 @@ DEFAULT_EMBEDDING_PROFILES: dict[str, EmbeddingProfile] = {
 }
 
 
+def embedding_identity(provider: str | None, model: str) -> str:
+    """What identifies an index's vectors: the model name for local Ollama (so an index built
+    before cloud embedders existed stays valid), ``"<provider>:<model>"`` for a cloud one."""
+    return model if provider is None else f"{provider}:{model}"
+
+
 class EmbeddingSettings(_Section):
     """Embedding model. Ollama silently truncates to ``num_ctx``, so always pass it."""
 
     model: str = "qwen3-embedding:0.6b"
+    # ``None`` runs the model on local Ollama; otherwise a key of ``cloud.providers`` whose
+    # OpenAI-compatible endpoint embeds the text (masked first; see ``CloudEmbedder``).
+    provider: str | None = None
     dim: int = Field(default=1024, gt=0)
     num_ctx: int = Field(default=8192, gt=0)
     batch_size: int = Field(default=32, gt=0)
@@ -365,10 +374,25 @@ class EmbeddingSettings(_Section):
         default_factory=lambda: dict(DEFAULT_EMBEDDING_PROFILES)
     )
 
+    @field_validator("provider", mode="after")
+    @classmethod
+    def _blank_is_local(cls, value: str | None) -> str | None:
+        """An empty ``LDF_EMBEDDING__PROVIDER=`` line means local, not a provider called ''."""
+        return (value or "").strip() or None
+
     @field_validator("profiles", mode="after")
     @classmethod
     def _over_defaults(cls, value: dict[str, EmbeddingProfile]) -> dict[str, EmbeddingProfile]:
         return {**DEFAULT_EMBEDDING_PROFILES, **value}
+
+    @property
+    def is_cloud(self) -> bool:
+        return self.provider is not None
+
+    @property
+    def identity(self) -> str:
+        """The index identity of this embedder (see ``embedding_identity``)."""
+        return embedding_identity(self.provider, self.model)
 
     def profile_for(self, model: str | None = None) -> EmbeddingProfile:
         """The profile of ``model`` (default: the configured one).
@@ -695,6 +719,17 @@ class Settings(BaseSettings):
     storage: StorageSettings = Field(default_factory=StorageSettings)
     # Where these settings were read from; not a user setting (``load_settings`` fills it in).
     settings_file: Path | None = Field(default=None, exclude=True, repr=False)
+
+    @model_validator(mode="after")
+    def _embedding_provider_is_configured(self) -> "Settings":
+        provider = self.embedding.provider
+        if provider is not None and provider not in self.cloud.providers:
+            known = ", ".join(sorted(self.cloud.providers)) or "none"
+            raise ValueError(
+                f"embedding.provider is {provider!r} but cloud.providers has no such entry "
+                f"(configured: {known}); add it with `ldf cloud add` or clear embedding.provider"
+            )
+        return self
 
     def settings_path(self) -> Path:
         """The file settings are saved to: the one they were loaded from.
