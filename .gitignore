@@ -39,3 +39,6 @@ packaging/splash.png
 src/localdoc_finder/update_source.txt
 .tools/
 scripts/sandbox/result.txt
+
+# Hallmark design records (screenshots, capture script)
+.hallmark/
