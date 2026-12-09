@@ -19,6 +19,7 @@ from pydantic.fields import FieldInfo
 
 from localdoc_finder import mcp_server, watcher, worker
 from localdoc_finder.cli_cloud import CloudCommandError, add_cloud_parsers, run_cloud, run_keys
+from localdoc_finder.cli_compare import add_compare_parser, run_compare
 from localdoc_finder.cli_setup import add_setup_parser, run_setup
 from localdoc_finder.core import runtime
 from localdoc_finder.core.autostart import Autostart, AutostartError
@@ -68,6 +69,12 @@ DOCS_LIMIT = 50
 def out(text: str = "") -> None:
     """The CLI's only stdout writer (library code never prints)."""
     sys.stdout.write(text + "\n")
+
+
+def emit(text: str) -> None:
+    """Streamed answer text: written as it arrives, with no line break added."""
+    sys.stdout.write(text)
+    sys.stdout.flush()
 
 
 def err(text: str) -> None:
@@ -386,6 +393,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="retrieval only: compare ranking-weight combinations (not with --ask)",
     )
+    add_compare_parser(sub)
     add_cloud_parsers(sub)
     add_setup_parser(sub)
     autostart = sub.add_parser("autostart", help="start the watcher and tray app with Windows")
@@ -480,6 +488,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> int:
         "mcp": lambda: cmd_mcp(settings),
         "keys": lambda: run_keys(args, settings, KeyringStore(), out),
         "cloud": lambda: run_cloud(args, settings, KeyringStore(), out),
+        "compare": lambda: run_compare(args, settings, emit, err),
         "setup": lambda: run_setup(args, settings, out, err),
         "autostart": lambda: cmd_autostart(args),
         "doctor": lambda: cmd_doctor(settings),
