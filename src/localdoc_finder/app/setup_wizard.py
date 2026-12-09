@@ -8,7 +8,7 @@ import ctypes
 import sys
 from collections.abc import Callable, Collection
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
     QTextBrowser,
     QVBoxLayout,
+    QWidget,
     QWizard,
     QWizardPage,
 )
@@ -52,7 +53,8 @@ from localdoc_finder.core.setup.plan import EXTRA_ROLES, SetupChoices
 from localdoc_finder.core.terms import TERMS_TEXT, TERMS_TITLE
 
 WIZARD_TITLE = "Set up LocalDoc Finder"
-WIZARD_SIZE = (680, 520)
+WIZARD_SIZE = (860, 540)  # the step rail takes the first STEP_RAIL_WIDTH px
+STEP_RAIL_WIDTH = 180
 FRONT_HOLD_MS = 3000
 HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
 SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW = 0x0002, 0x0001, 0x0040
@@ -470,6 +472,35 @@ class DonePage(QWizardPage):
         )
 
 
+class StepRail(QWidget):
+    """The wizard's steps down the left side: where you are and what is left."""
+
+    def __init__(self, titles: list[str]) -> None:
+        super().__init__()
+        self.setObjectName("stepRail")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # paints its own band
+        self.setFixedWidth(STEP_RAIL_WIDTH)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 16, 12, 16)
+        layout.setSpacing(2)
+        self.steps: list[QLabel] = []
+        for title in titles:
+            label = QLabel(title)
+            label.setWordWrap(True)
+            label.setProperty("step", "todo")
+            layout.addWidget(label)
+            self.steps.append(label)
+        layout.addStretch(1)
+
+    def set_current(self, index: int) -> None:
+        for number, label in enumerate(self.steps):
+            state = "done" if number < index else "current" if number == index else "todo"
+            if label.property("step") != state:
+                label.setProperty("step", state)
+                label.style().unpolish(label)
+                label.style().polish(label)
+
+
 class SetupWizard(QWizard):
     def __init__(
         self,
@@ -483,6 +514,8 @@ class SetupWizard(QWizard):
     ) -> None:
         super().__init__()
         self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
+        self.setButtonText(QWizard.WizardButton.BackButton, "Back")
+        self.setButtonText(QWizard.WizardButton.NextButton, "Next")
         self.setWindowTitle(WIZARD_TITLE)
         self.resize(*WIZARD_SIZE)
         self._controller = controller
@@ -512,6 +545,8 @@ class SetupWizard(QWizard):
         )
         for page in self._pages:
             self.addPage(page)
+        self.rail = StepRail([page.title() for page in self._pages])
+        self.setSideWidget(self.rail)
         controller.progressed.connect(self._on_event)
         controller.finished.connect(self._on_finished)
         controller.failed.connect(self._on_failed)
@@ -531,8 +566,37 @@ class SetupWizard(QWizard):
 
     # ------------------------------------------------------------------ flow control
     def _on_page(self, page_id: int) -> None:
+        self._style_header()
+        page = self.page(page_id)
+        if page in self._pages:
+            self.rail.set_current(self._pages.index(page))
         if self.page(page_id) is self.download:
             self._start()
+
+    def _style_header(self) -> None:
+        """Give the header's page title the serif heading style.
+
+        Qt makes the header (a private widget with unnamed labels) only once the wizard shows, so
+        no style-sheet selector reaches it: tag its labels here, outside every page.
+        """
+        for label in self.findChildren(QLabel):
+            if label.property("role") or self._in_a_page(label) or self.rail.isAncestorOf(label):
+                continue
+            label.setProperty("role", "pageTitle")
+            label.style().unpolish(label)
+            label.style().polish(label)
+            label.updateGeometry()  # the header sized itself for Qt's small bold title
+            header = label.parentWidget()
+            if header is not None and (layout := header.layout()) is not None:
+                layout.invalidate()
+
+    def _in_a_page(self, widget: QWidget) -> bool:
+        parent = widget.parentWidget()
+        while parent is not None and parent is not self:
+            if isinstance(parent, QWizardPage):
+                return True
+            parent = parent.parentWidget()
+        return False
 
     def _start(self) -> None:
         self.download.retry.setVisible(False)

@@ -169,7 +169,10 @@ _APP_STYLE = """
 QWidget {{ font-family:{body}; font-size:{text_body}px; }}
 QToolTip {{ background:{field}; color:{ink}; border:1px solid {rule_2}; padding:4px 8px; }}
 QLabel {{ background:transparent; }}
-QLabel[role="heading"] {{ font-family:{display}; font-size:{text_heading}px; color:{ink}; }}
+QLabel[role="heading"] {{ font-family:{display}; font-size:{text_heading}px; font-weight:400;
+    color:{ink}; padding:12px 0 4px 0; qproperty-indent:0; }}
+QLabel[role="pageTitle"] {{ font-family:{display}; font-size:{text_heading}px; font-weight:400;
+    color:{ink}; }}
 QLabel[role="title"] {{ font-family:{display}; font-size:{text_title}px; color:{ink};
     padding-top:10px; qproperty-indent:0; }}
 QLabel[role="hint"] {{ color:{muted}; font-size:{text_caption}px; }}
@@ -264,6 +267,10 @@ QMenu::item:selected {{ background:{selected}; }}
 QMenu::item:disabled {{ color:{disabled}; }}
 QMenu::separator {{ height:1px; background:{rule}; margin:4px 0; }}
 QTextBrowser {{ background:{field}; color:{ink}; border:1px solid {rule}; }}
+#stepRail {{ background:{paper_2}; border-right:1px solid {rule}; }}
+#stepRail QLabel {{ color:{muted}; padding:6px 0 6px 14px; border-left:2px solid transparent; }}
+#stepRail QLabel[step="done"] {{ color:{ink_2}; }}
+#stepRail QLabel[step="current"] {{ color:{ink}; border-left-color:{accent}; }}
 #healthView {{ font-family:{mono}; font-size:{text_caption}px; }}
 QLabel#settingsStatus {{ color:{muted}; font-size:{text_caption}px; }}
 """
