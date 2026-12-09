@@ -263,9 +263,9 @@ class SettingsController:
             raise SettingsError(f"unknown role {role!r}")
         if policy not in ROUTING_POLICIES:
             raise SettingsError(f"unknown routing {policy!r}")
-        stored = None if policy == "local" else policy  # local is the default: leave it unset
+        # Stored even for "local": unset means "cloud" once a provider is active.
         roles = (ROLE_CHAT, ROLE_CODE_CHAT) if role == ROLE_CHAT else (role,)
-        set_settings(self._path, [(["cloud", "routing", r], stored) for r in roles])
+        set_settings(self._path, [(["cloud", "routing", r], policy) for r in roles])
         self._on_changed()
 
     def set_fallback_to_local(self, enabled: bool) -> None:

@@ -23,6 +23,7 @@ from pydantic_settings import (
 from localdoc_finder.core.data_migration import migrate_legacy_data, rename_data_dir
 from localdoc_finder.core.file_kinds import PRESET_KINDS, FileKind
 from localdoc_finder.core.model_names import model_family, same_model
+from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT, ROLE_MATCH_SCORER
 from localdoc_finder.core.providers.presets import PRESETS
 
 SCHEMA_VERSION = 5
@@ -574,6 +575,10 @@ class CloudProviderSettings(_Section):
         return value
 
 
+# Roles that reason over documents to answer the user; they prefer an active cloud provider.
+CLOUD_FIRST_ROLES = frozenset({ROLE_CHAT, ROLE_CODE_CHAT, ROLE_MATCH_SCORER})
+
+
 class CloudSettings(_Section):
     """Cloud routing. Empty by default: nothing is sent anywhere until a provider is added."""
 
@@ -587,8 +592,17 @@ class CloudSettings(_Section):
     fallback_to_local: bool = True
 
     def policy(self, role: str) -> str:
-        """``local`` unless the user chose otherwise; the safe default."""
-        return self.routing.get(role, "local")
+        """The user's choice for ``role``. Unset, the roles that reason over documents (chat,
+        code chat, match scoring) use the cloud once a provider is active, because cloud models
+        answer better and faster; with no provider, and for every other role, it is ``local``."""
+        chosen = self.routing.get(role)
+        if chosen is not None:
+            return chosen
+        return "cloud" if self.active and role in CLOUD_FIRST_ROLES else "local"
+
+    def chose(self, role: str) -> bool:
+        """Whether the user picked a policy for ``role`` (rather than the default)."""
+        return role in self.routing
 
 
 class SearchSettings(_Section):

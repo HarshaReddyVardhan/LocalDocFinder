@@ -193,11 +193,13 @@ class TestRouting:
         controller.set_cloud_routing("match_scorer", "cloud")
         assert controller.settings().cloud.routing == {"match_scorer": "cloud"}
 
-    def test_local_is_the_default_so_it_is_left_unset(self, controller: SettingsController) -> None:
+    def test_local_is_stored_because_the_default_is_the_cloud(
+        self, controller: SettingsController
+    ) -> None:
         controller.set_cloud_routing("chat", "cloud")
         controller.set_cloud_routing("chat", "local")
         cloud = controller.settings().cloud
-        assert cloud.routing == {}
+        assert cloud.routing == {"chat": "local", "code_chat": "local"}
         assert cloud.policy("chat") == cloud.policy("code_chat") == "local"
 
     def test_bad_roles_and_policies_are_refused(self, controller: SettingsController) -> None:
@@ -473,13 +475,13 @@ class TestRoutingControls:
         assert tab.routing.chat.currentData() == "auto"
         assert tab.routing.match.currentData() == "cloud"
 
-    def test_the_default_is_only_when_i_press_answer_better(
+    def test_the_default_with_a_provider_is_always_use_the_cloud(
         self, qapp: QApplication, tab: CloudTab
     ) -> None:
         tab.add_provider.click()
-        assert tab.routing.chat.currentData() == "local"
-        assert tab.routing.chat.currentText() == "Only when I press Answer better"
-        assert tab.routing.match.currentData() == "local"
+        assert tab.routing.chat.currentData() == "cloud"
+        assert tab.routing.chat.currentText() == "Always use the cloud"
+        assert tab.routing.match.currentData() == "cloud"
 
     def test_choosing_saves_for_that_feature(
         self, qapp: QApplication, tab: CloudTab, controller: SettingsController
@@ -496,6 +498,8 @@ class TestRoutingControls:
         self, qapp: QApplication, tab: CloudTab, controller: SettingsController
     ) -> None:
         tab.add_provider.click()
+        controller.set_cloud_routing("chat", "local")
+        tab.refresh()
         assert tab.routing.hint_row.isHidden()  # no chat model yet: nothing to point at
         controller.set_cloud_model("openrouter", "chat", "vendor/big")
         tab.refresh()
@@ -556,8 +560,8 @@ def test_a_provider_offers_its_chat_model_and_its_favorites(
     controller.set_cloud_model("openrouter", "chat", "vendor/big")
     controller.toggle_favorite("openrouter", "vendor/plain")
     controller.toggle_favorite("openrouter", "vendor/big")  # already the chat model: listed once
-    assert cloud_choices(switcher) == [
-        CloudChoice("openrouter", "OpenRouter", "vendor/big", current=False),
+    assert cloud_choices(switcher) == [  # unset routing with an active provider: the cloud
+        CloudChoice("openrouter", "OpenRouter", "vendor/big", current=True),
         CloudChoice("openrouter", "OpenRouter", "vendor/plain", current=False),
     ]
     assert cloud_choices(switcher)[0].text == "OpenRouter / vendor/big"
@@ -626,7 +630,7 @@ def test_the_local_choice_is_offered_first_and_sends_chat_back_home(
     controller.add_provider("openrouter", "k")
     controller.set_cloud_model("openrouter", "chat", "vendor/big")
     local = switcher.choices()[0]
-    assert local.local and local.current  # local is the default routing
+    assert local.local and not local.current  # an active provider is the default routing
     assert local.text == "Local model (this PC)"
     switcher.choose(CloudChoice("openrouter", "OpenRouter", "vendor/big"))
     assert not switcher.choices()[0].current

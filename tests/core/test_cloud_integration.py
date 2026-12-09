@@ -19,6 +19,8 @@ from localdoc_finder.core.skills.chat import ChatInput, ChatSkill
 from localdoc_finder.core.skills.match import MatchInput, MatchSkill
 from localdoc_finder.core.store.lance import sql_quote
 
+# Local chosen for every reasoning role: unset routing means cloud once a provider is active.
+ALL_LOCAL = {"chat": "local", "code_chat": "local", "match_scorer": "local"}
 JD = "Senior backend engineer. Requirements: Python, PostgreSQL. Nice to have: Kubernetes, AWS."
 PUBLIC_NOTE = (
     "# Payments\n\nWe retry failed payments with backoff. Ticket SSN 123-45-6789 leaked once.\n"
@@ -86,7 +88,7 @@ class TestAsk:
     def test_answer_better_shows_the_cloud_error_instead_of_switching_models(
         self, chat: Chat, cloud: CloudRig, skill_ctx: SkillContext, notes: dict[str, str]
     ) -> None:
-        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": {}})
+        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": ALL_LOCAL})
         cloud.inner.error = ProviderUnavailableError("OpenRouter unavailable: down")
         with cloud.router.escalated():
             run = AskSkill(skill_ctx).prepare("how do we retry failed payments")
@@ -125,7 +127,7 @@ class TestAsk:
     def test_local_requests_may_use_private_files(
         self, chat: Chat, skill_ctx: SkillContext, notes: dict[str, str], cloud: CloudRig
     ) -> None:
-        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": {}})
+        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": ALL_LOCAL})
         result = AskSkill(skill_ctx).run(AskInput(question="how do we retry failed payments"))
         assert result.withheld == 0
         assert any("payments-private.md" in s.path for s in result.sources)
@@ -271,7 +273,7 @@ class TestChat:
     def test_the_same_pin_is_fine_for_a_local_chat(
         self, chat: Chat, cloud: CloudRig, skill_ctx: SkillContext, notes: dict[str, str]
     ) -> None:
-        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": {}})
+        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": ALL_LOCAL})
         ChatSkill(skill_ctx).run(ChatInput(message="summarise", pin=[notes["private"]]))
         assert chat.chat_calls()
         assert cloud.inner.sent == []
@@ -298,7 +300,7 @@ class TestPrivateJobDescription:
     def test_the_same_file_is_fine_for_a_local_model(
         self, env: Env, chat: Chat, cloud: CloudRig, skill_ctx: SkillContext
     ) -> None:
-        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": {}})
+        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": ALL_LOCAL})
         jd = write(env, ".claude/projects/demo/memory/jd.md", JD)
         run = MatchSkill(skill_ctx).prepare(MatchInput(jd_file=jd, top=1))
         assert run.jd_text.startswith("Senior backend engineer")
@@ -506,7 +508,7 @@ class TestMatchConsent:
         skill_ctx: SkillContext,
         library: dict[str, str],
     ) -> None:
-        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": {}})
+        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": ALL_LOCAL})
         controller = MatchController(lambda: skill_ctx)
         select_all(controller.start(JD).candidates)
         assert controller.cloud_preview() is None

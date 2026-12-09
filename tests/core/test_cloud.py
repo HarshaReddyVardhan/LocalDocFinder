@@ -245,11 +245,25 @@ class TestRouter:
             chat.gateway.target()
         assert not chat.gateway.will_use_cloud()
 
-    def test_local_is_the_default(self, env: Env, chat: Chat, power_state: Power) -> None:
-        router, _, _ = self.setup_cloud(env, chat)
+    def test_reasoning_roles_default_to_an_active_cloud(self, env: Env, chat: Chat) -> None:
+        self.setup_cloud(env, chat)
+        target = chat.gateway.target()
+        assert (target.local, target.model, target.fallback) == (False, "vendor/chat-model", True)
+        assert not chat.gateway.target("match_scorer").local
+        assert chat.gateway.target("caption").local  # indexing-time roles stay on the machine
+
+    def test_local_when_the_user_chose_it(self, env: Env, chat: Chat, power_state: Power) -> None:
+        router, _, _ = self.setup_cloud(env, chat, routing={"chat": "local"})
         assert chat.gateway.target().local
         power_state.on_ac = False  # even on battery, "local" never goes to the cloud
         assert router("chat", chat.gateway._power) is None
+
+    def test_default_cloud_with_no_usable_provider_stays_local(self, env: Env, chat: Chat) -> None:
+        settings = CloudSettings(active="openrouter")  # active, but no key or model
+        chat.gateway.router = CloudRouter(settings, None, chat.gateway._registry)
+        assert chat.gateway.target().local
+        chat.gateway.router = CloudRouter(CloudSettings(), None, chat.gateway._registry)
+        assert chat.gateway.target().local  # no provider at all: local, as before
 
     def test_cloud_policy_always_uses_the_cloud(self, env: Env, chat: Chat) -> None:
         _, provider, _ = self.setup_cloud(
@@ -300,7 +314,7 @@ class TestRouter:
             list(provider.stream_chat(MESSAGES, "m"))
 
     def test_answer_better_escalates_until_the_block_ends(self, env: Env, chat: Chat) -> None:
-        router, _, _ = self.setup_cloud(env, chat)
+        router, _, _ = self.setup_cloud(env, chat, routing={"chat": "local"})
         with router.escalated():
             assert not chat.gateway.target().local
             with router.escalated():  # nested scopes (preview, then send) end in turn
@@ -310,7 +324,7 @@ class TestRouter:
         assert not router.escalate
 
     def test_escalation_applies_only_to_the_thread_that_asked(self, env: Env, chat: Chat) -> None:
-        router, _, _ = self.setup_cloud(env, chat)
+        router, _, _ = self.setup_cloud(env, chat, routing={"chat": "local"})
         other: list[bool] = []
         with router.escalated():
             worker = threading.Thread(target=lambda: other.append(chat.gateway.target().local))
@@ -322,7 +336,7 @@ class TestRouter:
     def test_an_escalated_generator_closed_from_another_thread_ends_its_scope(
         self, env: Env, chat: Chat
     ) -> None:
-        router, _, _ = self.setup_cloud(env, chat)
+        router, _, _ = self.setup_cloud(env, chat, routing={"chat": "local"})
 
         def answer() -> Any:
             with router.escalated():

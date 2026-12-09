@@ -149,7 +149,9 @@ def test_chat_state_helpers(tmp_path: Path) -> None:
 class TestAnswerBetter:
     @pytest.fixture
     def local_by_default(self, cloud: CloudRig) -> CloudRig:
-        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": {}})
+        cloud.router._settings = cloud.router._settings.model_copy(
+            update={"routing": {"chat": "local", "code_chat": "local", "match_scorer": "local"}}
+        )
         cloud.consent.revoke()
         return cloud
 
@@ -308,7 +310,9 @@ class TestRoutedConsent:
     def test_a_local_route_needs_no_consent(
         self, skill_ctx: SkillContext, routed: CloudRig
     ) -> None:
-        routed.router._settings = routed.router._settings.model_copy(update={"routing": {}})
+        routed.router._settings = routed.router._settings.model_copy(
+            update={"routing": {"chat": "local", "code_chat": "local"}}
+        )
         assert not AssistantService(lambda: skill_ctx).needs_cloud_consent()
 
     def test_no_provider_needs_no_consent(self, skill_ctx: SkillContext, chat: Chat) -> None:

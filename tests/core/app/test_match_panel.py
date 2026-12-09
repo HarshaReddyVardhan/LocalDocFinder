@@ -449,7 +449,9 @@ class TestCloudConsent:
     def test_local_steps_never_show_the_dialog(
         self, qapp: QApplication, controller: MatchController, cloud: CloudRig
     ) -> None:
-        cloud.router._settings = cloud.router._settings.model_copy(update={"routing": {}})
+        cloud.router._settings = cloud.router._settings.model_copy(
+            update={"routing": {"chat": "local", "code_chat": "local", "match_scorer": "local"}}
+        )
         shown: list[CloudPreview] = []
         panel = MatchPanel(controller, confirm_cloud=lambda p: shown.append(p) or CloudAnswer(True))
         recall(qapp, panel)

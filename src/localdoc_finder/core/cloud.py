@@ -285,7 +285,8 @@ class CloudDestination:
 
 
 class CloudRouter:
-    """Routing policy per role: ``local``, ``cloud`` or ``auto`` (local first).
+    """Routing policy per role: ``local``, ``cloud`` or ``auto`` (local first). Unset, the
+    reasoning roles default to ``cloud`` while a provider is active (``CloudSettings.policy``).
 
     ``auto`` uses the cloud when the user asked for "Answer better", when no local model fits
     the machine, or when on battery (the cloud uses no local GPU or battery). Every policy uses
@@ -359,7 +360,8 @@ class CloudRouter:
         if not use_cloud:
             return None
         if model is None or self._provider is None:
-            if wanted == "cloud" or escalate:
+            # Only a cloud the user asked for is an error; the default quietly stays local.
+            if (wanted == "cloud" and self._settings.chose(role)) or escalate:
                 raise ChatBlockedError("cloud is selected but no provider/model/key is configured")
             return None  # cloud-only with nothing configured: the gateway says what to set up
         # An explicit "Answer better" shows the error; a routed request may fall back to local,
