@@ -189,7 +189,7 @@ class TestModeSwitching:
     ) -> None:
         window, _, _ = parts
         pills = window.mode_bar.findChildren(QPushButton, "modePill")
-        assert [pill.text() for pill in pills] == ["Search", "Ask", "Chat", "Match"][: len(pills)]
+        assert [pill.text() for pill in pills] == ["Search", "Ask", "Chat"][: len(pills)]
         assert window.mode_bar.current_title() == "Search"  # visible in Search mode too
         next(pill for pill in pills if pill.text() == "Ask").click()
         assert window.mode is Mode.ASK

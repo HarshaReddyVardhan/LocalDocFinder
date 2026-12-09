@@ -1,6 +1,6 @@
 """Cut a long document to the parts that matter for a query, keeping their original order.
 
-Used by Match (a resume against a job description) and Chat (a pinned document against the
+Used by Chat (a pinned document against the
 user's message): sending only the start of a long document loses whatever is further down.
 """
 

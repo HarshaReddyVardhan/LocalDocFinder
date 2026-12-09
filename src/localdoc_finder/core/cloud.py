@@ -312,7 +312,7 @@ class CloudRouter:
     def escalated(self) -> Iterator[None]:
         """Route this thread's requests to the cloud ("Answer better") until the block ends.
 
-        Per thread, not global: a Match run or an MCP call on another thread is never sent to the
+        Per thread, not global: an MCP call on another thread is never sent to the
         cloud because the user escalated one answer. The thread is captured on entry, so the
         scope still ends correctly when a generator holding it is closed from another thread.
         """

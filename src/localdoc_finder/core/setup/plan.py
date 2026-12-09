@@ -24,9 +24,7 @@ class SetupChoices:
     embed: str | None = None
     chat: str | None = None
     extras: tuple[str, ...] = ()  # extra roles (caption, reranker, ...) to download a model for
-    features: tuple[
-        str, ...
-    ] = ()  # optional features wanted (ask, chat, match); none = search only
+    features: tuple[str, ...] = ()  # optional features wanted (ask, chat); none = search only
 
     @property
     def wants_chat_model(self) -> bool:

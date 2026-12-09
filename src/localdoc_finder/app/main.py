@@ -15,14 +15,13 @@ from typing import Generic, TypeVar
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from localdoc_finder.app.assistant import AssistantService
 from localdoc_finder.app.cloud_switcher import CloudSwitcher
 from localdoc_finder.app.compare_controller import CompareController
 from localdoc_finder.app.controller import Launcher, SearchService
 from localdoc_finder.app.hotkey import HotkeyFilter
-from localdoc_finder.app.match_controller import MatchController
 from localdoc_finder.app.models_controller import ModelsController
 from localdoc_finder.app.settings_controller import SettingsController
 from localdoc_finder.app.settings_window import SettingsWindow
@@ -94,12 +93,6 @@ def use_app_icon(
         set_app_id(APP_USER_MODEL_ID)
 
 
-def pick_document() -> str | None:
-    """File dialog for ``+ Add file…`` in the Match panel."""
-    path, _ = QFileDialog.getOpenFileName(None, "Add a document to match")
-    return path or None
-
-
 class ContextFactory:
     """One lazily built skill context shared by search, the assistant and the Settings window.
 
@@ -168,9 +161,7 @@ def build_window(
         Launcher(),
         settings.storage.data_dir / runtime.THUMBS_DIRNAME,
         assistant,
-        matcher=MatchController(context),
         comparer=CompareController(assistant),
-        pick_file=pick_document,
         features=lambda: enabled_features(
             context.settings if isinstance(context, ContextFactory) else settings
         ),

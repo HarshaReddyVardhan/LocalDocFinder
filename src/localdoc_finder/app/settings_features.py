@@ -1,4 +1,4 @@
-"""The Features tab: switch Ask, Chat and Match on or off after setup.
+"""The Features tab: switch Ask and Chat on or off after setup.
 
 Search is always on. The others answer with a chat model, which setup only downloads when one of
 them was picked, so switching one on here offers that download if no chat model is installed.
@@ -29,7 +29,7 @@ from localdoc_finder.core.providers.base import ProviderError
 logger = logging.getLogger(__name__)
 
 FEATURES_HINT = (
-    "Search is always on. Ask, Chat and Match answer with a local chat model, a larger download "
+    "Search is always on. Ask and Chat answer with a local chat model, a larger download "
     "that is only needed once you switch one of them on."
 )
 _KNOWN_ERRORS = (ProviderError, RuntimeError, OSError, ValueError)
@@ -182,7 +182,7 @@ class FeaturesTab(SettingsTab):
     def _on_pulled(self, name: str) -> None:
         self._pulling = False
         self._hide_download()
-        self.message.emit(f"downloaded {name}: Ask, Chat and Match are ready")
+        self.message.emit(f"downloaded {name}: Ask and Chat are ready")
 
     def _on_failed(self, message: str) -> None:
         self._pulling = False

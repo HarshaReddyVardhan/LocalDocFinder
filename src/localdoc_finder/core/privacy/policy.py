@@ -82,18 +82,11 @@ class PrivacyFilter:
         # turn's history, and must still be masked there.
         self._learned_names: dict[str, str] = {}
         self._names_lock = threading.Lock()
-        self._redact_override: bool | None = None  # the user's choice for this app session
 
     @property
     def redacts_personal(self) -> bool:
         """Whether names, emails, phones and addresses are replaced before a cloud request."""
-        override = self._redact_override
-        return self._settings.redact_personal if override is None else override
-
-    def set_redact_personal(self, enabled: bool) -> None:
-        """Turn "Remove personal details" on or off until the app restarts or settings change
-        (the Match panel's checkbox); the saved setting is left as it is."""
-        self._redact_override = enabled
+        return self._settings.redact_personal
 
     # ------------------------------------------------------------------ never-send rules
     def is_never_send(self, path: str | Path, doc_type: str | None = None) -> bool:

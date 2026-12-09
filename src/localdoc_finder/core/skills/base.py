@@ -1,4 +1,4 @@
-"""Skills: user-facing features (Search, Ask, Chat, Match, ...) behind one small contract.
+"""Skills: user-facing features (Search, Ask, Chat, Compare, ...) behind one small contract.
 
 A skill declares a name, a typed input model, the model *roles* it needs and a UI hint. The
 CLI, the desktop UI and the MCP server are generated from these declarations, so a new feature
@@ -23,7 +23,7 @@ from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
 
 UI_LIST = "list"  # a ranked result list
 UI_PANEL = "panel"  # a streaming text panel (answers, chat)
-UI_TABLE = "table"  # a table (match results)
+UI_TABLE = "table"  # a table
 PLACEMENT_KEY = "placement"  # extras: () -> Placement, from the LLM gateway
 
 

@@ -26,7 +26,7 @@ from localdoc_finder.core.model_names import model_family, same_model
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT, ROLE_MATCH_SCORER
 from localdoc_finder.core.providers.presets import PRESETS
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 APP_DIR_NAME = "LocalDocFinder"  # the Velopack install folder; uninstall deletes all of it
 DATA_DIR_NAME = "LocalDocFinderData"  # a sibling, so uninstalling never takes the index with it
 # Names from before the app was called LocalDoc Finder; their data is moved on first start.
@@ -72,12 +72,26 @@ def _drop_rank_fusion_keys(raw: RawSettings) -> RawSettings:
     return {**raw, "search": {k: v for k, v in search.items() if k not in _RANK_FUSION_KEYS}}
 
 
+def _drop_match(raw: RawSettings) -> RawSettings:
+    """v5 -> v6: Match is gone (Compare's "Resume vs job description" starter replaced it).
+
+    Its ``[match]`` section and ``features.match`` switch are dropped silently, never an error,
+    so a settings file written by an older release still loads.
+    """
+    out = {k: v for k, v in raw.items() if k != "match"}
+    features = out.get("features")
+    if isinstance(features, dict) and "match" in features:
+        out["features"] = {k: v for k, v in features.items() if k != "match"}
+    return out
+
+
 # Maps "from version" -> function producing the next version's layout.
 MIGRATIONS: dict[int, Migration] = {
     1: _keep_optional_features_on,
     2: _drop_document_exts,
     3: _prefixes_to_profiles,
     4: _drop_rank_fusion_keys,
+    5: _drop_match,
 }
 
 
@@ -532,11 +546,10 @@ class FeatureSettings(_Section):
 
     ask: bool = False  # one-shot answers with citations
     chat: bool = False  # multi-turn chat about files
-    match: bool = False  # rank documents against a job description or similar
 
 
 class ChatSettings(_Section):
-    """Chat / Ask / Match. The chat model is loaded on demand and unloaded afterwards."""
+    """Chat / Ask / Compare. The chat model is loaded on demand and unloaded afterwards."""
 
     num_ctx: int = Field(default=8192, gt=0)  # what fits next to the embedder-free VRAM budget
     keep_alive: str = "10m"  # how long the model stays loaded between follow-up questions
@@ -549,21 +562,6 @@ class ChatSettings(_Section):
     source_min_relative_score: float = Field(default=0.0, ge=0, le=1)  # of the best hit's score
     max_sources: int = Field(default=50, gt=0)  # numbered sources per prompt
     code_routing: bool = True  # code-heavy context goes to the ``code_chat`` role
-
-
-class MatchSettings(_Section):
-    """Document matching, e.g. a job description against resumes."""
-
-    default_doc_type: str = "resume"
-    recall_k: int = Field(default=10, gt=0)  # candidates recalled before the user picks
-    similarity_threshold: float = Field(default=0.3, ge=0, le=1)  # default ticked above this
-    scoring_budget_tokens: int = Field(default=5000, gt=0)  # one document per scoring call
-    reserved_output_tokens: int = Field(default=1200, gt=0)  # left free in the context window
-    must_weight: float = Field(default=2.0, gt=0)  # a must-have counts double a nice-to-have
-    nice_weight: float = Field(default=1.0, gt=0)
-    max_requirements: int = Field(default=25, gt=0)
-    evidence_threshold: float = Field(default=0.85, gt=0, le=1)  # fuzzy match of quoted evidence
-    max_fts_terms: int = Field(default=200, gt=0)  # job descriptions are long; cap keyword terms
 
 
 class PrivacySettings(_Section):
@@ -710,7 +708,6 @@ class Settings(BaseSettings):
     models: ModelSettings = Field(default_factory=ModelSettings)
     features: FeatureSettings = Field(default_factory=FeatureSettings)
     chat: ChatSettings = Field(default_factory=ChatSettings)
-    match: MatchSettings = Field(default_factory=MatchSettings)
     privacy: PrivacySettings = Field(default_factory=PrivacySettings)
     cloud: CloudSettings = Field(default_factory=CloudSettings)
     search: SearchSettings = Field(default_factory=SearchSettings)

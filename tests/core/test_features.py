@@ -6,7 +6,7 @@ from localdoc_finder.core.settings_schema import editable_options
 
 
 def test_every_feature_has_a_title() -> None:
-    assert set(FEATURES) == {"ask", "chat", "match"}
+    assert set(FEATURES) == {"ask", "chat"}
     assert set(FEATURE_TITLES) == set(FEATURES)
 
 
@@ -15,8 +15,8 @@ def test_a_fresh_install_is_search_only() -> None:
 
 
 def test_enabled_features_lists_the_ones_switched_on() -> None:
-    settings = Settings(features=FeatureSettings(chat=True, match=True))
-    assert enabled_features(settings) == {"chat", "match"}
+    settings = Settings(features=FeatureSettings(ask=True, chat=True))
+    assert enabled_features(settings) == {"ask", "chat"}
 
 
 def test_search_and_other_skills_are_always_on() -> None:

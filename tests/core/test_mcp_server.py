@@ -4,7 +4,6 @@ from typing import Any
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from tests.core.conftest import Chat, Env, Power
-from tests.core.match.test_pipeline import JD, faithful_model, resume
 
 from localdoc_finder import mcp_server
 from localdoc_finder.core.llm import CHAT_LOCK
@@ -160,42 +159,6 @@ class TestAsk:
         assert env.state.acquire_lock(CHAT_LOCK, "someone-else", 60)
 
 
-class TestMatch:
-    @pytest.fixture
-    def resumes(self, env: Env, chat: Chat, ctx: SkillContext) -> dict[str, str]:
-        chat.client.chat_json_fn = faithful_model
-        paths = {
-            "a": write(env, "Resume_a.txt", resume("Jane", "Python", "PostgreSQL", "AWS")),
-            "b": write(env, "Resume_b.txt", resume("Sam", "Python")),
-            "private": write(env, "private/Resume_p.txt", resume("Pat", "Python", "PostgreSQL")),
-        }
-        env.indexer.index_paths(list(paths.values()))
-        env.store.maintain()
-        return paths
-
-    def test_ranks_documents_and_returns_scores_only(
-        self, service: Service, resumes: dict[str, str]
-    ) -> None:
-        response = service.match(JD, "resume", 5)
-        assert response.ranked[0].path == resumes["a"]
-        assert response.ranked[0].score == 83  # 2/2 must-haves, 1/2 nice-to-haves
-        assert "must-haves met" in response.ranked[0].summary
-        assert [e.rank for e in response.ranked] == list(range(1, len(response.ranked) + 1))
-
-    def test_private_documents_are_not_scored(
-        self, service: Service, resumes: dict[str, str]
-    ) -> None:
-        response = service.match(JD, "resume", 5)
-        assert resumes["private"] not in {e.path for e in response.ranked}
-        assert response.withheld == 1
-
-    def test_models_are_released_afterwards(
-        self, service: Service, chat: Chat, resumes: dict[str, str]
-    ) -> None:
-        service.match(JD, "resume", 2)
-        assert not chat.gateway.session_active
-
-
 class TestNoCloud:
     def test_the_context_has_no_cloud_route(
         self, env: Env, monkeypatch: pytest.MonkeyPatch
@@ -238,14 +201,14 @@ class TestServer:
     def server(self, service: Service) -> Any:
         return build_server(lambda: service)
 
-    def test_exposes_three_read_only_tools(self, server: Any) -> None:
+    def test_exposes_two_read_only_tools(self, server: Any) -> None:
         tools = asyncio.run(server.list_tools())
-        assert {t.name for t in tools} == {"search", "ask", "match"}
+        assert {t.name for t in tools} == {"search", "ask"}
         assert all(t.annotations and t.annotations.read_only_hint for t in tools)
 
     def test_tools_for_features_that_are_off_are_not_offered(self, service: Service) -> None:
-        tools = asyncio.run(build_server(lambda: service, frozenset({"match"})).list_tools())
-        assert {t.name for t in tools} == {"search", "match"}
+        tools = asyncio.run(build_server(lambda: service, frozenset({"ask"})).list_tools())
+        assert {t.name for t in tools} == {"search", "ask"}
         tools = asyncio.run(build_server(lambda: service, frozenset()).list_tools())
         assert {t.name for t in tools} == {"search"}
 

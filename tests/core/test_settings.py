@@ -232,3 +232,20 @@ def test_the_dotenv_beside_settings_toml_is_read(
     data_dir.mkdir()
     (data_dir / ".env").write_text("LDF_OLLAMA_HOST=http://example:2\n", encoding="utf-8")
     assert s.load_settings(data_dir / "settings.toml").ollama_host == "http://example:2"
+
+
+def test_v5_match_settings_are_dropped_silently(tmp_path: Path) -> None:
+    """Match was replaced by Compare's starter: an old file with its keys must still load."""
+    path = write_toml(
+        tmp_path,
+        "schema_version = 5\n"
+        "[features]\nask = true\nmatch = true\n"
+        "[match]\nrecall_k = 20\nmust_weight = 3.0\n",
+    )
+    cfg = s.load_settings(path)
+    assert cfg.features.ask
+    assert not hasattr(cfg, "match")
+    assert "match" not in s.FeatureSettings.model_fields
+    migrated = s.migrate({"schema_version": 5, "features": {"match": True}, "match": {}})
+    assert migrated["features"] == {}
+    assert "match" not in migrated

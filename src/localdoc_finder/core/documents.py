@@ -1,4 +1,4 @@
-"""Load whole documents for Chat and Match: from the index when stored there, else re-extract."""
+"""Load whole documents for Chat and Compare: from the index when stored there, else re-extract."""
 
 import logging
 import os

@@ -3,7 +3,7 @@
 Search : type; Enter opens, Ctrl+Enter reveals, Shift+Enter opens in VS Code, Ctrl+T chats with it
 Ask    : start with ``?`` or press Tab; Enter asks; answers stream with clickable [n] citations
 Chat   : Tab again, or Ctrl+T on a result; Ctrl+V pastes long text as a scratch document
-Match  : Tab again; paste a job description to rank your documents
+Compare: Tab again; add documents and say what to look for (starters include resume vs job)
 Esc closes the window and unloads the model; Tab (or a click on a pill) switches the mode. The
 window is a rounded card that can be dragged anywhere and resized; Search hides when it loses the
 focus, the other modes stay until Esc so an answer can be read beside another app. Models, health
@@ -96,8 +96,6 @@ from localdoc_finder.app.controller import (
     guess_project,
     result_rows,
 )
-from localdoc_finder.app.match_controller import MatchController
-from localdoc_finder.app.match_panel import MatchPanel
 from localdoc_finder.app.mode_bar import ModeBar
 from localdoc_finder.app.refine_bar import RefineBar
 from localdoc_finder.app.result_delegate import REVEAL_TIP, ROW_ROLE, ResultDelegate
@@ -141,7 +139,6 @@ PLACEHOLDERS = {
     "search": "Search your files…   (? to ask, Tab for modes)",
     "ask": "Ask a question about your files…  (Enter to ask)",
     "chat": "Chat about the pinned documents…  (Enter to send, Ctrl+V pastes a document)",
-    "match": "Paste a job description (Ctrl+V) and press Enter to rank your documents…",
     "compare": "",  # the panel has its own instruction box; the search bar is hidden here
 }
 CHAT_KEY_HINT = "   Ctrl+T chat"  # dropped from the Search hints while Chat is off
@@ -149,7 +146,6 @@ KEY_HINTS = {
     "search": f"↵ open   Ctrl+↵ reveal   Shift+↵ VS Code{CHAT_KEY_HINT}   Esc close",
     "ask": "↵ ask   Ctrl+↵ open source   Esc close",
     "chat": "↵ send   Ctrl+V paste a document   drop files to pin   Esc close",
-    "match": "Ctrl+V paste   ↵ find matches   Esc close",
     "compare": "Ctrl+↵ compare   drop files to add   Esc close",
 }
 SKILL_KEY_HINTS = "↵ run   Esc close"
@@ -163,7 +159,6 @@ class Mode(enum.Enum):
     SEARCH = "search"
     ASK = "ask"
     CHAT = "chat"
-    MATCH = "match"
     COMPARE = "compare"
 
     @property
@@ -372,9 +367,7 @@ class SearchWindow(QWidget):
         thumbs_dir: Path,
         assistant: AssistantService | None = None,
         *,
-        matcher: MatchController | None = None,
         comparer: CompareController | None = None,
-        pick_file: Callable[[], str | None] = lambda: None,
         features: Callable[[], Collection[str]] = lambda: FEATURES,
     ) -> None:
         super().__init__(
@@ -385,12 +378,9 @@ class SearchWindow(QWidget):
         )
         self._service = service
         self._assistant = assistant
-        self._matcher = matcher
         self._comparer = comparer
         self.compare_panel: ComparePanel | None = None  # built with the UI; events may come first
         self._features = features  # asked each time: Settings can switch features on or off
-        self._pick_file = pick_file
-        self._jd_text = ""
         self._last_text = ""
         self.cloud_confirm: Callable[[CloudPreview], CloudAnswer] = confirm_cloud_dialog
         self.choose_session: Callable[[list[SessionSummary]], int | None] = self._session_menu
@@ -442,15 +432,13 @@ class SearchWindow(QWidget):
         self._service.reset()
         if self._assistant is not None:
             self._assistant.reset()
-        if self._matcher is not None:
-            self._matcher.reset_context()
         self._refresh_mode_bar()  # features may have been switched on or off in Settings
 
     def apply_scheme(self, scheme: Scheme) -> None:
         """Restyle the popup for light or dark (the Settings theme choice changed)."""
         self._scheme = scheme
         self.setStyleSheet(popup_style(scheme))
-        style_check_boxes(self, scheme)  # the Match panel's check box
+        style_check_boxes(self, scheme)
         if hasattr(self, "input"):
             self.input.removeAction(self._search_action)
             self._add_search_icon()
@@ -487,18 +475,8 @@ class SearchWindow(QWidget):
         split.addWidget(self._build_results_pane())
         split.addWidget(self.answer)
         split.setSizes([320, 680])  # outside Search the answer matters most
-        self.panel: MatchPanel | None = None
         self.body = QStackedWidget()
         self.body.addWidget(split)
-        if self._matcher is not None:
-            self.panel = MatchPanel(
-                self._matcher,
-                lambda: self._in_dialog(self._pick_file),
-                confirm_cloud=lambda preview: self._in_dialog(lambda: self.cloud_confirm(preview)),
-            )
-            self.panel.chat_requested.connect(self._chat_from_match)
-            self.panel.status_changed.connect(self._set_status)
-            self.body.addWidget(self.panel)
         self.compare_panel = self._build_compare_panel()
         self._card = card = QFrame()
         card.setObjectName("card")
@@ -750,14 +728,12 @@ class SearchWindow(QWidget):
         modes: list[AnyMode] = [Mode.SEARCH]
         if self._assistant is not None:
             modes += [Mode.ASK, Mode.CHAT]
-        if self.panel is not None:
-            modes.append(Mode.MATCH)
         if self.compare_panel is not None:
             modes.append(Mode.COMPARE)
         return modes + list(self._skill_modes)
 
     def available_modes(self) -> list[AnyMode]:
-        """Search always; Ask, Chat and Match only when the user switched them on."""
+        """Search always; Ask and Chat only when the user switched them on."""
         enabled = self._features()
         return [m for m in self.all_modes() if self._is_on(m, enabled)]
 
@@ -787,7 +763,6 @@ class SearchWindow(QWidget):
         if mode not in self.available_modes():
             return
         leaving_chat = self._mode is Mode.CHAT
-        leaving_match = self._mode is Mode.MATCH and mode is not Mode.CHAT  # chat reuses the model
         if self._mode is Mode.COMPARE and self.compare_panel is not None:
             self.compare_panel.stop()  # a comparison must not keep the model busy unseen
         self._mode = mode
@@ -798,8 +773,6 @@ class SearchWindow(QWidget):
         self._apply_mode()
         if leaving_chat:
             self._end_chat("left chat mode")
-        elif leaving_match:
-            self._end_chat("left match mode")
         if mode is Mode.CHAT:
             self._begin_chat()
 
@@ -895,8 +868,6 @@ class SearchWindow(QWidget):
             )
 
     def _body_index(self) -> int:
-        if self._mode is Mode.MATCH:
-            return self.body.indexOf(self.panel) if self.panel is not None else 0
         if self._mode is Mode.COMPARE:
             return self.body.indexOf(self.compare_panel) if self.compare_panel is not None else 0
         return 0
@@ -998,8 +969,7 @@ class SearchWindow(QWidget):
     def _hide_if_inactive(self) -> None:
         # A dialog opened from here (cloud preview, file picker) takes the focus: the popup must
         # not vanish from under it. Only Search behaves like a launcher; an answer, a chat or a
-        # match is read beside other windows (copying a job description from a browser), so those
-        # stay until Esc.
+        # comparison is read beside other windows, so those stay until Esc.
         if self._mode is not Mode.SEARCH:
             return
         if self.isActiveWindow() or self._dialogs or QApplication.activeModalWidget() is not None:
@@ -1157,8 +1127,6 @@ class SearchWindow(QWidget):
         job = self._cancel_stream()
         if job is not None:
             job.finished.wait(STREAM_STOP_WAIT_SECONDS)
-        if self._matcher is not None:
-            self._matcher.revoke_cloud_consent()
         if self._assistant is not None:
             self._assistant.end_chat("quitting")
         self._service.release()
@@ -1528,33 +1496,6 @@ class SearchWindow(QWidget):
         self.status.setText(f"pasted document attached ({len(text)} chars)")
         return True
 
-    def paste_job_description(self) -> bool:
-        """Ctrl+V in Match mode: the pasted text is the job description."""
-        text = QGuiApplication.clipboard().text()
-        if self._mode is not Mode.MATCH or not text.strip():
-            return False
-        self._jd_text = text
-        self.status.setText(
-            f"pasted text attached ({len(text)} chars): press Enter to find matches"
-        )
-        return True
-
-    def start_match(self) -> None:
-        """Enter in Match mode: recall candidate documents for the pasted (or typed) text."""
-        text = self._jd_text or self.input.text().strip()
-        if not text or self.panel is None:
-            self.status.setText("paste the text to match first (Ctrl+V)")
-            return
-        self._jd_text = text
-        self.panel.reset()
-        self.panel.begin(text)
-
-    def _chat_from_match(self, state: ChatState) -> None:
-        """Follow-up chat: pinned documents plus the job description and their scores."""
-        self._chat = state
-        self.set_mode(Mode.CHAT)
-        self.status.setText("chatting about the match results")
-
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
         if obj is self.input and event.type() == QEvent.Type.KeyPress:
             return self._handle_key(event)
@@ -1615,7 +1556,7 @@ class SearchWindow(QWidget):
             self.chat_with_selected()
             return True
         if ctrl and key == Qt.Key.Key_V:
-            return self.paste_scratch() or self.paste_job_description()
+            return self.paste_scratch()
         if key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
             row = self.list.currentRow() + (1 if key == Qt.Key.Key_Down else -1)
             self.list.setCurrentRow(max(0, min(self.list.count() - 1, row)))
@@ -1625,9 +1566,6 @@ class SearchWindow(QWidget):
         return False
 
     def _handle_enter(self, ctrl: bool, shift: bool) -> bool:
-        if self._mode is Mode.MATCH:
-            self.start_match()
-            return True
         if self._mode is not Mode.SEARCH:
             if ctrl:
                 self.activate_selected()

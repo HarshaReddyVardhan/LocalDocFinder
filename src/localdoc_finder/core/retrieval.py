@@ -1,4 +1,4 @@
-"""Hybrid candidate retrieval shared by Search, Ask, Chat and Match: vector + BM25.
+"""Hybrid candidate retrieval shared by Search, Ask and Chat: vector + BM25.
 
 The legs are fused by relevance, not by rank: a chunk scores ``vector_weight`` x its similarity
 above the embedder's floor (scaled to 0..1) plus ``keyword_weight`` x its BM25 score relative to

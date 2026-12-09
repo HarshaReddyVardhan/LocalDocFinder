@@ -88,7 +88,7 @@ def test_no_download_is_offered_when_a_chat_model_is_installed(
     qapp: QApplication, controller: SettingsController
 ) -> None:
     tab = FeaturesTab(controller, FakeModels(missing=None))
-    tab.boxes["match"].click()
+    tab.boxes["chat"].click()
     QThreadPool.globalInstance().waitForDone()
     qapp.processEvents()  # deliver the answer from the background check
     assert tab.download_row.isHidden()

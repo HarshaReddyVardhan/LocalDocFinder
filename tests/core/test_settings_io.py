@@ -216,3 +216,16 @@ class TestSettingsFileLocation:
         path = tmp_path / "settings.toml"
         path.write_text('settings_file = "C:/elsewhere.toml"\n', encoding="utf-8")
         assert s.load_settings(path).settings_path() == path
+
+
+def test_old_match_settings_are_gone_after_the_next_save(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(
+        "schema_version = 5\n[features]\nchat = true\nmatch = true\n[match]\nrecall_k = 20\n",
+        encoding="utf-8",
+    )
+    set_setting(path, ["search", "hotkey"], "ctrl+alt+f9")
+    saved = read(path)
+    assert "match" not in saved
+    assert saved["features"] == {"chat": True}
+    assert saved["schema_version"] == s.SCHEMA_VERSION

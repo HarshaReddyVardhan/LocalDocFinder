@@ -1,4 +1,4 @@
-"""Which optional features (Ask, Chat, Match) the user turned on.
+"""Which optional features (Ask, Chat) the user turned on.
 
 Search is always available and needs only the embedder. The others need a chat model, so setup
 downloads one only when a feature that uses it is wanted, and the front-ends hide the rest.
@@ -8,11 +8,10 @@ from collections.abc import Collection
 
 from localdoc_finder.core.settings import FeatureSettings, Settings
 
-FEATURES: tuple[str, ...] = tuple(FeatureSettings.model_fields)  # ask, chat, match
+FEATURES: tuple[str, ...] = tuple(FeatureSettings.model_fields)  # ask, chat
 FEATURE_TITLES = {
     "ask": "Ask: answers from your files, with citations",
     "chat": "Chat: talk with your files and follow up",
-    "match": "Match: rank documents against a job description or similar",
 }
 
 

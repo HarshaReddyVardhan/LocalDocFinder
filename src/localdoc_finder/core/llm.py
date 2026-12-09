@@ -116,7 +116,7 @@ class LlmGateway:
         self._lease_ttl = 0.0  # > 0 while this gateway holds the chat lock
         self._lease_renewed = 0.0
         self._one_shot_calls = 0  # local one-shot calls sharing the chat lock right now
-        # Guards the bookkeeping above: Match scores in parallel, and the UI, MCP and the idle
+        # Guards the bookkeeping above: the UI, MCP and the idle
         # check call in from different threads. Never held while a model generates.
         self._lock = threading.RLock()
         self.session_active = False

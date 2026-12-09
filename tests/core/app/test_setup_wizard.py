@@ -35,7 +35,7 @@ from localdoc_finder.core.terms import accept_terms, terms_accepted
 
 GPU4 = Hardware("GTX 1650", 4096, 3500, 16000, 8000, 8, True)
 NO_GPU = Hardware(None, 0, 0, 16000, 8000, 8, True)
-EVERYTHING = SetupOptions(choices=SetupChoices(features=FEATURES))  # search plus Ask/Chat/Match
+EVERYTHING = SetupOptions(choices=SetupChoices(features=FEATURES))  # search plus Ask/Chat
 
 
 @pytest.fixture
@@ -245,7 +245,7 @@ def test_search_only_wizard_downloads_just_the_embedder(
         wizard.next()
     wait_for(qapp, wizard.speed.isComplete)
     assert harness.host.pulled == ["qwen3-embedding:0.6b"]
-    assert harness.saved()["features"] == {"ask": False, "chat": False, "match": False}
+    assert harness.saved()["features"] == {"ask": False, "chat": False}
 
 
 def test_models_page_lists_every_catalog_model_and_flags_misfits(

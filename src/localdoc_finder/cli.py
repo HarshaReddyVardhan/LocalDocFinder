@@ -398,7 +398,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_setup_parser(sub)
     autostart = sub.add_parser("autostart", help="start the watcher and tray app with Windows")
     autostart.add_argument("state", choices=("on", "off"))
-    sub.add_parser("mcp", help="serve search, ask and match to MCP clients over stdio")
+    sub.add_parser("mcp", help="serve search and ask to MCP clients over stdio")
     sub.add_parser("doctor", help="check the environment and explain any problem")
     sub.add_parser("status", help="index and queue state")
     docs = sub.add_parser("docs", help="list the files that are indexed (searchable)")

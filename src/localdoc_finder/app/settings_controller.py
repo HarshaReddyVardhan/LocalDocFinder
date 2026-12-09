@@ -182,7 +182,7 @@ class SettingsController:
         self._on_changed()
 
     def set_feature(self, name: str, enabled: bool) -> None:
-        """Switch Ask, Chat or Match on or off; Search is always on."""
+        """Switch Ask or Chat on or off; Search is always on."""
         if name not in FEATURES:
             raise SettingsError(f"unknown feature {name!r}")
         set_setting(self._path, ["features", name], enabled)
