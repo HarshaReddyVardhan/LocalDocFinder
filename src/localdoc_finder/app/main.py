@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QSy
 
 from localdoc_finder.app.assistant import AssistantService
 from localdoc_finder.app.cloud_switcher import CloudSwitcher
+from localdoc_finder.app.compare_controller import CompareController
 from localdoc_finder.app.controller import Launcher, SearchService
 from localdoc_finder.app.hotkey import HotkeyFilter
 from localdoc_finder.app.match_controller import MatchController
@@ -161,12 +162,14 @@ def build_window(
     settings: Settings, state: StateDb, context: Callable[[], SkillContext] | None = None
 ) -> SearchWindow:
     context = context or make_context_factory(settings, state)
+    assistant = AssistantService(context)
     return SearchWindow(
         SearchService(context),
         Launcher(),
         settings.storage.data_dir / runtime.THUMBS_DIRNAME,
-        AssistantService(context),
+        assistant,
         matcher=MatchController(context),
+        comparer=CompareController(assistant),
         pick_file=pick_document,
         features=lambda: enabled_features(
             context.settings if isinstance(context, ContextFactory) else settings

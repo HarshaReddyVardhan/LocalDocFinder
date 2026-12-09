@@ -33,6 +33,7 @@ Everything runs on your own PC with open models through [Ollama](https://ollama.
 - **Reads what other tools skip.** Scanned PDFs, photos of documents, screenshots and pictures inside Word, PowerPoint and RTF files are read with the OCR built into Windows.
 - **You choose what is indexed.** The whole PC or chosen folders, and which kinds of file: documents, notes, images and scans, code, or data.
 - **Ask, Chat and Match (optional).** Get answers with citations to your own files, hold a conversation about a folder, or rank documents against a job description. Switch them on when you want them.
+- **Compare any number of documents.** Say what you want ("Which offer is better for me?", "List the differences", "Does this resume fit this job description?") and add files or pasted text. The answer cites each document and links to it.
 - **Gentle on your PC.** Indexing waits until the PC is idle and plugged in, never runs on battery, and unloads models as soon as it is done.
 - **Works on any modern PC.** An NVIDIA GPU is used automatically when present; without one, setup picks models sized for your CPU and memory.
 - **Keeps itself up to date.** Updates download in the background and apply on the next restart.
@@ -97,7 +98,7 @@ The installer is not code-signed yet, so:
 | **Enter** | Open the selected file |
 | **Ctrl+Enter** | Show it in File Explorer |
 | **Shift+Enter** | Open it in VS Code at the matching line |
-| **Tab** | Switch between Search, Ask, Chat and Match |
+| **Tab** | Switch between Search, Ask, Chat, Match and Compare |
 | **Esc** | Hide the popup |
 
 Narrow a search with filters: `type:pdf`, `type:img`, `type:code`, `ext:docx`, `in:D:\Contracts`, `after:2026-01`, `before:2026-06`.
@@ -105,6 +106,24 @@ Narrow a search with filters: `type:pdf`, `type:img`, `type:code`, `ext:docx`, `
 Everything else, including folders, file types, models, the hotkey, features, updates and privacy, is in **Settings**: click the gear in the popup, or right-click the tray icon.
 
 **Memory.** Settings → Models → **Memory** says whether the search model (embedder) and the chat model fit in your GPU's memory together (or in RAM without a GPU). When they fit, both stay loaded and answers start right away. When they don't, they swap, and each answer waits a few seconds for a model to load. The tab then suggests a smaller chat model, a cloud model for chat, or embedding searches on the CPU. You can choose **Automatic**, **Keep both loaded**, **Embed searches on the CPU** or **Swap models**. The first answer that has to swap also says so; untick **Tell me when the models have to swap** to stop that. `ldf models` prints the same plan.
+
+## Compare
+
+Open the **Compare** tab, write what you want to know, and add the documents. There is no limit on how many.
+
+- **Add documents** with **Add files…**, by dragging files from File Explorer onto the list, with **Add path…** (type or paste a path), or with **Paste text…** (give the text a name, such as "Email from Sam"). Each row shows its type and size, and a warning with the reason when it cannot be read.
+- **Start from a prompt.** The chips under the box fill it in for you: the differences, which one is better for something, whether a resume fits a job description, what the documents agree on, or a requirement-by-requirement resume check.
+- **Press Compare** (or **Ctrl+Enter**). The answer cites each document by name, like `[offer_b.pdf]`; click a citation to open that file. Pasted text is cited too, but has no file to open. **Stop** ends the answer at any point.
+- **Long documents are fine.** When everything fits the model's context it is sent in one request. When it does not, each document is first reduced to the notes that matter for your question, and the answer compares those notes; the answer says when it did that.
+- **Privacy is the same as in Ask and Chat.** With a cloud model you see exactly what will be sent, with IDs masked, before anything leaves. A file under your never-send rules is refused for the cloud by name, never dropped quietly: switch to the local model with the **Model** menu, or remove the file. Secret files are never read at all.
+
+From a terminal:
+
+```powershell
+ldf compare -p "Which offer is better for me?" offer_a.pdf offer_b.pdf
+ldf compare -p "List the differences" v1.docx v2.docx --text "Email=Please move the deadline"
+ldf compare -p "Does this resume fit the job?" resume.pdf job.pdf --cloud-ok   # allow the cloud for this one command
+```
 
 ## Cloud models (optional)
 

@@ -80,6 +80,13 @@ from localdoc_finder.app.assistant import (
 )
 from localdoc_finder.app.cloud_dialog import CloudAnswer, confirm_cloud_dialog
 from localdoc_finder.app.cloud_switcher import CloudChoice, CloudSwitcher
+from localdoc_finder.app.compare_controller import CompareController
+from localdoc_finder.app.compare_panel import (
+    ComparePanel,
+    ask_pasted_text,
+    ask_path,
+    pick_documents,
+)
 from localdoc_finder.app.controller import (
     Launcher,
     ResultRow,
@@ -135,6 +142,7 @@ PLACEHOLDERS = {
     "ask": "Ask a question about your files…  (Enter to ask)",
     "chat": "Chat about the pinned documents…  (Enter to send, Ctrl+V pastes a document)",
     "match": "Paste a job description (Ctrl+V) and press Enter to rank your documents…",
+    "compare": "",  # the panel has its own instruction box; the search bar is hidden here
 }
 CHAT_KEY_HINT = "   Ctrl+T chat"  # dropped from the Search hints while Chat is off
 KEY_HINTS = {
@@ -142,6 +150,7 @@ KEY_HINTS = {
     "ask": "↵ ask   Ctrl+↵ open source   Esc close",
     "chat": "↵ send   Ctrl+V paste a document   drop files to pin   Esc close",
     "match": "Ctrl+V paste   ↵ find matches   Esc close",
+    "compare": "Ctrl+↵ compare   drop files to add   Esc close",
 }
 SKILL_KEY_HINTS = "↵ run   Esc close"
 ANSWER_PLACEHOLDERS = {
@@ -155,6 +164,7 @@ class Mode(enum.Enum):
     ASK = "ask"
     CHAT = "chat"
     MATCH = "match"
+    COMPARE = "compare"
 
     @property
     def title(self) -> str:
@@ -172,6 +182,7 @@ class SkillMode:
 
 AnyMode = Mode | SkillMode
 CITE_SCHEME = "cite"
+CLOUD_MODES = (Mode.ASK, Mode.CHAT, Mode.COMPARE)  # modes with a Model menu and a cloud probe
 CLEAR_HISTORY = ""  # what the recent-searches menu answers for "Clear history" (never a query)
 MANAGE_CLOUD = "manage-cloud"  # what the model menu answers for its "Manage…" entry
 _CITATION = re.compile(r"(?<!\\)\[(\d+)\](?!\()")  # not escaped, and not a link's own text
@@ -362,6 +373,7 @@ class SearchWindow(QWidget):
         assistant: AssistantService | None = None,
         *,
         matcher: MatchController | None = None,
+        comparer: CompareController | None = None,
         pick_file: Callable[[], str | None] = lambda: None,
         features: Callable[[], Collection[str]] = lambda: FEATURES,
     ) -> None:
@@ -374,6 +386,8 @@ class SearchWindow(QWidget):
         self._service = service
         self._assistant = assistant
         self._matcher = matcher
+        self._comparer = comparer
+        self.compare_panel: ComparePanel | None = None  # built with the UI; events may come first
         self._features = features  # asked each time: Settings can switch features on or off
         self._pick_file = pick_file
         self._jd_text = ""
@@ -485,6 +499,7 @@ class SearchWindow(QWidget):
             self.panel.chat_requested.connect(self._chat_from_match)
             self.panel.status_changed.connect(self._set_status)
             self.body.addWidget(self.panel)
+        self.compare_panel = self._build_compare_panel()
         self._card = card = QFrame()
         card.setObjectName("card")
         inner = QVBoxLayout(card)
@@ -498,6 +513,23 @@ class SearchWindow(QWidget):
         outer.setContentsMargins(SHADOW, SHADOW, SHADOW, SHADOW)
         outer.addWidget(card)
         self.apply_scheme(self._scheme)
+
+    def _build_compare_panel(self) -> ComparePanel | None:
+        """The Compare panel, with its dialogs kept on top of the popup."""
+        if self._comparer is None:
+            return None
+        panel = ComparePanel(
+            self._comparer,
+            pick_files=lambda: self._in_dialog(pick_documents),
+            ask_for_path=lambda: self._in_dialog(ask_path),
+            ask_for_text=lambda: self._in_dialog(ask_pasted_text),
+            open_path=self._launcher.open_path,
+            confirm_cloud=lambda preview: self._in_dialog(lambda: self.cloud_confirm(preview)),
+        )
+        panel.status_changed.connect(self._set_status)
+        panel.instruction.installEventFilter(self)  # Tab switches modes from the box too
+        self.body.addWidget(panel)
+        return panel
 
     def _build_results_pane(self) -> QWidget:
         """The result list under a filter/sort strip that shows only once there are results."""
@@ -720,6 +752,8 @@ class SearchWindow(QWidget):
             modes += [Mode.ASK, Mode.CHAT]
         if self.panel is not None:
             modes.append(Mode.MATCH)
+        if self.compare_panel is not None:
+            modes.append(Mode.COMPARE)
         return modes + list(self._skill_modes)
 
     def available_modes(self) -> list[AnyMode]:
@@ -729,7 +763,8 @@ class SearchWindow(QWidget):
 
     @staticmethod
     def _is_on(mode: AnyMode, enabled: Collection[str]) -> bool:
-        return mode is Mode.SEARCH or isinstance(mode, SkillMode) or mode.value in enabled
+        always_on = mode is Mode.SEARCH or mode is Mode.COMPARE or isinstance(mode, SkillMode)
+        return always_on or mode.value in enabled
 
     def _has_mode(self, mode: Mode) -> bool:
         return mode in self.available_modes()
@@ -753,6 +788,8 @@ class SearchWindow(QWidget):
             return
         leaving_chat = self._mode is Mode.CHAT
         leaving_match = self._mode is Mode.MATCH and mode is not Mode.CHAT  # chat reuses the model
+        if self._mode is Mode.COMPARE and self.compare_panel is not None:
+            self.compare_panel.stop()  # a comparison must not keep the model busy unseen
         self._mode = mode
         self._generation += 1  # invalidates anything still streaming
         if not leaving_chat:  # ending a chat cancels the stream itself, and waits for it
@@ -782,8 +819,13 @@ class SearchWindow(QWidget):
         self.recent_button.setVisible(searching)
         self.answer.clear()
         self._answer_text = ""
+        self.input.setVisible(mode is not Mode.COMPARE)  # Compare has its own instruction box
         self._fit_height()
-        self.input.setFocus()
+        if mode is Mode.COMPARE and self.compare_panel is not None:
+            self.compare_panel.refresh()  # the route may have changed since it was last shown
+            self.compare_panel.instruction.setFocus()
+        else:
+            self.input.setFocus()
 
     def _refresh_mode_bar(self) -> None:
         """Pills and key hints for the modes on; with only Search there is nothing to switch."""
@@ -829,14 +871,15 @@ class SearchWindow(QWidget):
         self.model_button.setVisible(False)
         self._cloud_ready = False
         self._mode_token += 1
-        if self._assistant is None or self._mode not in (Mode.ASK, Mode.CHAT):
+        if self._assistant is None or self._mode not in CLOUD_MODES:
             return
         self._pool.start(_CloudProbeJob(self._mode_token, self._assistant, self._signals))
 
     def _on_cloud_checked(self, token: int, available: bool, destination: str) -> None:
         if token == self._mode_token:  # not a stale answer for a mode we already left
-            self._cloud_ready = available and self._mode in (Mode.ASK, Mode.CHAT)
-            self.cloud_button.setVisible(self._cloud_ready)
+            self._cloud_ready = available and self._mode in CLOUD_MODES
+            # Compare has no "Answer better": its model menu and consent preview are enough.
+            self.cloud_button.setVisible(self._cloud_ready and self._mode is not Mode.COMPARE)
             self.model_button.setVisible(self._cloud_ready and self.cloud_switcher is not None)
             # Name the model on the button itself, so it shows before any message is sent.
             model = destination.split(" / ", 1)[-1] if destination else ""
@@ -854,6 +897,8 @@ class SearchWindow(QWidget):
     def _body_index(self) -> int:
         if self._mode is Mode.MATCH:
             return self.body.indexOf(self.panel) if self.panel is not None else 0
+        if self._mode is Mode.COMPARE:
+            return self.body.indexOf(self.compare_panel) if self.compare_panel is not None else 0
         return 0
 
     def _begin_chat(self) -> None:
@@ -911,8 +956,11 @@ class SearchWindow(QWidget):
         self.show()
         self.raise_()
         self.activateWindow()
-        self.input.setFocus()
-        self.input.selectAll()
+        if self._mode is Mode.COMPARE and self.compare_panel is not None:
+            self.compare_panel.instruction.setFocus()
+        else:
+            self.input.setFocus()
+            self.input.selectAll()
         self._maintain.start()
         if self._mode is Mode.SEARCH:
             self._pool.start(_WarmJob(self._service))  # hides the model-load delay while typing
@@ -923,6 +971,8 @@ class SearchWindow(QWidget):
         """Esc: hide the window and release the chat model."""
         self.hide()
         self._maintain.stop()
+        if self.compare_panel is not None:
+            self.compare_panel.stop()
         if self._mode is Mode.CHAT:
             self.set_mode(Mode.SEARCH)
         elif self._assistant is not None:
@@ -1043,6 +1093,8 @@ class SearchWindow(QWidget):
                 return
             self.status.setText(f"chat model: {chosen.text}")
             self._check_cloud_async()  # the tooltip names the new destination
+            if self.compare_panel is not None and self._mode is Mode.COMPARE:
+                self.compare_panel.refresh()  # its footer names where the comparison now goes
 
     def _model_menu(self, choices: list[CloudChoice]) -> CloudChoice | str | None:
         menu = QMenu(self)
@@ -1100,6 +1152,8 @@ class SearchWindow(QWidget):
         would never finish, and the GPU would be left holding the model.
         """
         self._maintain.stop()
+        if self.compare_panel is not None:
+            self.compare_panel.shutdown()
         job = self._cancel_stream()
         if job is not None:
             job.finished.wait(STREAM_STOP_WAIT_SECONDS)
@@ -1431,12 +1485,19 @@ class SearchWindow(QWidget):
 
     # ------------------------------------------------------------------ drag and drop
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
-        if self._has_mode(Mode.CHAT) and dropped_files(event.mimeData()):
+        wanted = self._mode is Mode.COMPARE or self._has_mode(Mode.CHAT)
+        if wanted and dropped_files(event.mimeData()):
             event.acceptProposedAction()
 
     def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
         paths = dropped_files(event.mimeData())
-        if not self._has_mode(Mode.CHAT) or not paths:
+        if not paths:
+            return
+        if self._mode is Mode.COMPARE and self.compare_panel is not None:
+            event.acceptProposedAction()
+            self.compare_panel.add_files(paths)  # anywhere on the popup adds to the comparison
+            return
+        if not self._has_mode(Mode.CHAT):
             return
         event.acceptProposedAction()
         self.pin_files(paths)
@@ -1497,6 +1558,14 @@ class SearchWindow(QWidget):
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
         if obj is self.input and event.type() == QEvent.Type.KeyPress:
             return self._handle_key(event)
+        if (
+            self.compare_panel is not None
+            and obj is self.compare_panel.instruction
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Tab  # type: ignore[attr-defined]  # KeyPress event
+        ):
+            self.set_mode(self._next_mode())  # Tab switches modes from the instruction box too
+            return True
         if obj is self.list.viewport() and isinstance(event, QMouseEvent):
             return self._handle_list_mouse(event)
         if obj is self.list.viewport() and event.type() == QEvent.Type.ToolTip:

@@ -276,13 +276,21 @@ class CompareRun:
 
     def _ask(self, messages: list[Message], keep: bool) -> Iterator[str]:
         stream = self._gateway.stream(messages, ROLE_CHAT, session=keep, target=self._target)
-        for chunk in stream:
-            if self._stopped.is_set():  # the user pressed Stop while this request was running
-                return
-            if chunk.notice:
-                self.result.notice = chunk.notice
-            if chunk.text:
-                yield chunk.text
+        try:
+            for chunk in stream:
+                if self._stopped.is_set():  # Stop was pressed while this request was running
+                    return
+                if chunk.notice:
+                    self.result.notice = chunk.notice
+                if chunk.text:
+                    yield chunk.text
+        finally:
+            if isinstance(stream, Generator):
+                stream.close()  # leaving early must end the model's stream, not leave it running
+
+    def stop(self) -> None:
+        """End the comparison as soon as the request in flight yields; safe from any thread."""
+        self._stopped.set()
 
     def _extract(self, job: _MapJob, keep: bool) -> str:
         return "".join(self._ask(job.messages, keep)).strip()
@@ -294,6 +302,7 @@ class CompareRun:
         workers = LOCAL_PARALLEL_CALLS if not self.cloud else CLOUD_PARALLEL_CALLS
         total = len(self._map_jobs)
         pool = ThreadPoolExecutor(max_workers=workers)
+        completed = False
         try:
             pending: dict[Future[str], int] = {}
             queue = list(enumerate(self._map_jobs))
@@ -308,10 +317,11 @@ class CompareRun:
                     yield Progress(
                         f"reading {len(outputs)} of {total}: {self._map_jobs[index].label}"
                     )
+            completed = True
         finally:
-            self._stopped.set()  # ends requests still running; nothing else is read after this
+            if not completed:  # closed early or failed: end the requests still running
+                self._stopped.set()
             pool.shutdown(wait=True, cancel_futures=True)
-            self._stopped.clear()
         for index, job in enumerate(self._map_jobs):
             notes[job.label].append(outputs[index] or NO_NOTES)
         return {label: "\n".join(parts) for label, parts in notes.items()}
@@ -331,6 +341,8 @@ class CompareRun:
                 messages = self._answer_messages
             else:
                 notes = yield from self._extract_all(keep)
+                if self._stopped.is_set():
+                    return
                 yield Progress("comparing the notes")
                 messages = self._notes_messages(self._shortened(notes))
             parts: list[str] = []
@@ -339,6 +351,8 @@ class CompareRun:
                 yield text
         result.answer = "".join(parts).strip()
         result.cited = self._citations(result.answer)
+        if self._stopped.is_set():  # a cut-off answer is shown, but is not an answer to announce
+            return
         hooks.emit(
             hooks.Answered(
                 "compare",
@@ -352,8 +366,8 @@ class CompareRun:
         by_label = {s.label: s.path for s in self._sources}
         return [Citation(label, by_label[label]) for label in self.labels if f"[{label}]" in answer]
 
-    def footer(self) -> str:
-        """Text after the answer: what was cited, and anything the reader should know."""
+    def notes(self) -> list[str]:
+        """What the reader should know about how the answer was made."""
         result = self.result
         lines: list[str] = []
         if result.notice:
@@ -363,6 +377,12 @@ class CompareRun:
             lines.append(f"({len(self._sources)} {noun} too long to send whole: compared by notes)")
         if result.cut:
             lines.append("(some notes were shortened to fit the model's context)")
+        return lines
+
+    def footer(self) -> str:
+        """Text after the answer: the notes, and the documents the answer cited."""
+        result = self.result
+        lines = self.notes()
         if result.cited:
             cited = [f"- [{c.label}]" + (f" {c.path}" if c.path else "") for c in result.cited]
             lines.append("Sources:\n" + "\n".join(cited))

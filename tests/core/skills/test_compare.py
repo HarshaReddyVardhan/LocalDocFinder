@@ -206,6 +206,34 @@ class TestSingleRequest:
         assert skill.render(skill.run(params("x", a, b))) == "Both differ."
 
 
+class TestStop:
+    def test_stop_ends_the_answer_where_it_is(
+        self, skill: CompareSkill, chat: Chat, env: Env
+    ) -> None:
+        a, b = write(env, "a.txt", OFFER_A), write(env, "b.txt", OFFER_B)
+        chat.client.chat_reply = ["one ", "two ", "three"]
+        run = skill.prepare(params("x", a, b))
+        pieces = run.deltas()
+        assert next(pieces) == "one "
+        run.stop()
+        assert list(pieces) == []
+        assert run.result.answer == "one"
+
+    def test_stopping_while_notes_are_made_skips_the_final_request(
+        self, skill: CompareSkill, chat: Chat, env: Env
+    ) -> None:
+        budget = context_budget(True, env.settings.chat.num_ctx, "x")
+        a = write(env, "a.txt", prose("alpha", budget))
+        b = write(env, "b.txt", prose("beta", budget))
+        run = skill.prepare(params("x", a, b))
+        assert run.plan == PLAN_MAP_REDUCE
+        run.stop()
+        assert [p for p in run.deltas() if isinstance(p, str)] == []
+        systems = [c["messages"][0]["content"] for c in chat.chat_calls()]  # type: ignore[index]
+        assert systems and all("You prepare notes" in s for s in systems)  # no final comparison
+        assert not skill.ctx.extras["llm"].session_active
+
+
 class TestUnreadableFiles:
     def test_secrets_are_refused_by_name(self, skill: CompareSkill, env: Env) -> None:
         secret = write(env, ".env", "TOKEN=1")

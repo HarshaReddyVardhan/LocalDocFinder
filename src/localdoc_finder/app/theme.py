@@ -310,6 +310,13 @@ QPushButton#footerButton {{ background:transparent; border:1px solid transparent
 QPushButton#footerButton:hover {{ background:{paper_3}; color:{ink}; }}
 QPushButton#footerButton:pressed {{ background:{rule}; }}
 QPushButton#footerButton:focus {{ border-color:{accent}; }}
+QPushButton#starterChip {{ background:transparent; border:1px solid {rule_2}; color:{ink_2};
+    padding:2px 8px; min-height:0; font-size:{text_caption}px; }}
+QPushButton#starterChip:hover {{ background:{paper_3}; color:{ink}; }}
+QPushButton#starterChip:focus {{ border-color:{accent}; }}
+QPlainTextEdit#instruction {{ background:{field}; border:1px solid {rule}; padding:6px 10px;
+    font-family:{reading}; font-size:{text_lead}px; }}
+QPlainTextEdit#instruction:focus {{ border-color:{accent}; }}
 QLabel#tabHintText, QLabel#status, QLabel#hints, QLabel#refineLabel {{ color:{muted};
     font-size:{text_caption}px; }}
 QListWidget {{ background:transparent; border:none; border-top:1px solid {rule}; outline:0; }}

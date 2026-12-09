@@ -17,6 +17,15 @@ from localdoc_finder.core.runtime import CloudContext
 from localdoc_finder.core.skills.ask import AskRun, AskSkill, gateway_of, privacy_of
 from localdoc_finder.core.skills.base import SkillContext, create_skill
 from localdoc_finder.core.skills.chat import ChatInput, ChatSkill, PreparedTurn, SessionSummary
+from localdoc_finder.core.skills.compare import (
+    Citation,
+    CompareInput,
+    CompareRun,
+    CompareSkill,
+    CompareSource,
+    Progress,
+    SourceInfo,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +49,31 @@ class Failed:
     message: str
 
 
-Event = Delta | Finished | Failed
+@dataclass(frozen=True)
+class Step:
+    """A preparation step of a comparison ("reading 2 of 5"), for the status line."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class CompareDone:
+    """A comparison finished: the documents its answer cited, and notes about how it was made."""
+
+    cited: tuple[Citation, ...] = ()
+    note: str = ""
+
+
+Event = Delta | Finished | Failed | Step | CompareDone
+
+
+@dataclass(frozen=True)
+class CompareReview:
+    """Where a comparison would go and what is wrong with its sources, for the documents list."""
+
+    route: str  # "🖥 local (model)", "☁ Provider / model", or a warning when nothing can answer
+    cloud: bool
+    infos: tuple[SourceInfo, ...]
 
 
 @dataclass(frozen=True)
@@ -52,6 +85,14 @@ class CloudPreview:
     shield: str  # "🛡 2 sensitive items will be masked: ..." or ""
     text: str  # the exact text that will be sent, after masking
     ranking: str = ""  # "The cloud model first ranks these N passages, ..." or ""
+
+
+@dataclass(frozen=True)
+class PreparedCompare:
+    """A comparison ready to send, with the cloud preview when the user must agree first."""
+
+    run: CompareRun
+    preview: CloudPreview | None
 
 
 @dataclass
@@ -365,6 +406,54 @@ class AssistantService:
             f"**You:** {m.content}\n\n" if m.role == "user" else f"{m.content}\n\n"
             for m in store.messages(session_id)
         )
+
+    # ------------------------------------------------------------------ compare
+    def compare_review(self, sources: list[CompareSource]) -> CompareReview:
+        """Where a comparison would go now, and what is wrong with each source. Reads no file;
+        may reach Ollama, so not for the UI thread."""
+        infos = tuple(CompareSkill(self.ctx).inspect(source) for source in sources)
+        gateway = self.gateway
+        try:
+            target = gateway.target(ROLE_CHAT)
+        except (ChatBlockedError, NoChatModelError) as exc:
+            return CompareReview(f"⚠ {exc}", False, infos)
+        if target.local:
+            return CompareReview(f"🖥 local ({target.model})", False, infos)
+        destination = gateway.cloud_destination(ROLE_CHAT)
+        return CompareReview(f"☁ {destination or target.model}", True, infos)
+
+    def prepare_compare(self, params: CompareInput) -> PreparedCompare:
+        """Load the documents and build the request; with a cloud route the user has not yet
+        agreed to, also what would be sent (the same object is then sent, never a rebuild)."""
+        run = CompareSkill(self.ctx).prepare(params)
+        cloud = self._cloud()
+        needs_consent = run.cloud and cloud is not None and not cloud.consent.granted
+        preview = self._preview_compare(run) if needs_consent else None
+        return PreparedCompare(run, preview)
+
+    def _preview_compare(self, run: CompareRun) -> CloudPreview | None:
+        cloud = self._cloud()
+        if cloud is None:
+            return None
+        return self._preview(cloud, run.preview_messages(), len(run.labels))
+
+    def compare_events(self, prepared: PreparedCompare, remember: bool = False) -> Iterator[Event]:
+        """Run a prepared comparison. A cloud one runs with the user's consent for this request
+        (and, with ``remember``, for the session); a local one needs none."""
+        events = self._compare_stream(prepared.run)
+        if prepared.run.cloud:
+            yield from self._consented(events, False, remember)
+        else:
+            yield from events
+
+    @staticmethod
+    def _compare_stream(run: CompareRun) -> Iterator[Event]:
+        try:
+            for piece in run.deltas():
+                yield Step(piece.text) if isinstance(piece, Progress) else Delta(piece)
+            yield CompareDone(tuple(run.result.cited), "\n".join(run.notes()))
+        except _KNOWN_ERRORS as exc:
+            yield Failed(str(exc))
 
     def run_skill(self, name: str, text: str) -> Iterator[Event]:
         """Run any panel skill from the registry with ``text`` as its main input (a skill added
