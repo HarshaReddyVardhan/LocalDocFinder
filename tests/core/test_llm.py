@@ -116,6 +116,17 @@ class TestTarget:
         with pytest.raises(ChatBlockedError, match="plug in"):
             world.gateway.target()
 
+    def test_a_model_too_big_to_run_here_is_never_used_locally(self, world: World) -> None:
+        world.gateway.runs_locally = lambda role: role != "chat"
+        with pytest.raises(ChatBlockedError, match="Cloud & Privacy"):
+            world.gateway.target()
+        with pytest.raises(ChatBlockedError, match="Cloud & Privacy"):
+            world.gateway.target(local_only=True)  # private files get no way around it
+        assert world.gateway.target("caption").local
+        cloud = ChatTarget("chat", "gpt-x", world.provider, local=False)
+        world.gateway.router = lambda role, power: cloud
+        assert world.gateway.target() is cloud
+
     def test_router_can_override_the_local_choice(self, world: World) -> None:
         cloud = ChatTarget("chat", "gpt-x", world.provider, local=False)
         world.ac = False

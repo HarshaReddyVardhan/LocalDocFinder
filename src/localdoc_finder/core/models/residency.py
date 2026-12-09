@@ -16,6 +16,22 @@ from localdoc_finder.core.models.hardware import Hardware
 # context of each loaded model need the rest.
 GPU_HEADROOM_FRACTION = 0.85
 _MB_PER_GB = 1024
+# Memory left free when the embedder and a local chat model are both loaded. Below this the
+# desktop, the browser and the CUDA contexts push a model out mid-answer, and every answer slows
+# to a crawl; a machine that cannot keep this much free answers through a cloud provider instead.
+MIN_FREE_BESIDE_MODELS_MB = 3 * _MB_PER_GB
+
+
+def local_chat_fits(hardware: Hardware, embed_mb: int | None, chat_mb: int | None) -> bool:
+    """Whether the embedder and a local chat model fit together with room to spare.
+
+    Measured against total VRAM, or total RAM on a machine without a GPU. An unknown size is not
+    a fit: guessing wrong slows every answer.
+    """
+    if embed_mb is None or chat_mb is None:
+        return False
+    total = hardware.vram_total_mb if hardware.has_gpu else hardware.ram_total_mb
+    return embed_mb + chat_mb + MIN_FREE_BESIDE_MODELS_MB <= total
 
 
 class Placement(StrEnum):

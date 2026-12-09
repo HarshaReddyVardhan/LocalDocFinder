@@ -162,7 +162,8 @@ def build_cloud(
             provider = CloudChatProvider(inner, privacy, state, settings.cloud, consent)
         else:
             logger.info("cloud: no API key stored for %s; staying local", active)
-    return CloudContext(privacy, consent, CloudRouter(settings.cloud, provider, registry), provider)
+    router = CloudRouter(settings.cloud, provider, registry, registry.runs_locally)
+    return CloudContext(privacy, consent, router, provider)
 
 
 def build_reranker(settings: Settings, registry: ModelRegistry) -> LogprobReranker | None:
@@ -211,6 +212,7 @@ def build_skill_context(
     )
     gateway.placement_choice = PlacementChoice(settings.models.placement)
     gateway.swap_notice = settings.models.swap_notice
+    gateway.runs_locally = registry.runs_locally
     store = open_read_only_store(settings, state)
     scope = build_scope(settings)
     cloud = build_cloud(

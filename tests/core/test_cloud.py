@@ -1,5 +1,6 @@
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -197,7 +198,11 @@ class TestRestorer:
 
 class TestRouter:
     def setup_cloud(
-        self, env: Env, chat: Chat, **overrides: Any
+        self,
+        env: Env,
+        chat: Chat,
+        runs_locally: Callable[[str], bool] = lambda role: True,
+        **overrides: Any,
     ) -> tuple[CloudRouter, CloudChatProvider, Chat]:
         inner = FakeCloudInner()
         settings = CloudSettings(
@@ -216,9 +221,29 @@ class TestRouter:
         provider = CloudChatProvider(
             inner, PrivacyFilter(PrivacySettings(), env.scope), env.state, settings, consent
         )
-        router = CloudRouter(settings, provider, chat.gateway._registry)
+        router = CloudRouter(settings, provider, chat.gateway._registry, runs_locally)
         chat.gateway.router = router
+        chat.gateway.runs_locally = runs_locally
         return router, provider, chat
+
+    @pytest.mark.parametrize("policy", ["local", "auto", "cloud"])
+    def test_a_role_too_big_to_run_here_always_uses_the_cloud(
+        self, env: Env, chat: Chat, policy: str
+    ) -> None:
+        self.setup_cloud(
+            env, chat, runs_locally=lambda role: role == "caption", routing={"chat": policy}
+        )
+        target = chat.gateway.target()
+        assert (target.local, target.model, target.fallback) == (False, "vendor/chat-model", False)
+        assert chat.gateway.target("caption").local  # indexing-time roles stay on the machine
+
+    def test_too_big_with_no_cloud_says_how_to_fix_it(self, env: Env, chat: Chat) -> None:
+        router = CloudRouter(CloudSettings(), None, chat.gateway._registry, lambda role: False)
+        chat.gateway.router = router
+        chat.gateway.runs_locally = lambda role: False
+        with pytest.raises(ChatBlockedError, match="Cloud & Privacy"):
+            chat.gateway.target()
+        assert not chat.gateway.will_use_cloud()
 
     def test_local_is_the_default(self, env: Env, chat: Chat, power_state: Power) -> None:
         router, _, _ = self.setup_cloud(env, chat)

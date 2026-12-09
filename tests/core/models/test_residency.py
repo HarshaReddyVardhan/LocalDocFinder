@@ -1,7 +1,12 @@
 import pytest
 
 from localdoc_finder.core.models.hardware import Hardware
-from localdoc_finder.core.models.residency import Placement, PlacementChoice, plan_memory
+from localdoc_finder.core.models.residency import (
+    Placement,
+    PlacementChoice,
+    local_chat_fits,
+    plan_memory,
+)
 
 
 def gpu(total_gb: int) -> Hardware:
@@ -32,6 +37,25 @@ def test_auto_keeps_both_loaded_only_when_they_fit(
     hardware: Hardware, chat_mb: int, expected: Placement
 ) -> None:
     assert plan_memory(hardware, EMBED_4B, chat_mb).placement is expected
+
+
+@pytest.mark.parametrize(
+    ("hardware", "embed_mb", "chat_mb", "expected"),
+    [
+        (gpu(8), EMBED_4B, CODER_7B, False),  # 7.6 GB leaves 0.4 GB of 8 GB
+        (gpu(8), EMBED_4B, LLAMA_3B, True),  # 5.0 GB leaves 3.0 GB: just enough
+        (gpu(8), EMBED_4B, LLAMA_3B + 100, False),
+        (gpu(24), EMBED_4B, 14000, True),  # a 14B chat model beside the embedder
+        (gpu(24), EMBED_4B, 19000, False),
+        (CPU_ONLY, EMBED_4B, CODER_7B, True),  # without a GPU, RAM is what both share
+        (gpu(24), None, LLAMA_3B, False),  # unknown sizes never count as a fit
+        (gpu(24), EMBED_4B, None, False),
+    ],
+)
+def test_local_chat_needs_three_gb_left_free(
+    hardware: Hardware, embed_mb: int | None, chat_mb: int | None, expected: bool
+) -> None:
+    assert local_chat_fits(hardware, embed_mb, chat_mb) is expected
 
 
 def test_cloud_chat_leaves_only_the_embedder_local() -> None:

@@ -288,7 +288,9 @@ class CloudRouter:
     """Routing policy per role: ``local``, ``cloud`` or ``auto`` (local first).
 
     ``auto`` uses the cloud when the user asked for "Answer better", when no local model fits
-    the machine, or when on battery (the cloud uses no local GPU or battery).
+    the machine, or when on battery (the cloud uses no local GPU or battery). Every policy uses
+    the cloud when ``runs_locally`` says the role cannot answer on this machine; such a request
+    never falls back to the local model.
     """
 
     def __init__(
@@ -296,10 +298,12 @@ class CloudRouter:
         settings: CloudSettings,
         provider: CloudChatProvider | None,
         registry: ModelRegistry,
+        runs_locally: Callable[[str], bool] = lambda role: True,
     ) -> None:
         self._settings = settings
         self._provider = provider
         self._registry = registry
+        self._runs_locally = runs_locally
         self._escalations: Counter[int] = Counter()  # thread id -> open "Answer better" scopes
         self._escalations_lock = threading.Lock()
 
@@ -345,9 +349,10 @@ class CloudRouter:
         wanted = self._settings.policy(role)
         escalate = self.escalate
         model = self.model_for(role)
-        if wanted == "local" and not escalate:
+        cloud_only = not self._runs_locally(role)
+        if wanted == "local" and not escalate and not cloud_only:
             return None
-        use_cloud = wanted == "cloud" or escalate
+        use_cloud = wanted == "cloud" or escalate or cloud_only
         if wanted == "auto" and not use_cloud:
             self._registry.refresh_if_stale()
             use_cloud = not power.local_chat_allowed() or self._registry.resolve(role).model is None
@@ -356,7 +361,8 @@ class CloudRouter:
         if model is None or self._provider is None:
             if wanted == "cloud" or escalate:
                 raise ChatBlockedError("cloud is selected but no provider/model/key is configured")
-            return None
-        # An explicit "Answer better" shows the error; a routed request may fall back to local.
-        fallback = self._settings.fallback_to_local and not escalate
+            return None  # cloud-only with nothing configured: the gateway says what to set up
+        # An explicit "Answer better" shows the error; a routed request may fall back to local,
+        # unless the local model cannot run here.
+        fallback = self._settings.fallback_to_local and not escalate and not cloud_only
         return ChatTarget(role, model, self._provider, local=False, fallback=fallback)

@@ -361,6 +361,16 @@ class TestMemoryPlan:
         assert (plan.embed_model, plan.chat_model) == ("qwen3-embedding:0.6b", "llama3.2")
         assert plan.placement == "both_loaded"
 
+    def test_only_answering_roles_must_leave_room_beside_the_embedder(self) -> None:
+        small = registry([EMBED, LLAMA], pinned_embed="qwen3-embedding:0.6b")
+        assert small.runs_locally("chat")
+        big = registry([EMBED, CODER, VISION], pinned_embed="qwen3-embedding:0.6b")
+        assert not big.runs_locally("chat")  # 5 GB beside the embedder leaves under 3 GB
+        assert not big.runs_locally("match_scorer")  # falls back to the same chat model
+        assert big.runs_locally("caption")  # indexing-time roles are not limited
+        nothing = registry([EMBED], pinned_embed="qwen3-embedding:0.6b")
+        assert nothing.runs_locally("chat")  # the "pull a model" error explains this case
+
     def test_cloud_chat_does_not_size_a_local_chat_model(self) -> None:
         plan = registry([EMBED, LLAMA], pinned_embed="qwen3-embedding:0.6b").memory_plan(
             chat_local=False

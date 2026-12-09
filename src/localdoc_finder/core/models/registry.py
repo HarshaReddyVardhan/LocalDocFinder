@@ -15,13 +15,20 @@ from typing import Protocol
 from localdoc_finder.core.models.catalog import (
     ROLE_CAPTION,
     ROLE_CHAT,
+    ROLE_CODE_CHAT,
     ROLE_EMBED,
+    ROLE_MATCH_SCORER,
     ROLES,
     Catalog,
 )
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware, probe_hardware
-from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice, plan_memory
+from localdoc_finder.core.models.residency import (
+    MemoryPlan,
+    PlacementChoice,
+    local_chat_fits,
+    plan_memory,
+)
 from localdoc_finder.core.providers.base import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
@@ -43,6 +50,9 @@ FLAG_OK = "ok"
 FLAG_WARNING = "warning"
 FLAG_UNUSED = "unused"
 BETTER_OPTION = "better option available"
+# Roles that answer the user while the embedder serves searches. Captions and summaries run
+# during indexing and are never routed to the cloud, so they are not limited here.
+ANSWERING_ROLES = frozenset({ROLE_CHAT, ROLE_CODE_CHAT, ROLE_MATCH_SCORER})
 
 
 class Discoverable(Protocol):
@@ -322,6 +332,19 @@ class ModelRegistry:
             embed_model=embed,
             chat_model=chat,
         )
+
+    def runs_locally(self, role: str, hardware: Hardware | None = None) -> bool:
+        """Whether ``role`` may answer on this machine: its model fits beside the embedder with
+        ``MIN_FREE_BESIDE_MODELS_MB`` to spare. Only the roles that answer the user are limited;
+        with no model for the role at all, the usual "pull a model" error says so instead."""
+        if role not in ANSWERING_ROLES:
+            return True
+        hw = hardware or self._probe()
+        model = self.resolve(role, hw).model or self.resolve(ROLE_CHAT, hw).model
+        if model is None:
+            return True
+        embed = self.resolve(ROLE_EMBED, hw).model
+        return local_chat_fits(hw, self.size_mb(embed), self.size_mb(model))
 
     def resolve_all(self, hardware: Hardware | None = None) -> dict[str, Resolution]:
         hw = hardware or self._probe()

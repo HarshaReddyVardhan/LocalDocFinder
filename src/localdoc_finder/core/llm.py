@@ -52,6 +52,12 @@ SWAP_NOTICE = (
 )
 
 
+TOO_BIG_FOR_LOCAL = (
+    "this PC cannot run the chat model next to the search model with enough memory to spare; "
+    "add a cloud provider in Settings → Cloud & Privacy to answer through it"
+)
+
+
 class ChatBlockedError(RuntimeError):
     """Chat cannot run right now (for example on battery with no cloud provider)."""
 
@@ -115,6 +121,9 @@ class LlmGateway:
         self._lock = threading.RLock()
         self.session_active = False
         self.router: TargetRouter | None = None
+        # Whether a role's model may answer on this machine (``ModelRegistry.runs_locally``);
+        # when it may not, only the cloud answers.
+        self.runs_locally: Callable[[str], bool] = lambda role: True
         # Optional rewrite of what a *local* model is sent (e.g. mask IDs); cloud has its own.
         self.local_filter: Callable[[list[Message]], list[Message]] | None = None
         self.placement_choice = PlacementChoice.AUTO
@@ -136,6 +145,8 @@ class LlmGateway:
             return routed
         if not self._power.local_chat_allowed():
             raise ChatBlockedError("on battery: plug in to chat (or configure a cloud provider)")
+        if not self.runs_locally(role):
+            raise ChatBlockedError(TOO_BIG_FOR_LOCAL)
         with self._lock:
             if self.session_active and (pinned := self._session_models.get(role)) is not None:
                 return ChatTarget(role, pinned, self._local, local=True)  # no mid-chat switch
