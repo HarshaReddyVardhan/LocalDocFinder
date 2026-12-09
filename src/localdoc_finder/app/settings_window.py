@@ -88,6 +88,8 @@ class SettingsWindow(QWidget):
             self._pages.append(page)
             page.message.connect(self._show_status)
         self.general.hotkey_changed.connect(self.hotkey_changed)
+        self.models.panel.cloud_requested.connect(lambda: self.open(self.cloud))
+        self.tabs.currentChanged.connect(self._tab_shown)
         self.status = QLabel("")
         self.status.setObjectName("settingsStatus")
         self.status.setWordWrap(True)
@@ -99,6 +101,11 @@ class SettingsWindow(QWidget):
 
     def _show_status(self, text: str) -> None:
         self.status.setText(text)
+
+    def _tab_shown(self, index: int) -> None:
+        # Cloud & Privacy decides which jobs run in the cloud: the Models tab must show it.
+        if 0 <= index < len(self._pages) and self._pages[index] is self.models:
+            self.models.refresh()
 
     def open(self, page: SettingsTab | None = None) -> None:
         """Show the window with fresh data (settings may have changed since it last opened),

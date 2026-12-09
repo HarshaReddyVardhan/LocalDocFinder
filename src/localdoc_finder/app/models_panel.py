@@ -1,7 +1,7 @@
 """Models tab (installed models, role choices, one-click pull) and Health tab (dashboard)."""
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, SignalInstance
 from PySide6.QtGui import QHideEvent, QPalette, QShowEvent, QWheelEvent
@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.models_controller import ModelsController
+from localdoc_finder.app.models_controller import JobPlace, ModelsController
 from localdoc_finder.app.theme import secondary_text, section_title
 from localdoc_finder.core.models.catalog import (
     ROLE_CAPTION,
@@ -45,8 +45,10 @@ logger = logging.getLogger(__name__)
 AUTOMATIC = "Automatic"
 HEALTH_REFRESH_MS = 15_000  # the dashboard is a glance, not a monitor
 MODEL_HEADERS = ["Model", "Size", "Used for", "Status"]
-ROLE_HEADERS = ["Job", "Model", "Note"]
-ROLE_COLUMN, CHOICE_COLUMN, NOTE_COLUMN = 0, 1, 2
+ROLE_HEADERS = ["Job", "Runs on", "Model", "Note"]
+ROLE_COLUMN, PLACE_COLUMN, CHOICE_COLUMN, NOTE_COLUMN = 0, 1, 2, 3
+THIS_PC = "This PC"
+CLOUD_SETUP_TEXT = "Cloud models are chosen in Cloud & Privacy."
 # Each role as the job it does in the app, plus a tooltip that says where that job shows up.
 ROLE_LABELS: dict[str, tuple[str, str]] = {
     ROLE_EMBED: (
@@ -84,6 +86,7 @@ _KNOWN_ERRORS = (ProviderError, RuntimeError, OSError, ValueError)
 
 class _Signals(QObject):
     report = Signal(object)
+    places = Signal(object)  # dict[str, JobPlace]: emitted before the report it goes with
     memory = Signal(object)  # MemoryPlan | None
     health = Signal(str)
     pull_progress = Signal(str, float)
@@ -124,13 +127,41 @@ def recommendation_text(role: str, model: str, reason: str) -> str:
     return text if reason == BETTER_OPTION else f"{text} ({reason})"
 
 
-def used_for_text(roles: Sequence[str]) -> str:
-    """The jobs a model does; a job no feature asks for yet says so."""
-    names = [
-        f"{role_label(role)} (not used yet)" if role in UNUSED_ROLES else role_label(role)
-        for role in roles
-    ]
+def used_for_text(roles: Sequence[str], places: Mapping[str, JobPlace] | None = None) -> str:
+    """The jobs a model does on this PC.
+
+    A job no feature asks for yet says so; a job the cloud does is left out, or marked as the
+    backup when a failed cloud call falls back to this model.
+    """
+    names: list[str] = []
+    for role in roles:
+        place = (places or {}).get(role)
+        if place is not None and place.cloud:
+            if place.fallback:
+                names.append(f"{role_label(role)} (backup if the cloud fails)")
+            continue
+        suffix = " (not used yet)" if role in UNUSED_ROLES else ""
+        names.append(role_label(role) + suffix)
     return ", ".join(names) or "—"
+
+
+def place_text(place: JobPlace | None) -> str:
+    """The "Runs on" cell: this PC, or the cloud provider by name."""
+    if place is None:
+        return THIS_PC
+    if place.cloud:
+        return f"Cloud: {place.provider}"
+    if place.policy == "auto":
+        return f"{THIS_PC} (cloud when it can't)"
+    return THIS_PC
+
+
+def cloud_note(place: JobPlace, local_model: str | None) -> str:
+    """The note beside a cloud job: where to change it, and what answers if the cloud fails."""
+    note = "change it in Cloud & Privacy"
+    if place.fallback and local_model:
+        note += f"; {local_model} answers if the cloud fails"
+    return note
 
 
 def automatic_text(role: str, model: str | None, reason: str) -> str:
@@ -208,6 +239,7 @@ def _confirm_with_dialog(message: str) -> bool:
 
 class ModelsPanel(QWidget):
     status_changed = Signal(str)
+    cloud_requested = Signal()  # the user wants to set up or change cloud models
 
     def __init__(
         self,
@@ -221,6 +253,7 @@ class ModelsPanel(QWidget):
         self._pool = pool or QThreadPool.globalInstance()
         self._signals = _Signals()
         self._signals.report.connect(self._show_report)
+        self._signals.places.connect(self._set_places)
         self._signals.memory.connect(self._show_memory)
         self._signals.health.connect(self._show_health)
         self._signals.pull_progress.connect(self._on_progress)
@@ -230,6 +263,7 @@ class ModelsPanel(QWidget):
         self._health_running = False  # one dashboard refresh at a time
         self._updating = False
         self._pulling: set[str] = set()
+        self._places: dict[str, JobPlace] = {}
         self._build()
         self._timer = QTimer(self)
         self._timer.setInterval(HEALTH_REFRESH_MS)
@@ -263,13 +297,14 @@ class ModelsPanel(QWidget):
         layout.addWidget(_heading("Which model does each job"))
         layout.addWidget(
             _hint(
-                "Automatic picks the best installed model that fits this PC. "
-                "Pick a model to override it; hover a job to see where it is used."
+                "Jobs on this PC use a model installed below: Automatic picks the best fit, or "
+                "pick one to override it. Jobs in the cloud use your provider's model. "
+                "Hover a job to see where it is used."
             )
         )
         layout.addWidget(self.roles)
-        layout.addWidget(self.show_unused)
-        layout.addWidget(_heading("Installed models"))
+        layout.addLayout(self._build_cloud_row())
+        layout.addWidget(_heading("Models on this PC (Ollama)"))
         layout.addWidget(self.models, 2)
         layout.addWidget(_heading("Suggested downloads"))
         layout.addLayout(self.recommendations)
@@ -284,6 +319,18 @@ class ModelsPanel(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.addWidget(self.tabs)
+
+    def _build_cloud_row(self) -> QHBoxLayout:
+        """Unused-jobs toggle, and the way to the cloud models (they live in Cloud & Privacy)."""
+        self.cloud_hint = _hint(CLOUD_SETUP_TEXT)
+        self.cloud_button = QPushButton("Cloud & Privacy…")
+        self.cloud_button.clicked.connect(self.cloud_requested)
+        row = QHBoxLayout()
+        row.addWidget(self.show_unused)
+        row.addStretch(1)
+        row.addWidget(self.cloud_hint)
+        row.addWidget(self.cloud_button)
+        return row
 
     def _build_memory(self) -> QVBoxLayout:
         """Whether the embedder and the chat model fit together, and how they share memory."""
@@ -329,6 +376,7 @@ class ModelsPanel(QWidget):
         self.status_changed.emit("reading installed models…")
 
         def work() -> None:
+            self._signals.places.emit(self._controller.places())
             self._signals.report.emit(self._controller.report())
             self._signals.memory.emit(self._controller.memory_plan())
 
@@ -355,6 +403,9 @@ class ModelsPanel(QWidget):
     def _on_health_failed(self, message: str) -> None:
         self._health_running = False
         self.health_view.setPlainText(f"could not read the health report: {message}")
+
+    def _set_places(self, places: dict[str, JobPlace]) -> None:
+        self._places = places
 
     def _show_report(self, report: Report) -> None:
         self.hardware.setText(hardware_text(report))
@@ -399,7 +450,7 @@ class ModelsPanel(QWidget):
             cells = [
                 item.info.name,
                 f"{(item.info.size_bytes or 0) / _GB:.1f} GB",
-                used_for_text(item.roles),
+                used_for_text(item.roles, self._places),
                 status,
             ]
             for col, text in enumerate(cells):
@@ -418,16 +469,27 @@ class ModelsPanel(QWidget):
             job.setToolTip(where)
             job.setData(Qt.ItemDataRole.UserRole, role)  # the id, for code and tests
             self.roles.setItem(row, ROLE_COLUMN, job)
+            place = self._places.get(role)
+            self._set_text(row, PLACE_COLUMN, place_text(place))
+            if place is not None and place.cloud:
+                self.roles.removeCellWidget(row, CHOICE_COLUMN)
+                self._set_text(row, CHOICE_COLUMN, place.model)
+                self._set_text(row, NOTE_COLUMN, cloud_note(place, resolution.model))
+                continue
             note = reason_text(resolution.reason)
             if role in UNUSED_ROLES:
                 note = "not used by any feature yet"
-            note_item = QTableWidgetItem(note)
-            note_item.setToolTip(note)
-            self.roles.setItem(row, NOTE_COLUMN, note_item)
+            self._set_text(row, NOTE_COLUMN, note)
+            self.roles.takeItem(row, CHOICE_COLUMN)  # a cloud model's text from the last fill
             self.roles.setCellWidget(row, CHOICE_COLUMN, self._choice_box(role, report))
         self._show_unused_roles(self.show_unused.isChecked())
         self._fit_once(self.roles)
         self._updating = False
+
+    def _set_text(self, row: int, column: int, text: str) -> None:
+        item = QTableWidgetItem(text)
+        item.setToolTip(text)
+        self.roles.setItem(row, column, item)
 
     def _choice_box(self, role: str, report: Report) -> QComboBox:
         resolution = report.resolutions[role]

@@ -13,15 +13,18 @@ from tests.core.app.test_modes import FakeAssistant
 from tests.core.conftest import Chat, Env
 
 from localdoc_finder.app.controller import Launcher
-from localdoc_finder.app.models_controller import ModelsController
+from localdoc_finder.app.models_controller import JobPlace, ModelsController
 from localdoc_finder.app.models_panel import (
     AUTOMATIC,
     CHOICE_COLUMN,
     NOTE_COLUMN,
+    PLACE_COLUMN,
     ROLE_COLUMN,
     ModelsPanel,
     automatic_text,
+    cloud_note,
     memory_text,
+    place_text,
     reason_text,
     recommendation_text,
     used_for_text,
@@ -420,6 +423,91 @@ def test_reranking_is_a_used_job() -> None:
 def test_used_for_marks_jobs_no_feature_uses() -> None:
     assert used_for_text(["chat", "caption"]) == "Answers, Image captions (not used yet)"
     assert used_for_text([]) == "—"
+
+
+def test_used_for_leaves_out_cloud_jobs_or_marks_the_backup() -> None:
+    cloud = {"chat": JobPlace("OpenRouter / gpt-x", "cloud", fallback=False)}
+    assert used_for_text(["chat", "reranker"], cloud) == "Reranking"
+    backup = {"chat": JobPlace("OpenRouter / gpt-x", "cloud", fallback=True)}
+    assert used_for_text(["chat"], backup) == "Answers (backup if the cloud fails)"
+    assert used_for_text(["chat"], {"chat": JobPlace()}) == "Answers"
+
+
+def test_runs_on_names_this_pc_or_the_provider() -> None:
+    assert place_text(None) == "This PC"
+    assert place_text(JobPlace()) == "This PC"
+    assert place_text(JobPlace(policy="auto")) == "This PC (cloud when it can't)"
+    place = JobPlace("OpenRouter / anthropic/claude-x", "cloud")
+    assert place_text(place) == "Cloud: OpenRouter"
+    assert place.model == "anthropic/claude-x"
+
+
+def test_cloud_note_says_where_to_change_it_and_the_backup() -> None:
+    place = JobPlace("OpenAI / gpt-x", "cloud", fallback=True)
+    assert cloud_note(place, "qwen3.5:9b") == (
+        "change it in Cloud & Privacy; qwen3.5:9b answers if the cloud fails"
+    )
+    assert cloud_note(place, None) == "change it in Cloud & Privacy"
+    assert cloud_note(replace(place, fallback=False), "qwen3.5:9b") == (
+        "change it in Cloud & Privacy"
+    )
+
+
+class TestCloudJobs:
+    def test_without_a_provider_every_job_runs_here(self, controller: ModelsController) -> None:
+        places = controller.places()
+        assert set(places) == {"chat", "code_chat", "match_scorer"}
+        assert all(place.cloud is None for place in places.values())
+
+    def test_a_cloud_job_shows_the_provider_and_its_model(
+        self,
+        qapp: QApplication,
+        panel: tuple[ModelsPanel, list[str], list[str]],
+        controller: ModelsController,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        widget, _, _ = panel
+        cloud = JobPlace("OpenRouter / gpt-x", "cloud", fallback=True)
+        monkeypatch.setattr(controller, "places", lambda: {"chat": cloud})
+        load(qapp, widget)
+        row = role_row(widget, "chat")
+        assert widget.roles.item(row, PLACE_COLUMN).text() == "Cloud: OpenRouter"
+        assert widget.roles.cellWidget(row, CHOICE_COLUMN) is None  # chosen in Cloud & Privacy
+        assert widget.roles.item(row, CHOICE_COLUMN).text() == "gpt-x"
+        assert "Cloud & Privacy" in widget.roles.item(row, NOTE_COLUMN).text()
+        search = role_row(widget, "embed")
+        assert widget.roles.item(search, PLACE_COLUMN).text() == "This PC"
+        names = {widget.models.item(r, 0).text(): r for r in range(widget.models.rowCount())}
+        used = widget.models.item(names["qwen3.5:9b"], 2).text()
+        assert "Answers (backup if the cloud fails)" in used
+
+    def test_back_to_local_puts_the_choice_back(
+        self,
+        qapp: QApplication,
+        panel: tuple[ModelsPanel, list[str], list[str]],
+        controller: ModelsController,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        widget, _, _ = panel
+        places = {"chat": JobPlace("OpenRouter / gpt-x", "cloud")}
+        monkeypatch.setattr(controller, "places", lambda: places)
+        load(qapp, widget)
+        places["chat"] = JobPlace()
+        widget.refresh()
+        chat = role_row(widget, "chat")
+        wait_for(qapp, lambda: widget.roles.cellWidget(chat, CHOICE_COLUMN) is not None)
+        assert choice(widget, "chat").currentText() == "Automatic (qwen3.5:9b)"
+        assert widget.roles.item(chat, CHOICE_COLUMN) is None
+        QThreadPool.globalInstance().waitForDone()
+
+    def test_the_cloud_button_asks_for_cloud_and_privacy(
+        self, panel: tuple[ModelsPanel, list[str], list[str]]
+    ) -> None:
+        widget, _, _ = panel
+        asked: list[bool] = []
+        widget.cloud_requested.connect(lambda: asked.append(True))
+        widget.cloud_button.click()
+        assert asked == [True]
 
 
 def test_recommendations_name_the_role_in_words() -> None:

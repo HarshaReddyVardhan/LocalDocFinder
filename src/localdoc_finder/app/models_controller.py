@@ -1,19 +1,47 @@
 """Qt-free logic behind the Models tab and the health dashboard."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from localdoc_finder.core.health import HealthSnapshot, collect_health, format_health
 from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.models.manager import ModelManager, ProgressCallback
-from localdoc_finder.core.models.registry import ModelRegistry, ReindexNotice, Report
+from localdoc_finder.core.models.registry import (
+    ANSWERING_ROLES,
+    ModelRegistry,
+    ReindexNotice,
+    Report,
+)
 from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.core.models.starter import StarterPick, pick_starter
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.settings import SettingsError
 from localdoc_finder.core.settings_io import set_setting
 from localdoc_finder.core.skills.base import SkillContext
+
+
+@dataclass(frozen=True)
+class JobPlace:
+    """Where one job runs right now: on this PC, or at the cloud provider.
+
+    ``cloud`` is ``Provider / model`` while requests for the job go to the cloud. ``policy`` is
+    the routing choice (``local``, ``auto`` or ``cloud``); ``fallback`` says a failed cloud call
+    is answered by the local model instead.
+    """
+
+    cloud: str | None = None
+    policy: str = "local"
+    fallback: bool = False
+
+    @property
+    def provider(self) -> str:
+        return self.cloud.split(" / ", 1)[0] if self.cloud else ""
+
+    @property
+    def model(self) -> str:
+        return self.cloud.split(" / ", 1)[-1] if self.cloud else ""
 
 
 class ModelsController:
@@ -57,6 +85,16 @@ class ModelsController:
         self.registry.refresh()
         self.manager.drop_unsuitable_overrides()
         return self.registry.report()
+
+    def places(self) -> dict[str, JobPlace]:
+        """Where each answering job runs now; other jobs (search, reranking) always run here."""
+        gateway = self._gateway()
+        cloud = self._factory().settings.cloud
+        places: dict[str, JobPlace] = {}
+        for role in ANSWERING_ROLES:
+            destination = gateway.cloud_destination(role) if gateway is not None else None
+            places[role] = JobPlace(destination, cloud.policy(role), cloud.fallback_to_local)
+        return places
 
     def health(self) -> HealthSnapshot:
         ctx = self._factory()

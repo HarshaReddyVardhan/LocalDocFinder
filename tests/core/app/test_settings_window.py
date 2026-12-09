@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QMenu
 from tests.core.app.test_models_panel import GPU, wait_for
 from tests.core.conftest import Chat, Env
@@ -222,6 +223,12 @@ def test_window_has_the_expected_tabs(window: SettingsWindow) -> None:
         "Advanced",
         "About",
     ]
+
+
+def test_the_models_tab_leads_to_the_cloud_models(window: SettingsWindow) -> None:
+    window.models.panel.cloud_button.click()
+    assert window.tabs.currentIndex() == window._pages.index(window.cloud)
+    QThreadPool.globalInstance().waitForDone()  # the refreshes the open started
 
 
 def test_advanced_tab_saves_each_kind_of_option(
