@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from localdoc_finder.app.models_controller import ModelsController
-from localdoc_finder.app.theme import secondary_text
+from localdoc_finder.app.theme import secondary_text, section_title
 from localdoc_finder.core.models.catalog import (
     ROLE_CAPTION,
     ROLE_CHAT,
@@ -189,9 +189,7 @@ def _fit_to_text(table: QTableWidget) -> None:
 
 
 def _heading(text: str) -> QLabel:
-    label = QLabel(text)
-    label.setStyleSheet("font-weight:600; margin-top:6px;")
-    return label
+    return section_title(text)
 
 
 def _hint(text: str) -> QLabel:
@@ -279,7 +277,7 @@ class ModelsPanel(QWidget):
 
         self.health_view = QPlainTextEdit()
         self.health_view.setReadOnly(True)
-        self.health_view.setStyleSheet("font-family:Consolas;")
+        self.health_view.setObjectName("healthView")  # monospaced: it lines up columns
         self.tabs = QTabWidget()
         self.tabs.addTab(models_tab, "Models")
         self.tabs.addTab(self.health_view, "Health")

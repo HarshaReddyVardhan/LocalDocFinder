@@ -26,7 +26,7 @@ from localdoc_finder.app.cloud_provider_dialog import (
 from localdoc_finder.app.cloud_routing_box import RoutingBox
 from localdoc_finder.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.app.settings_tabs import SettingsTab, ask_secret
-from localdoc_finder.app.theme import scheme_in_use, style_check_boxes
+from localdoc_finder.app.theme import scheme_in_use, section_title, style_check_boxes
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_MATCH_SCORER
 from localdoc_finder.core.settings import CloudProviderSettings
 
@@ -81,7 +81,7 @@ class CloudTab(SettingsTab):
         add_row.addWidget(self.add_provider)
         add_row.addStretch(1)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Cloud providers"))
+        layout.addWidget(section_title("Cloud providers"))
         layout.addLayout(self.providers)
         layout.addLayout(add_row)
         layout.addWidget(self.models_box)
@@ -104,7 +104,7 @@ class CloudTab(SettingsTab):
         self.privacy_box = QWidget()
         privacy = QVBoxLayout(self.privacy_box)
         privacy.setContentsMargins(0, 0, 0, 0)
-        privacy.addWidget(QLabel("Privacy"))
+        privacy.addWidget(section_title("Privacy"))
         privacy.addWidget(self.redact)
         privacy.addWidget(self.mask_local)
         privacy.addLayout(budget_row)
@@ -131,7 +131,7 @@ class CloudTab(SettingsTab):
             picker.price_entered.connect(self._set_price)
 
     def _build_models_box(self) -> None:
-        self.models_title = QLabel("")
+        self.models_title = section_title("")
         self.chat_picker = ModelPicker("Ask & Chat model")
         self.match_picker = ModelPicker("Match model", "Same as Ask & Chat")
         self.refresh_models = QPushButton("Refresh list")

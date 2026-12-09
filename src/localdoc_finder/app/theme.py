@@ -22,7 +22,14 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
 )
-from PySide6.QtWidgets import QApplication, QCheckBox, QRadioButton, QStyleFactory, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QLabel,
+    QRadioButton,
+    QStyleFactory,
+    QWidget,
+)
 
 THEME_CHOICES = ("system", "light", "dark")
 
@@ -163,7 +170,8 @@ QWidget {{ font-family:{body}; font-size:{text_body}px; }}
 QToolTip {{ background:{field}; color:{ink}; border:1px solid {rule_2}; padding:4px 8px; }}
 QLabel {{ background:transparent; }}
 QLabel[role="heading"] {{ font-family:{display}; font-size:{text_heading}px; color:{ink}; }}
-QLabel[role="title"] {{ font-family:{display}; font-size:{text_title}px; color:{ink}; }}
+QLabel[role="title"] {{ font-family:{display}; font-size:{text_title}px; color:{ink};
+    padding-top:10px; qproperty-indent:0; }}
 QLabel[role="hint"] {{ color:{muted}; font-size:{text_caption}px; }}
 
 QPushButton {{ background:{paper_2}; color:{ink}; border:1px solid {rule_2}; border-radius:0;
@@ -189,6 +197,15 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit {{ background:{fi
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover {{ border-color:{ink_2}; }}
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPlainTextEdit:focus,
 QTextEdit:focus {{ border-color:{accent}; }}
+QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button,
+QDoubleSpinBox::down-button {{ subcontrol-origin:border; width:20px; background:{paper_2};
+    border-left:1px solid {rule}; }}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{ subcontrol-position:top right; }}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{ subcontrol-position:bottom right; }}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, QSpinBox::down-button:hover,
+QDoubleSpinBox::down-button:hover {{ background:{paper_3}; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image:url({chevron_up}); width:8px; height:8px; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image:url({chevron}); width:8px; height:8px; }}
 QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QPlainTextEdit:disabled,
 QTextEdit:disabled {{ background:{paper_2}; color:{disabled}; border-color:{rule}; }}
 
@@ -211,9 +228,10 @@ QTabBar::tab:selected {{ color:{ink}; border-bottom-color:{accent}; }}
 QTabBar::tab:focus {{ color:{accent}; }}
 QTabBar::tab:disabled {{ color:{disabled}; }}
 
-QGroupBox {{ border:none; border-top:1px solid {rule}; margin-top:30px; padding-top:12px; }}
+QGroupBox {{ border:none; border-top:1px solid {rule}; margin-top:34px; padding-top:6px;
+    font-family:{display}; font-size:{text_title}px; }}
 QGroupBox::title {{ subcontrol-origin:margin; subcontrol-position:top left; left:0;
-    padding:0; color:{ink}; font-family:{display}; font-size:{text_title}px; }}
+    padding:0 0 6px 0; color:{ink}; }}
 
 QScrollArea, QScrollArea > QWidget > QWidget {{ background:transparent; border:none; }}
 QListView, QTreeView, QTableView, QListWidget, QTreeWidget, QTableWidget {{
@@ -246,6 +264,8 @@ QMenu::item:selected {{ background:{selected}; }}
 QMenu::item:disabled {{ color:{disabled}; }}
 QMenu::separator {{ height:1px; background:{rule}; margin:4px 0; }}
 QTextBrowser {{ background:{field}; color:{ink}; border:1px solid {rule}; }}
+#healthView {{ font-family:{mono}; font-size:{text_caption}px; }}
+QLabel#settingsStatus {{ color:{muted}; font-size:{text_caption}px; }}
 """
 
 # The search popup, on top of the app style: the query is the page's headline, the modes are
@@ -421,6 +441,7 @@ def _style_values(scheme: Scheme) -> dict[str, object]:
         "text_heading": TEXT_HEADING,
         "text_display": TEXT_DISPLAY,
         "chevron": _chevron_image(scheme, t.muted),
+        "chevron_up": _chevron_image(scheme, t.muted, up=True),
     }
 
 
@@ -434,9 +455,10 @@ def popup_style(scheme: Scheme) -> str:
     return _POPUP_STYLE.format(**_style_values(scheme))
 
 
-def _chevron_image(scheme: Scheme, colour: str) -> str:
-    """A small down chevron for combo boxes (a styled combo box draws no arrow of its own)."""
-    path = Path(tempfile.gettempdir()) / f"localdoc_finder_chevron_{scheme.value}.png"
+def _chevron_image(scheme: Scheme, colour: str, *, up: bool = False) -> str:
+    """A small chevron for combo and spin boxes (a styled one draws no arrow of its own)."""
+    name = f"localdoc_finder_chevron_{'up_' if up else ''}{scheme.value}.png"
+    path = Path(tempfile.gettempdir()) / name
     pixmap = QPixmap(_CHEVRON_SIZE, _CHEVRON_SIZE)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
@@ -445,16 +467,24 @@ def _chevron_image(scheme: Scheme, colour: str) -> str:
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     painter.setPen(pen)
     third = _CHEVRON_SIZE / 3
+    edge, tip = (third * 2.1, third * 1.1) if up else (third * 1.1, third * 2.1)
     painter.drawPolyline(
         [
-            QPointF(third * 0.6, third * 1.1),
-            QPointF(_CHEVRON_SIZE / 2, third * 2.1),
-            QPointF(_CHEVRON_SIZE - third * 0.6, third * 1.1),
+            QPointF(third * 0.6, edge),
+            QPointF(_CHEVRON_SIZE / 2, tip),
+            QPointF(_CHEVRON_SIZE - third * 0.6, edge),
         ]
     )
     painter.end()
     pixmap.save(str(path))
     return path.as_posix()
+
+
+def section_title(text: str) -> QLabel:
+    """A section's name in the serif title style (``QLabel[role="title"]`` in the app style)."""
+    label = QLabel(text)
+    label.setProperty("role", "title")
+    return label
 
 
 def secondary_text(palette: QPalette, strength: float) -> QColor:

@@ -23,6 +23,9 @@ from localdoc_finder.core.indexing_control import IndexingControl
 WINDOW_TITLE = "LocalDoc Finder settings"
 WINDOW_SIZE = (720, 560)
 MIN_WINDOW_SIZE = (420, 320)  # smaller than any tab's content: a tab scrolls instead of growing
+PAGE_MAX_WIDTH = 760  # px: forms keep a readable measure; a wide window grows the margin instead
+PAGE_MARGINS = (2, 18, 18, 18)  # inside each tab, clear of the tab rule and the scroll bar
+WINDOW_MARGINS = (24, 14, 24, 12)
 
 
 def tab_title(text: str) -> str:
@@ -32,6 +35,9 @@ def tab_title(text: str) -> str:
 
 def _scrolling(page: QWidget) -> QScrollArea:
     """A tab inside a scroll area, so its content can never force the window wider or taller."""
+    page.setMaximumWidth(PAGE_MAX_WIDTH)
+    if (layout := page.layout()) is not None:
+        layout.setContentsMargins(*PAGE_MARGINS)
     area = QScrollArea()
     area.setWidgetResizable(True)
     area.setFrameShape(QFrame.Shape.NoFrame)
@@ -83,8 +89,10 @@ class SettingsWindow(QWidget):
             page.message.connect(self._show_status)
         self.general.hotkey_changed.connect(self.hotkey_changed)
         self.status = QLabel("")
+        self.status.setObjectName("settingsStatus")
         self.status.setWordWrap(True)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(*WINDOW_MARGINS)
         layout.addWidget(self.tabs, 1)
         layout.addWidget(self.status)
         style_check_boxes(self, scheme_in_use())

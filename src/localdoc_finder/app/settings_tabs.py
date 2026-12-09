@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from localdoc_finder.app.models_panel import ModelsPanel
 from localdoc_finder.app.scope_editor import ScopeEditor, pick_folder
 from localdoc_finder.app.settings_controller import SettingsController, app_version
-from localdoc_finder.app.theme import THEME_CHOICES
+from localdoc_finder.app.theme import THEME_CHOICES, section_title
 from localdoc_finder.app.whats_new import NO_NOTES
 from localdoc_finder.core.indexing_control import IndexingControl
 from localdoc_finder.core.models.benchmark import BenchKind, Verdict, judge
@@ -97,13 +97,13 @@ class GeneralTab(SettingsTab):
         hotkey_row.addWidget(self.hotkey, 1)
         hotkey_row.addWidget(self.apply_hotkey)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Search hotkey"))
+        layout.addWidget(section_title("Search hotkey"))
         layout.addLayout(hotkey_row)
         layout.addWidget(self.start_with_windows)
-        layout.addWidget(QLabel("Appearance"))
+        layout.addWidget(section_title("Appearance"))
         layout.addWidget(self.theme)
         if show_scope:  # the setup wizard has a page of its own for this
-            layout.addWidget(QLabel("What to index"))
+            layout.addWidget(section_title("What to index"))
             layout.addWidget(self.scope, 1)
             layout.addWidget(self.save_scope)
         else:
@@ -230,7 +230,7 @@ class ModelsTab(SettingsTab):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(panel, 1)
-        layout.addWidget(QLabel("Speed tests (from setup)"))
+        layout.addWidget(section_title("Speed tests (from setup)"))
         layout.addWidget(self.speed)
 
     def refresh(self) -> None:
@@ -377,16 +377,19 @@ class AboutTab(SettingsTab):
         super().__init__(controller)
         self._confirm_delete = confirm_delete
         self._quit_app = quit_app
-        self.version = QLabel(f"LocalDoc Finder {app_version()}")
+        self.version = section_title(f"LocalDoc Finder {app_version()}")
         self.data_folder = QLabel("")
         self.data_folder.setWordWrap(True)
         self.open_folder = QPushButton("Open data folder")
         self.delete_data = QPushButton("Delete my data…")
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.open_folder)
+        buttons.addWidget(self.delete_data)
+        buttons.addStretch(1)
         layout = QFormLayout(self)
         layout.addRow(self.version)
         layout.addRow("Data folder", self.data_folder)
-        layout.addRow(self.open_folder)
-        layout.addRow(self.delete_data)
+        layout.addRow(buttons)
         self.refresh()
         self.open_folder.clicked.connect(self._open)
         self.delete_data.clicked.connect(self._delete)
