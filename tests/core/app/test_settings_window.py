@@ -16,6 +16,7 @@ from localdoc_finder.app.settings_controller import NO_UPDATES, SettingsControll
 from localdoc_finder.app.settings_tabs import AboutTab, GeneralTab, IndexingTab
 from localdoc_finder.app.settings_window import MIN_WINDOW_SIZE, SettingsWindow
 from localdoc_finder.app.theme import (
+    TOKENS,
     Scheme,
     apply_theme,
     palette_for,
@@ -809,8 +810,8 @@ def test_apply_theme_pins_a_light_or_dark_palette(qapp: QApplication) -> None:
 
 def test_secondary_text_fades_toward_the_background(qapp: QApplication) -> None:
     palette = palette_for(Scheme.LIGHT)
-    assert secondary_text(palette, 1).name() == "#1b1b1f"
-    assert secondary_text(palette, 0).name() == "#ffffff"
+    assert secondary_text(palette, 1).name() == TOKENS[Scheme.LIGHT].ink
+    assert secondary_text(palette, 0).name() == TOKENS[Scheme.LIGHT].field
 
 
 # ------------------------------------------------------------------ opening on the Cloud tab

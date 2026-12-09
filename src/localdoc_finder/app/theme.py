@@ -1,4 +1,4 @@
-"""The app's light and dark themes: Fusion plus an explicit palette, so every window agrees.
+"""The app's light and dark themes: Fusion, one token set, a palette and one style sheet.
 
 Qt follows Windows' dark mode only halfway (light text on parts that stay painted white), so
 the app pins the Fusion style and its own palette. The user picks ``system`` (follow Windows),
@@ -32,211 +32,287 @@ class Scheme(enum.Enum):
     DARK = "dark"
 
 
-_COLOURS: dict[Scheme, dict[QPalette.ColorRole, str]] = {
-    Scheme.LIGHT: {
-        QPalette.ColorRole.Window: "#f6f6f9",
-        QPalette.ColorRole.WindowText: "#1b1b1f",
-        QPalette.ColorRole.Base: "#ffffff",
-        QPalette.ColorRole.AlternateBase: "#f3f3f5",
-        QPalette.ColorRole.Text: "#1b1b1f",
-        QPalette.ColorRole.Button: "#f0f0f3",
-        QPalette.ColorRole.ButtonText: "#1b1b1f",
-        QPalette.ColorRole.ToolTipBase: "#ffffff",
-        QPalette.ColorRole.ToolTipText: "#1b1b1f",
-        QPalette.ColorRole.PlaceholderText: "#6b6e78",
-        QPalette.ColorRole.Highlight: "#4c7dff",
-        QPalette.ColorRole.HighlightedText: "#ffffff",
-        QPalette.ColorRole.Link: "#2a5bd7",
-    },
-    Scheme.DARK: {
-        QPalette.ColorRole.Window: "#1e1f24",
-        QPalette.ColorRole.WindowText: "#e6e6e6",
-        QPalette.ColorRole.Base: "#17181c",
-        QPalette.ColorRole.AlternateBase: "#22242a",
-        QPalette.ColorRole.Text: "#e6e6e6",
-        QPalette.ColorRole.Button: "#2a2c33",
-        QPalette.ColorRole.ButtonText: "#e6e6e6",
-        QPalette.ColorRole.ToolTipBase: "#2a2c33",
-        QPalette.ColorRole.ToolTipText: "#e6e6e6",
-        QPalette.ColorRole.PlaceholderText: "#8a8f9c",
-        QPalette.ColorRole.Highlight: "#4c7dff",
-        QPalette.ColorRole.HighlightedText: "#ffffff",
-        QPalette.ColorRole.Link: "#7fa2ff",
-    },
+# Hallmark · theme: specimen (dealt 3/3, adapted for app screens) · shape: app screen · scope: app
+# Critique: oat paper and warm ink with one ink-blue signal; square hairlines, no gloss, no depth.
+# The theme's Bodoni Moda and Geist are not on Windows: Sitka (Windows' optical-size serif) sets
+# titles and answers, Segoe UI Variable sets every control. Type scale 1.125 from 14 px.
+
+
+@dataclass(frozen=True)
+class Tokens:
+    """Every colour the app paints, for one scheme. Hex because style sheets want it.
+
+    The light values are the Specimen theme's OKLCH tokens; dark mirrors them on warm near-black.
+    Contrast: ink on paper 17:1 (dark 15:1), muted 5.7:1 (6.8:1), accent 7:1, control edges 3:1.
+    """
+
+    paper: str  # window ground
+    paper_2: str  # a well, a band, the header of a table
+    paper_3: str  # hover on a quiet control
+    field: str  # inside inputs, lists and the answer page
+    ink: str  # text
+    ink_2: str  # secondary heads
+    muted: str  # labels, captions, paths
+    rule: str  # hairlines between things
+    rule_2: str  # the edge of a control (3:1 against paper)
+    accent: str  # the primary action, the current selection, focus
+    accent_hover: str
+    accent_ink: str  # text on the accent
+    selected: str  # a selected row
+    danger: str  # the close button under the mouse, as in Windows title bars
+    disabled: str
+
+
+TOKENS: dict[Scheme, Tokens] = {
+    Scheme.LIGHT: Tokens(
+        paper="#f9f3e8",
+        paper_2="#f1e8db",
+        paper_3="#e4d9ca",
+        field="#fdfaf4",
+        ink="#130e0a",
+        ink_2="#2e2722",
+        muted="#665f58",
+        rule="#c5bcb1",
+        rule_2="#887f73",
+        accent="#144bb7",
+        accent_hover="#093da1",
+        accent_ink="#f9f5ec",
+        selected="#d5e2f9",
+        danger="#c9302d",
+        disabled="#97918a",
+    ),
+    Scheme.DARK: Tokens(
+        paper="#1a1510",
+        paper_2="#221d18",
+        paper_3="#2d2821",
+        field="#110e0a",
+        ink="#ede7dc",
+        ink_2="#d3cdc2",
+        muted="#a49d95",
+        rule="#3d3730",
+        rule_2="#696259",
+        accent="#77a4f6",
+        accent_hover="#91b7fe",
+        accent_ink="#130e0a",
+        selected="#223251",
+        danger="#e24942",
+        disabled="#68625c",
+    ),
 }
-# Fusion draws frames, radio buttons and separators from these; the defaults vanish on dark.
-_FRAME_SHADES: dict[Scheme, dict[QPalette.ColorRole, str]] = {
-    Scheme.LIGHT: {},
-    Scheme.DARK: {
-        QPalette.ColorRole.Light: "#4a4d57",
-        QPalette.ColorRole.Midlight: "#3b3e47",
-        QPalette.ColorRole.Mid: "#4a4d57",
-        QPalette.ColorRole.Dark: "#5b5f6b",
-        QPalette.ColorRole.Shadow: "#0c0d10",
-    },
-}
-_DISABLED_TEXT = {Scheme.LIGHT: "#9a9da8", Scheme.DARK: "#6b6e78"}
+
+FONT_BODY = '"Segoe UI Variable Text", "Segoe UI", sans-serif'
+FONT_DISPLAY = '"Sitka Heading", "Sitka", Georgia, serif'
+FONT_READING = '"Sitka Text", "Sitka", Georgia, serif'
+FONT_MONO = '"Cascadia Mono", Consolas, monospace'
+# The type scale (px), ratio 1.125 from the 14 px body.
+TEXT_CAPTION, TEXT_BODY, TEXT_LEAD, TEXT_TITLE, TEXT_HEADING, TEXT_DISPLAY = 12, 14, 16, 18, 20, 22
+
+
+def _palette_colours(t: Tokens) -> dict[QPalette.ColorRole, str]:
+    roles = QPalette.ColorRole
+    return {
+        roles.Window: t.paper,
+        roles.WindowText: t.ink,
+        roles.Base: t.field,
+        roles.AlternateBase: t.paper_2,
+        roles.Text: t.ink,
+        roles.Button: t.paper_2,
+        roles.ButtonText: t.ink,
+        roles.ToolTipBase: t.field,
+        roles.ToolTipText: t.ink,
+        roles.PlaceholderText: t.muted,
+        roles.Highlight: t.accent,
+        roles.HighlightedText: t.accent_ink,
+        roles.Link: t.accent,
+        # Fusion draws frames, radio buttons and separators from these; its defaults vanish.
+        roles.Light: t.rule,
+        roles.Midlight: t.rule,
+        roles.Mid: t.rule_2,
+        roles.Dark: t.rule_2,
+        roles.Shadow: t.ink,
+    }
+
+
 _TICK_SIZE = 15
 _CHEVRON_SIZE = 20  # drawn at 2x and shown at 10 px, so it stays sharp on high-DPI screens
 _TICK_FILE = "localdoc_finder_tick.png"
-# Fusion can paint a check box's frame the same colour as its background, so draw it ourselves.
-# Applied to each check box itself: a style sheet on a window would also reset its palette.
+# Check boxes and radio buttons, applied to each one too: a check box made after the window was
+# styled, or one inside a widget with its own sheet, still gets a frame Fusion would lose.
 _CHECKBOX_STYLE = """
-QCheckBox {{ color:{text}; background:transparent; spacing:8px; }}
-QCheckBox:disabled {{ color:{disabled}; }}
-QCheckBox::indicator {{ width:{size}px; height:{size}px; border:1px solid {frame};
-                        border-radius:3px; background:{base}; }}
-QCheckBox::indicator:checked {{ background:#4c7dff; border-color:#4c7dff; image:url({tick}); }}
-QCheckBox::indicator:disabled {{ border-color:{disabled_frame}; background:{button}; }}
-QRadioButton {{ color:{text}; background:transparent; spacing:8px; }}
-QRadioButton:disabled {{ color:{disabled}; }}
-QRadioButton::indicator {{ width:{size}px; height:{size}px; border:1px solid {frame};
-                           border-radius:{radius}px; background:{base}; }}
-QRadioButton::indicator:checked {{ border-color:#4c7dff;
+QCheckBox, QRadioButton {{ color:{ink}; background:transparent; spacing:8px; }}
+QCheckBox:disabled, QRadioButton:disabled {{ color:{disabled}; }}
+QCheckBox::indicator, QRadioButton::indicator {{ width:{size}px; height:{size}px;
+    border:1px solid {rule_2}; background:{field}; }}
+QCheckBox::indicator {{ border-radius:0; }}
+QRadioButton::indicator {{ border-radius:{radius}px; }}
+QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color:{ink}; }}
+QCheckBox:focus, QRadioButton:focus {{ color:{accent}; }}
+QCheckBox::indicator:checked {{ background:{accent}; border-color:{accent}; image:url({tick}); }}
+QRadioButton::indicator:checked {{ border-color:{accent};
     background:qradialgradient(cx:.5, cy:.5, radius:.5, fx:.5, fy:.5,
-                               stop:0 #4c7dff, stop:.5 #4c7dff, stop:.6 {base}, stop:1 {base}); }}
-QRadioButton::indicator:disabled {{ border-color:{disabled_frame}; background:{button}; }}
+    stop:0 {accent}, stop:.45 {accent}, stop:.55 {field}, stop:1 {field}); }}
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{ border-color:{rule};
+    background:{paper_2}; }}
 """
-_CHECKBOX_FRAME = {Scheme.LIGHT: "#7a7d88", Scheme.DARK: "#8a8f9c"}
-_CHECKBOX_DISABLED_FRAME = {Scheme.LIGHT: "#c4c6cc", Scheme.DARK: "#3b3e47"}
 
-# The search popup: a rounded, softly shadowed card (painted by the window, see ``CardColours``)
-# whose controls are styled here. Launcher conventions: a large borderless field, rounded
-# selection, pills for the mode, thin scroll bars, key hints in the footer.
-_POPUP_COLOURS = {
-    Scheme.LIGHT: {
-        "fg": "#1c2030",
-        "muted": "#687085",
-        "accent": "#3b6cf6",
-        "accent_hover": "#2f5be0",
-        "field": "#eef1f6",
-        "field_focus": "#ffffff",
-        "focus_edge": "#b8c8fb",
-        "edge": "#e3e7ef",
-        "surface": "#fbfcfe",
-        "hover": "#f1f3f8",
-        "selected": "#e6edff",
-        "button": "#f3f5f9",
-        "button_hover": "#e9edf5",
-        "button_down": "#dfe5f1",
-        "scroll": "#c5cbd8",
-        "menu": "#ffffff",
-        "faint": "#bcc2cf",  # a switched-off mode pill
-        "chip": "#e8eeff",  # the Tab hint chip
-        "chip_fg": "#2f5be0",
-        "danger": "#e5484d",  # close button under the mouse, as in Windows title bars
-        "danger_down": "#c93a3f",
-    },
-    Scheme.DARK: {
-        "fg": "#e8eaf0",
-        "muted": "#9097a8",
-        "accent": "#5b84ff",
-        "accent_hover": "#7097ff",
-        "field": "#1b1d24",
-        "field_focus": "#16181e",
-        "focus_edge": "#3f5596",
-        "edge": "#363a46",
-        "surface": "#1d1f26",
-        "hover": "#2c2f39",
-        "selected": "#2f3b5c",
-        "button": "#2c2f39",
-        "button_hover": "#353946",
-        "button_down": "#3d4252",
-        "scroll": "#4a4f5e",
-        "menu": "#25272f",
-        "faint": "#565b69",
-        "chip": "#28324d",
-        "chip_fg": "#9db5ff",
-        "danger": "#e5484d",
-        "danger_down": "#c93a3f",
-    },
-}
-_POPUP_STYLE = """
-* {{ font-family:"Segoe UI Variable Text","Segoe UI",sans-serif; font-size:13px; color:{fg}; }}
-QFrame#card {{ background:transparent; }}
-QLineEdit#query {{ background:{field}; border:1px solid {edge}; border-radius:12px;
-    padding:10px 14px 10px 6px; font-size:17px; selection-background-color:{accent};
-    selection-color:#ffffff; }}
-QLineEdit#query:focus {{ background:{field_focus}; border-color:{focus_edge}; }}
-QPushButton#modePill {{ background:transparent; border:1px solid transparent; border-radius:13px;
-    padding:4px 13px; color:{muted}; font-size:12px; font-weight:600; }}
-QPushButton#modePill:hover {{ background:{button_hover}; color:{fg}; }}
-QPushButton#modePill:checked {{ background:{accent}; color:#ffffff; }}
-QPushButton#modePill:disabled {{ background:transparent; color:{faint}; }}
-QPushButton#close, QPushButton#settingsButton {{ background:transparent;
-    border:1px solid transparent; border-radius:8px; color:{muted}; font-size:13px;
-    padding:0; min-width:28px; min-height:28px; }}
-QPushButton#settingsButton {{ icon-size:16px; }}
-QPushButton#settingsButton:hover {{ background:{button_hover}; color:{fg}; }}
-QPushButton#settingsButton:pressed {{ background:{button_down}; }}
-QPushButton#updateButton {{ background:{accent}; color:#ffffff; border:none;
-    border-radius:13px; padding:4px 12px; font-size:12px; font-weight:600; }}
-QPushButton#close:hover {{ background:{danger}; color:#ffffff; }}
-QPushButton#close:pressed {{ background:{danger_down}; color:#ffffff; }}
-QFrame#tabHint {{ background:{chip}; border-radius:11px; }}
-QLabel#keyCap {{ background:{field_focus}; color:{chip_fg}; border:1px solid {focus_edge};
-    border-bottom-width:2px; border-radius:5px; padding:0 6px; font-size:11px;
-    font-weight:700; }}
-QLabel#tabHintText {{ color:{chip_fg}; font-size:12px; font-weight:600; }}
-QLabel#status, QLabel#hints {{ color:{muted}; font-size:12px; }}
-QListWidget {{ background:transparent; border:none; outline:0; }}
-QListWidget::item {{ padding:6px 8px; margin:1px 0; border-radius:10px; }}
-QListWidget::item:hover {{ background:{hover}; }}
-QListWidget::item:selected {{ background:{selected}; color:{fg}; }}
-QTextBrowser {{ background:{surface}; border:1px solid {edge}; border-radius:12px;
-    padding:8px 10px; font-size:13.5px; }}
-QPushButton {{ background:{button}; border:1px solid {edge}; border-radius:9px;
-    padding:5px 12px; }}
-QPushButton:hover {{ background:{button_hover}; }}
-QPushButton:pressed {{ background:{button_down}; }}
-QPushButton:disabled {{ color:{muted}; }}
-QComboBox {{ background:{button}; border:1px solid {edge}; border-radius:9px;
-    padding:4px 8px 4px 10px; }}
-QComboBox:hover {{ background:{button_hover}; }}
-QComboBox::drop-down {{ border:none; width:22px; }}
+# Every window: one recipe per control, square corners, hairlines, the accent only for the primary
+# action, the current selection and focus. Focus shows at once as an accent edge (Qt style sheets
+# have no :focus-visible; keyboard and mouse focus look the same).
+_APP_STYLE = """
+QWidget {{ font-family:{body}; font-size:{text_body}px; }}
+QToolTip {{ background:{field}; color:{ink}; border:1px solid {rule_2}; padding:4px 8px; }}
+QLabel {{ background:transparent; }}
+QLabel[role="heading"] {{ font-family:{display}; font-size:{text_heading}px; color:{ink}; }}
+QLabel[role="title"] {{ font-family:{display}; font-size:{text_title}px; color:{ink}; }}
+QLabel[role="hint"] {{ color:{muted}; font-size:{text_caption}px; }}
+
+QPushButton {{ background:{paper_2}; color:{ink}; border:1px solid {rule_2}; border-radius:0;
+    padding:6px 14px; min-height:20px; }}
+QPushButton:hover {{ background:{paper_3}; }}
+QPushButton:pressed {{ background:{rule}; }}
+QPushButton:focus {{ border-color:{accent}; }}
+QPushButton:disabled {{ color:{disabled}; border-color:{rule}; background:{paper}; }}
+QPushButton:default {{ background:{accent}; color:{accent_ink}; border-color:{accent}; }}
+QPushButton:default:hover {{ background:{accent_hover}; border-color:{accent_hover}; }}
+QPushButton:default:focus {{ border:1px solid {ink}; }}
+QPushButton:default:disabled {{ background:{paper_2}; color:{disabled}; border-color:{rule}; }}
+QPushButton::menu-indicator {{ image:url({chevron}); subcontrol-position:right center;
+    width:10px; height:10px; right:6px; }}
+QToolButton {{ background:transparent; border:1px solid transparent; border-radius:0;
+    padding:4px; color:{ink}; }}
+QToolButton:hover {{ background:{paper_3}; }}
+QToolButton:focus {{ border-color:{accent}; }}
+
+QLineEdit, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit {{ background:{field};
+    color:{ink}; border:1px solid {rule_2}; border-radius:0; padding:5px 8px;
+    selection-background-color:{accent}; selection-color:{accent_ink}; }}
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover {{ border-color:{ink_2}; }}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPlainTextEdit:focus,
+QTextEdit:focus {{ border-color:{accent}; }}
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QPlainTextEdit:disabled,
+QTextEdit:disabled {{ background:{paper_2}; color:{disabled}; border-color:{rule}; }}
+
+QComboBox {{ background:{field}; color:{ink}; border:1px solid {rule_2}; border-radius:0;
+    padding:5px 8px; min-height:20px; }}
+QComboBox:hover {{ border-color:{ink_2}; }}
+QComboBox:focus, QComboBox:on {{ border-color:{accent}; }}
+QComboBox:disabled {{ background:{paper_2}; color:{disabled}; border-color:{rule}; }}
+QComboBox::drop-down {{ border:none; width:24px; }}
 QComboBox::down-arrow {{ image:url({chevron}); width:10px; height:10px; }}
-QComboBox QAbstractItemView {{ background:{menu}; border:1px solid {edge};
-    selection-background-color:{selected}; selection-color:{fg}; outline:0; }}
-QTableWidget {{ background:{surface}; border:1px solid {edge}; border-radius:12px;
-    gridline-color:{edge}; selection-background-color:{selected}; selection-color:{fg}; }}
+QComboBox QAbstractItemView {{ background:{field}; color:{ink}; border:1px solid {rule_2};
+    selection-background-color:{selected}; selection-color:{ink}; outline:0; padding:2px; }}
+
+QTabWidget::pane {{ border:none; border-top:1px solid {rule}; top:-1px; }}
+QTabBar {{ background:transparent; }}
+QTabBar::tab {{ background:transparent; color:{muted}; border:none;
+    border-bottom:2px solid transparent; padding:8px 2px; margin-right:22px; }}
+QTabBar::tab:hover {{ color:{ink}; }}
+QTabBar::tab:selected {{ color:{ink}; border-bottom-color:{accent}; }}
+QTabBar::tab:focus {{ color:{accent}; }}
+QTabBar::tab:disabled {{ color:{disabled}; }}
+
+QGroupBox {{ border:none; border-top:1px solid {rule}; margin-top:30px; padding-top:12px; }}
+QGroupBox::title {{ subcontrol-origin:margin; subcontrol-position:top left; left:0;
+    padding:0; color:{ink}; font-family:{display}; font-size:{text_title}px; }}
+
+QScrollArea, QScrollArea > QWidget > QWidget {{ background:transparent; border:none; }}
+QListView, QTreeView, QTableView, QListWidget, QTreeWidget, QTableWidget {{
+    background:{field}; color:{ink}; border:1px solid {rule}; border-radius:0;
+    selection-background-color:{selected}; selection-color:{ink}; outline:0;
+    alternate-background-color:{paper_2}; gridline-color:{rule}; }}
+QListView:focus, QTreeView:focus, QTableView:focus {{ border-color:{accent}; }}
+QListView::item, QTreeView::item {{ padding:4px 6px; }}
+QListView::item:hover, QTreeView::item:hover {{ background:{paper_2}; }}
+QListView::item:selected, QTreeView::item:selected {{ background:{selected}; color:{ink}; }}
 QHeaderView {{ background:transparent; }}
-QHeaderView::section {{ background:transparent; color:{muted}; border:none;
-    border-bottom:1px solid {edge}; padding:6px 8px; font-weight:600; }}
-QTableCornerButton::section {{ background:transparent; border:none; }}
-QSplitter::handle {{ background:transparent; }}
+QHeaderView::section {{ background:{paper_2}; color:{muted}; border:none;
+    border-bottom:1px solid {rule_2}; padding:6px 8px; font-size:{text_caption}px; }}
+QTableCornerButton::section {{ background:{paper_2}; border:none; }}
+
+QProgressBar {{ background:{paper_3}; border:none; border-radius:0; color:{ink};
+    text-align:center; min-height:8px; max-height:8px; }}
+QProgressBar::chunk {{ background:{accent}; }}
+
+QSplitter::handle {{ background:{rule}; }}
 QScrollBar:vertical {{ background:transparent; width:10px; margin:2px; }}
 QScrollBar:horizontal {{ background:transparent; height:10px; margin:2px; }}
-QScrollBar::handle {{ background:{scroll}; border-radius:3px; min-height:28px; min-width:28px; }}
+QScrollBar::handle {{ background:{rule}; min-height:28px; min-width:28px; }}
+QScrollBar::handle:hover {{ background:{rule_2}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width:0; height:0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background:transparent; }}
-QMenu {{ background:{menu}; border:1px solid {edge}; padding:4px; }}
-QMenu::item {{ padding:6px 14px; border-radius:6px; }}
+QMenu {{ background:{field}; color:{ink}; border:1px solid {rule_2}; padding:4px 0; }}
+QMenu::item {{ padding:6px 18px; }}
 QMenu::item:selected {{ background:{selected}; }}
-QToolTip {{ background:{menu}; color:{fg}; border:1px solid {edge}; padding:4px 6px; }}
+QMenu::item:disabled {{ color:{disabled}; }}
+QMenu::separator {{ height:1px; background:{rule}; margin:4px 0; }}
+QTextBrowser {{ background:{field}; color:{ink}; border:1px solid {rule}; }}
+"""
+
+# The search popup, on top of the app style: the query is the page's headline, the modes are
+# underlined tabs, results and the answer sit on the field with hairlines, key hints are captions.
+_POPUP_STYLE = """
+QFrame#card {{ background:transparent; }}
+QLineEdit#query {{ background:transparent; border:none; border-bottom:2px solid {rule};
+    padding:6px 4px 8px 2px; font-family:{display}; font-size:{text_display}px; color:{ink}; }}
+QLineEdit#query:hover {{ border-bottom-color:{rule_2}; }}
+QLineEdit#query:focus {{ border-bottom-color:{accent}; }}
+QPushButton#modePill {{ background:transparent; border:none; border-bottom:2px solid transparent;
+    border-radius:0; padding:4px 1px; margin-right:16px; color:{muted}; min-height:0; }}
+QPushButton#modePill:hover {{ color:{ink}; background:transparent; }}
+QPushButton#modePill:focus {{ color:{accent}; }}
+QPushButton#modePill:checked {{ color:{ink}; border-bottom-color:{accent}; }}
+QPushButton#modePill:disabled {{ color:{disabled}; }}
+QPushButton#close, QPushButton#settingsButton {{ background:transparent;
+    border:1px solid transparent; color:{muted}; padding:0; min-width:28px; min-height:28px; }}
+QPushButton#settingsButton {{ icon-size:16px; }}
+QPushButton#settingsButton:hover {{ background:{paper_3}; color:{ink}; }}
+QPushButton#settingsButton:pressed {{ background:{rule}; }}
+QPushButton#close:hover {{ background:{danger}; color:{accent_ink}; border-color:{danger}; }}
+QPushButton#close:pressed {{ background:{danger}; color:{accent_ink}; }}
+QPushButton#close:focus, QPushButton#settingsButton:focus {{ border-color:{accent}; }}
+QPushButton#updateButton {{ background:{accent}; color:{accent_ink}; border:1px solid {accent};
+    padding:4px 12px; font-size:{text_caption}px; min-height:0; }}
+QPushButton#updateButton:hover {{ background:{accent_hover}; }}
+QPushButton#updateButton:focus {{ border-color:{ink}; }}
+QFrame#tabHint {{ background:transparent; border:none; }}
+QLabel#keyCap {{ background:{field}; color:{ink_2}; border:1px solid {rule_2};
+    border-bottom-width:2px; padding:0 5px; font-family:{mono}; font-size:{text_caption}px; }}
+QLabel#tabHintText, QLabel#status, QLabel#hints, QLabel#refineLabel {{ color:{muted};
+    font-size:{text_caption}px; }}
+QListWidget {{ background:transparent; border:none; border-top:1px solid {rule}; outline:0; }}
+QListWidget::item {{ padding:6px 8px; margin:0; border-radius:0; }}
+QListWidget::item:hover {{ background:{paper_2}; }}
+QListWidget::item:selected {{ background:{selected}; color:{ink}; }}
+QTextBrowser {{ background:{field}; border:1px solid {rule}; padding:14px 18px;
+    font-family:{reading}; font-size:{text_lead}px; }}
 """
 
 
 @dataclass(frozen=True)
 class CardColours:
-    """What the popup paints itself: a glossy top-to-bottom gradient, a hairline and a shadow."""
+    """What the popup paints itself: flat paper, a hairline edge and a faint shadow.
+
+    The theme wants no depth; the faint shadow only lifts a frameless window off the desktop.
+    """
 
     top: QColor
     bottom: QColor
     edge: QColor
-    highlight: QColor  # the 1px sheen along the top edge
+    highlight: QColor  # the 1px line along the top edge (transparent: no sheen)
     shadow: QColor  # the darkest shadow ring; outer rings fade from it
 
 
-_CARD = {
-    Scheme.LIGHT: ("#ffffff", "#f5f7fb", (20, 28, 48, 30), (255, 255, 255, 255), (16, 24, 40, 34)),
-    Scheme.DARK: ("#2b2e37", "#23252d", (255, 255, 255, 22), (255, 255, 255, 18), (0, 0, 0, 90)),
-}
+_SHADOW_ALPHA = {Scheme.LIGHT: 26, Scheme.DARK: 110}
 
 
 def card_colours(scheme: Scheme) -> CardColours:
-    top, bottom, edge, highlight, shadow = _CARD[scheme]
+    t = TOKENS[scheme]
     return CardColours(
-        QColor(top), QColor(bottom), QColor(*edge), QColor(*highlight), QColor(*shadow)
+        QColor(t.paper),
+        QColor(t.paper),
+        QColor(t.rule_2),
+        QColor(0, 0, 0, 0),
+        QColor(0, 0, 0, _SHADOW_ALPHA[scheme]),
     )
 
 
@@ -249,7 +325,7 @@ def search_icon(scheme: Scheme, size: int = 18) -> QIcon:
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    pen = QPen(QColor(_POPUP_COLOURS[scheme]["muted"]), 1.8)
+    pen = QPen(QColor(TOKENS[scheme].muted), 1.8)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     painter.setPen(pen)
     painter.drawEllipse(QRectF(2.5, 2.5, size * 0.55, size * 0.55))
@@ -270,7 +346,7 @@ def settings_icon(scheme: Scheme, size: int = 18) -> QIcon:
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(_POPUP_COLOURS[scheme]["muted"]))
+    painter.setBrush(QColor(TOKENS[scheme].muted))
     centre = QPointF(size / 2, size / 2)
     outer, inner, hub = size * 0.48, size * 0.34, size * 0.18
     tooth_count, tooth_half_angle = 8, math.radians(18)
@@ -313,17 +389,16 @@ def resolve_scheme(choice: str) -> Scheme:
 
 
 def palette_for(scheme: Scheme) -> QPalette:
-    colours = _COLOURS[scheme]
-    base = colours[QPalette.ColorRole.Button], colours[QPalette.ColorRole.Base]
-    palette = QPalette(QColor(base[0]), QColor(base[1]))  # derives the frame/shadow shades
-    for role, colour in {**colours, **_FRAME_SHADES[scheme]}.items():
+    t = TOKENS[scheme]
+    palette = QPalette(QColor(t.paper_2), QColor(t.paper))  # derives the frame/shadow shades
+    for role, colour in _palette_colours(t).items():
         palette.setColor(role, QColor(colour))
     for role in (
         QPalette.ColorRole.WindowText,
         QPalette.ColorRole.Text,
         QPalette.ColorRole.ButtonText,
     ):
-        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(_DISABLED_TEXT[scheme]))
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(t.disabled))
     return palette
 
 
@@ -333,9 +408,32 @@ def scheme_in_use() -> Scheme:
     return Scheme.DARK if window.lightness() < 128 else Scheme.LIGHT
 
 
+def _style_values(scheme: Scheme) -> dict[str, object]:
+    t = TOKENS[scheme]
+    return {
+        **vars(t),
+        "body": FONT_BODY,
+        "display": FONT_DISPLAY,
+        "reading": FONT_READING,
+        "mono": FONT_MONO,
+        "text_caption": TEXT_CAPTION,
+        "text_body": TEXT_BODY,
+        "text_lead": TEXT_LEAD,
+        "text_title": TEXT_TITLE,
+        "text_heading": TEXT_HEADING,
+        "text_display": TEXT_DISPLAY,
+        "chevron": _chevron_image(scheme, t.muted),
+    }
+
+
+def app_style(scheme: Scheme) -> str:
+    """The style sheet every window shares (set once on the application)."""
+    return _APP_STYLE.format(**_style_values(scheme)) + _checkbox_style(scheme)
+
+
 def popup_style(scheme: Scheme) -> str:
-    colours = _POPUP_COLOURS[scheme]
-    return _POPUP_STYLE.format(**colours, chevron=_chevron_image(scheme, colours["muted"]))
+    """The search popup's own rules, on top of ``app_style``."""
+    return _POPUP_STYLE.format(**_style_values(scheme))
 
 
 def _chevron_image(scheme: Scheme, colour: str) -> str:
@@ -390,31 +488,28 @@ def _tick_image() -> str:
     return path.as_posix()
 
 
+def _checkbox_style(scheme: Scheme) -> str:
+    t = TOKENS[scheme]
+    return _CHECKBOX_STYLE.format(
+        **vars(t), size=_TICK_SIZE, radius=_TICK_SIZE // 2, tick=_tick_image()
+    )
+
+
 def style_check_boxes(widget: QWidget, scheme: Scheme) -> None:
     """Give every check box and radio button inside ``widget`` an explicit frame for ``scheme``."""
-    colours = _COLOURS[scheme]
-    sheet = _CHECKBOX_STYLE.format(
-        size=_TICK_SIZE,
-        radius=_TICK_SIZE // 2,
-        tick=_tick_image(),
-        text=colours[QPalette.ColorRole.Text],
-        base=colours[QPalette.ColorRole.Base],
-        button=colours[QPalette.ColorRole.Button],
-        disabled=_DISABLED_TEXT[scheme],
-        frame=_CHECKBOX_FRAME[scheme],
-        disabled_frame=_CHECKBOX_DISABLED_FRAME[scheme],
-    )
+    sheet = _checkbox_style(scheme)
     for box in (*widget.findChildren(QCheckBox), *widget.findChildren(QRadioButton)):
         box.setStyleSheet(sheet)
 
 
 def apply_theme(app: QApplication, choice: str) -> Scheme:
-    """Pin Fusion and the palette for ``choice`` on the whole application."""
+    """Pin Fusion, the palette and the shared style sheet for ``choice`` on the app."""
     fusion = QStyleFactory.create("Fusion")
     if fusion is not None:
         app.setStyle(fusion)
     scheme = resolve_scheme(choice)
     app.setPalette(palette_for(scheme))
+    app.setStyleSheet(app_style(scheme))
     for widget in app.topLevelWidgets():
         style_check_boxes(widget, scheme)
     return scheme
