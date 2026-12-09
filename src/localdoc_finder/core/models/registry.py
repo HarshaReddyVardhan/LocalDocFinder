@@ -299,6 +299,14 @@ class ModelRegistry:
         auto = self._automatic(role, hw, installed)
         return Resolution(role, auto.model, f"{chosen} cannot serve {role}; {auto.reason}")
 
+    def best_local_embedder(self, hardware: Hardware | None = None) -> str | None:
+        """The installed embedding model Ollama would run for search, whatever is pinned now.
+
+        Used to go back to this PC from a cloud embedder; ``None`` when no installed model fits.
+        """
+        hw = hardware or self._probe()
+        return self._automatic(ROLE_EMBED, hw, self._lookup()).model
+
     def _automatic(self, role: str, hw: Hardware, installed: Mapping[str, ModelInfo]) -> Resolution:
         """The catalog's first choice that is installed and fits, else the best capable model."""
         budget = self._budget(hw)

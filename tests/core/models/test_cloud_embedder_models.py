@@ -203,3 +203,16 @@ class TestSwitching:
         notice = local.manager.embed_change_notice(CLOUD_MODEL, "openai")
         assert notice is not None and notice.files == 800
         assert local.state.get_meta(EMBEDDER_APPROVED_KEY) is None
+
+
+class TestBestLocalEmbedder:
+    def test_it_names_the_installed_embedder_even_while_search_is_in_the_cloud(
+        self, cloud: World
+    ) -> None:
+        assert cloud.registry.resolve(ROLE_EMBED, GPU).model == CLOUD_MODEL
+        assert cloud.registry.best_local_embedder(GPU) == LOCAL
+
+    def test_it_is_none_when_no_embedding_model_is_installed(self, cloud: World) -> None:
+        del cloud.client.models[LOCAL]
+        cloud.registry.refresh()
+        assert cloud.registry.best_local_embedder(GPU) is None

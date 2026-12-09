@@ -231,11 +231,22 @@ class SettingsController:
         self._on_changed()
         return name
 
+    def removal_blocker(self, name: str) -> str | None:
+        """Why ``name`` cannot be removed now (it runs Search: the index was built by it)."""
+        settings = self.settings()
+        if settings.embedding.provider != name:
+            return None
+        provider = settings.cloud.providers.get(name)
+        shown = (provider.label if provider is not None else "") or name
+        return f"Search uses {shown}: switch Search back to this PC first"
+
     def remove_provider(self, name: str) -> None:
         """Forget a provider: its key and its settings. The active one falls back to none."""
         cloud = self.settings().cloud
         if name not in cloud.providers:
             raise SettingsError(f"no provider named {name!r}")
+        if (blocked := self.removal_blocker(name)) is not None:
+            raise SettingsError(blocked)
         self._keys.delete(name)
         changes: list[tuple[list[str], object]] = [(["cloud", "providers", name], None)]
         if cloud.active == name:
@@ -267,6 +278,11 @@ class SettingsController:
         roles = (ROLE_CHAT, ROLE_CODE_CHAT) if role == ROLE_CHAT else (role,)
         set_settings(self._path, [(["cloud", "routing", r], policy) for r in roles])
         self._on_changed()
+
+    def set_cloud_job(self, role: str, in_cloud: bool) -> None:
+        """The "Use <provider> for" checkbox: ``cloud`` when ticked, an explicit ``local`` when
+        not (the unset default would mean the cloud once a provider is active)."""
+        self.set_cloud_routing(role, "cloud" if in_cloud else "local")
 
     def set_fallback_to_local(self, enabled: bool) -> None:
         """Answer with the local model when a routed cloud call fails."""
@@ -304,6 +320,19 @@ class SettingsController:
         if not key:
             raise SettingsError(f"no API key stored for {provider.label or name}")
         return self._discover(name, provider, key)
+
+    def list_embedding_models(self, name: str) -> list[CloudModel]:
+        """The embedding models a saved provider offers (empty when it has no ``/embeddings``).
+        Reaches the network: call off the UI thread."""
+        provider = self._known(name)
+        key = self._keys.get(name)
+        if not key:
+            raise SettingsError(f"no API key stored for {provider.label or name}")
+        service = self._make_provider(name, provider, key)
+        return [
+            CloudModel(info.name, price=service.price(info.name))
+            for info in service.list_embedding_models()
+        ]
 
     def probe_provider(
         self, preset: str, key: str, base_url: str | None = None

@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -12,10 +12,12 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QRadioButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from localdoc_finder.app.cloud_jobs_box import JobsBox
 from localdoc_finder.app.cloud_model_picker import ModelPicker
 from localdoc_finder.app.cloud_provider_dialog import (
     ModelsJob,
@@ -24,14 +26,16 @@ from localdoc_finder.app.cloud_provider_dialog import (
     run_add_provider_dialog,
 )
 from localdoc_finder.app.cloud_routing_box import RoutingBox
+from localdoc_finder.app.cloud_search import CloudSearchController, SearchPlan
 from localdoc_finder.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.app.settings_tabs import SettingsTab, ask_secret
 from localdoc_finder.app.theme import scheme_in_use, section_title, style_check_boxes
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_MATCH_SCORER
-from localdoc_finder.core.settings import CloudProviderSettings
+from localdoc_finder.core.settings import CloudProviderSettings, SettingsError
 
 DEFAULT_BUDGET_USD = 10.0
 NO_PROVIDER_TEXT = "No cloud provider is configured; everything stays local."
+SEARCH_CHANGED_TEXT = "Search changed: the index is rebuilt when the PC is idle and plugged in"
 
 
 def confirm_remove_dialog(label: str) -> bool:
@@ -41,6 +45,17 @@ def confirm_remove_dialog(label: str) -> bool:
         f"Remove {label} and its stored API key?",
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
         QMessageBox.StandardButton.Cancel,
+    )
+    return answer == QMessageBox.StandardButton.Yes
+
+
+def confirm_search_dialog(message: str) -> bool:
+    answer = QMessageBox.question(
+        None,
+        "Change how Search works?",
+        message + "\n\nContinue?",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
     )
     return answer == QMessageBox.StandardButton.Yes
 
@@ -55,15 +70,25 @@ class CloudTab(SettingsTab):
         ] = run_add_provider_dialog,
         confirm_remove: Callable[[str], bool] = confirm_remove_dialog,
         pool: QThreadPool | None = None,
+        *,
+        search: CloudSearchController | None = None,
+        confirm_search: Callable[[str], bool] = confirm_search_dialog,
     ) -> None:
         super().__init__(controller)
         self._ask_key = ask_key
         self._add_dialog = add_dialog
         self._confirm_remove = confirm_remove
+        self._search = search  # None where the embedder cannot be switched (the setup wizard)
+        self._confirm_search = confirm_search
         self._pool = pool or QThreadPool.globalInstance()
         self._signals = ModelsSignals()
         self._signals.done.connect(self._models_listed)
+        self._embed_signals = ModelsSignals()
+        self._embed_signals.done.connect(self._embed_listed)
         self._models: dict[str, list[CloudModel]] = {}  # per provider, from the last listing
+        self._embed_models: dict[str, list[CloudModel]] = {}  # embedding models, per provider
+        self._embed_for: str | None = None  # the provider whose model the search picker shows
+        self._embed_loading: str | None = None
         self._loading: str | None = None
         self._active: str | None = None
 
@@ -118,6 +143,10 @@ class CloudTab(SettingsTab):
         self.budget.editingFinished.connect(self._save_budget)
         self.add_provider.clicked.connect(self._add)
         self.refresh_models.clicked.connect(lambda: self.load_models(force=True))
+        self.more_routing.toggled.connect(self._show_more_routing)
+        self.jobs.job_toggled.connect(self._job)
+        self.jobs.search_toggled.connect(self._search_toggled)
+        self.jobs.search_model_chosen.connect(self._search_model_chosen)
         self.routing.routing_changed.connect(self._route)
         self.routing.fallback_changed.connect(
             lambda on: self._save(self._controller.set_fallback_to_local, on)
@@ -132,6 +161,7 @@ class CloudTab(SettingsTab):
 
     def _build_models_box(self) -> None:
         self.models_title = section_title("")
+        self.jobs = JobsBox()
         self.chat_picker = ModelPicker("Ask & Chat model")
         self.match_picker = ModelPicker("Match model", "Same as Ask & Chat")
         self.refresh_models = QPushButton("Refresh list")
@@ -141,13 +171,22 @@ class CloudTab(SettingsTab):
         models = QVBoxLayout(self.models_box)
         models.setContentsMargins(0, 0, 0, 0)
         models.addWidget(self.models_title)
+        models.addWidget(self.jobs)
         models.addWidget(self.chat_picker)
         models.addWidget(self.match_picker)
         refresh_row = QHBoxLayout()
         refresh_row.addWidget(self.refresh_models)
         refresh_row.addWidget(self.models_status, 1)
         models.addLayout(refresh_row)
+        self.more_routing = QToolButton()  # the checkboxes above are the simple path
+        self.more_routing.setText("More routing options")
+        self.more_routing.setCheckable(True)
+        self.more_routing.setAutoRaise(True)
+        self.more_routing.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.more_routing.setArrowType(Qt.ArrowType.RightArrow)
         self.routing = RoutingBox()
+        self.routing.setVisible(False)
+        models.addWidget(self.more_routing)
         models.addWidget(self.routing)
 
     def _pickers(self) -> tuple[tuple[str, ModelPicker], tuple[str, ModelPicker]]:
@@ -213,14 +252,11 @@ class CloudTab(SettingsTab):
         self.models_box.setVisible(provider is not None)
         if provider is None:
             return
-        self.models_title.setText(f"Models for {provider.label or self._active}")
-        cloud = self._controller.settings().cloud
-        self.routing.set_policies(
-            cloud.policy(ROLE_CHAT),
-            cloud.policy(ROLE_MATCH_SCORER),
-            provider.models.get(ROLE_CHAT, ""),
-        )
-        self.routing.set_fallback(cloud.fallback_to_local)
+        shown = provider.label or self._active or ""
+        self.models_title.setText(f"Models for {shown}")
+        self.jobs.set_provider(shown)
+        self._fill_routing()
+        self._fill_search()
         for role, picker in self._pickers():
             picker.set_current(provider.models.get(role, ""))
         self._fill_lists()
@@ -229,6 +265,42 @@ class CloudTab(SettingsTab):
             self.models_status.setText(
                 "" if has_models else "Press Refresh list to see the models."
             )
+
+    def _fill_routing(self) -> None:
+        """Show the saved routing in the checkboxes and in the combos beneath them."""
+        provider = self._active_settings()
+        if provider is None:
+            return
+        cloud = self._controller.settings().cloud
+        chat, match = cloud.policy(ROLE_CHAT), cloud.policy(ROLE_MATCH_SCORER)
+        self.jobs.set_policies(chat, match)
+        self.routing.set_policies(chat, match, provider.models.get(ROLE_CHAT, ""))
+        self.routing.set_fallback(cloud.fallback_to_local)
+
+    def _fill_search(self) -> None:
+        """Search: ticked while this provider embeds; its model picker keeps what the user chose
+        until the saved embedder says otherwise."""
+        name = self._active
+        if name is None:
+            return
+        if self._search is None:
+            self.jobs.set_search(supported=False, enabled=False, offered=False)
+            return
+        state = self._search.state(name)
+        self.jobs.set_search(
+            supported=state.supported,
+            enabled=state.enabled,
+            unsupported_tip=self._search.no_embedding_text(name),
+        )
+        picker = self.jobs.search_model
+        picker.set_models(self._embed_models.get(name, []), ())
+        if state.enabled or self._embed_for != name or not picker.current_id():
+            picker.set_current(state.model)
+        self._embed_for = name
+
+    def _show_more_routing(self, shown: bool) -> None:
+        self.routing.setVisible(shown)
+        self.more_routing.setArrowType(Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
 
     def _fill_lists(self) -> None:
         """Put the listed models and favourites in the pickers, keeping what is in their boxes."""
@@ -263,6 +335,7 @@ class CloudTab(SettingsTab):
 
     def load_models(self, *, force: bool = False) -> None:
         """List the active provider's models in the background (nothing is sent but the key)."""
+        self._load_embedding_models(force=force)
         name = self._active
         if name is None or self._loading is not None:
             return
@@ -291,12 +364,40 @@ class CloudTab(SettingsTab):
         else:  # the user switched provider meanwhile: list the one now active
             self.load_models()
 
+    def _load_embedding_models(self, *, force: bool) -> None:
+        """List the embedding models in the background, for providers that can embed."""
+        name = self._active
+        if name is None or self._search is None or self._embed_loading is not None:
+            return
+        if not self._search.state(name).supported or (not force and name in self._embed_models):
+            return
+        if not any(s.has_key for s in self._controller.key_statuses() if s.provider == name):
+            return  # the chat listing already says the key is missing
+        search = self._search
+        self._embed_loading = name
+        self._pool.start(ModelsJob(name, lambda: search.list_models(name), self._embed_signals))
+
+    def _embed_listed(self, result: ModelsResult) -> None:
+        self._embed_loading = None
+        if result.error:
+            self.message.emit(f"embedding models: {result.error}")
+        else:
+            self._embed_models[result.owner] = result.models
+        if result.owner == self._active:
+            self._fill_search()
+        else:  # the user switched provider meanwhile: list the one now active
+            self._load_embedding_models(force=False)
+
     # ------------------------------------------------------------------ actions
+    def _forget_listings(self, name: str) -> None:
+        self._models.pop(name, None)
+        self._embed_models.pop(name, None)
+
     def _add(self) -> None:
         name = self._add_dialog(self._controller, self)
         if name is None:
             return
-        self._models.pop(name, None)
+        self._forget_listings(name)
         self.message.emit("provider added")
         self.refresh()
         self.load_models()
@@ -304,15 +405,18 @@ class CloudTab(SettingsTab):
     def _set_key(self, provider: str) -> None:
         key = self._ask_key(provider)
         if key and self._guard(lambda: self._controller.set_key(provider, key), "key saved"):
-            self._models.pop(provider, None)
+            self._forget_listings(provider)
             self._fill_providers()
             self.load_models()
 
     def _remove(self, name: str, label: str) -> None:
+        if (blocked := self._controller.removal_blocker(name)) is not None:
+            self.message.emit(blocked)  # say so before asking "are you sure?"
+            return
         if self._confirm_remove(label) and self._guard(
             lambda: self._controller.remove_provider(name), "provider removed"
         ):
-            self._models.pop(name, None)
+            self._forget_listings(name)
             self.refresh()
 
     def _activate(self, name: str) -> None:
@@ -331,11 +435,52 @@ class CloudTab(SettingsTab):
         self._update_price_rows()
 
     def _route(self, role: str, policy: str) -> None:
-        saved = self._guard(
-            lambda: self._controller.set_cloud_routing(role, policy), "routing saved"
-        )
-        if not saved:
-            self._fill_models()
+        self._guard(lambda: self._controller.set_cloud_routing(role, policy), "routing saved")
+        self._fill_routing()  # the checkboxes follow the combos (and both undo a failed save)
+
+    def _job(self, role: str, in_cloud: bool) -> None:
+        self._guard(lambda: self._controller.set_cloud_job(role, in_cloud), "routing saved")
+        self._fill_routing()  # the combos follow the checkbox
+
+    # ------------------------------------------------------------------ search in the cloud
+    def _search_toggled(self, on: bool) -> None:
+        name = self._active
+        if name is None or self._search is None:
+            return
+        if on:
+            self._switch_search(lambda: self._search_plan_enable(name))
+        else:
+            self._switch_search(self._search_plan_disable)
+
+    def _search_model_chosen(self, model: str) -> None:
+        """A new model for Search: only a change of embedder when the provider runs Search now."""
+        name = self._active
+        if name is None or self._search is None:
+            return
+        if self._search.state(name).enabled:
+            self._switch_search(lambda: self._search_plan_enable(name, model))
+
+    def _search_plan_enable(self, name: str, model: str | None = None) -> SearchPlan:
+        assert self._search is not None
+        return self._search.plan_enable(name, model or self.jobs.search_model.current_id())
+
+    def _search_plan_disable(self) -> SearchPlan:
+        assert self._search is not None
+        return self._search.plan_disable()
+
+    def _switch_search(self, plan: Callable[[], SearchPlan]) -> None:
+        """Plan the switch, ask, then apply; whatever happens, redraw from the saved settings."""
+        search = self._search
+        if search is None:
+            return
+        try:
+            chosen = plan()
+        except (SettingsError, OSError, RuntimeError) as exc:
+            self.message.emit(str(exc))
+        else:
+            if self._confirm_search(chosen.message):
+                self._guard(lambda: search.apply(chosen), SEARCH_CHANGED_TEXT)
+        self._fill_search()
 
     def _star(self, model: str) -> None:
         name = self._active

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from localdoc_finder.core.health import HealthSnapshot, collect_health, format_health
 from localdoc_finder.core.llm import LlmGateway
-from localdoc_finder.core.models.catalog import ROLE_CHAT
+from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_EMBED
 from localdoc_finder.core.models.manager import ModelManager, ProgressCallback
 from localdoc_finder.core.models.registry import (
     ANSWERING_ROLES,
@@ -17,7 +17,7 @@ from localdoc_finder.core.models.registry import (
 from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.core.models.starter import StarterPick, pick_starter
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.settings import SettingsError
+from localdoc_finder.core.settings import SettingsError, load_settings
 from localdoc_finder.core.settings_io import set_setting
 from localdoc_finder.core.skills.base import SkillContext
 
@@ -71,10 +71,19 @@ class ModelsController:
             assert isinstance(provider, OllamaProvider)
             assert isinstance(registry, ModelRegistry)
             self._manager = ModelManager(
-                registry, provider, ctx.state, self._settings_path, ctx.state.manifest_count
+                registry,
+                provider,
+                ctx.state,
+                self._settings_path,
+                ctx.state.manifest_count,
+                cloud_providers=self._cloud_provider_names,
             )
             self._context = ctx
         return self._manager
+
+    def _cloud_provider_names(self) -> list[str]:
+        """Providers saved right now (read from disk: one may have been added a moment ago)."""
+        return list(load_settings(self._settings_path).cloud.providers)
 
     @property
     def registry(self) -> ModelRegistry:
@@ -87,14 +96,34 @@ class ModelsController:
         return self.registry.report()
 
     def places(self) -> dict[str, JobPlace]:
-        """Where each answering job runs now; other jobs (search, reranking) always run here."""
+        """Where each answering job runs now, and Search when a cloud provider embeds for it.
+
+        Other jobs (reranking, captions) always run on this PC.
+        """
         gateway = self._gateway()
         cloud = self._factory().settings.cloud
         places: dict[str, JobPlace] = {}
         for role in ANSWERING_ROLES:
             destination = gateway.cloud_destination(role) if gateway is not None else None
             places[role] = JobPlace(destination, cloud.policy(role), cloud.fallback_to_local)
+        search = self._search_destination()
+        if search is not None:
+            places[ROLE_EMBED] = JobPlace(search, "cloud")
         return places
+
+    def _search_destination(self) -> str | None:
+        """``Provider / model`` while a cloud provider runs search, else ``None``.
+
+        Read from the registry, which a change of embedder updates at once.
+        """
+        registry = self.registry
+        name = registry.embed_provider
+        if name is None:
+            return None
+        model = registry.resolve(ROLE_EMBED).model or ""
+        provider = self._factory().settings.cloud.providers.get(name)
+        label = (provider.label if provider is not None else "") or name
+        return f"{label} / {model}"
 
     def health(self) -> HealthSnapshot:
         ctx = self._factory()
@@ -158,8 +187,16 @@ class ModelsController:
         set_setting(self._settings_path, ["models", "swap_notice"], None if enabled else False)
         self._on_changed()
 
-    def embed_notice(self, model: str) -> ReindexNotice | None:
-        return self.manager.embed_change_notice(model)
+    def embed_notice(self, model: str, provider: str | None = None) -> ReindexNotice | None:
+        """What switching the embedder costs; ``provider`` is the cloud service (None: this PC)."""
+        return self.manager.embed_change_notice(model, provider)
 
-    def change_embedder(self, model: str) -> None:
-        self.manager.change_embedder(model, confirmed=True)
+    def change_embedder(self, model: str, provider: str | None = None) -> None:
+        self.manager.change_embedder(model, confirmed=True, provider=provider)
+        self._on_changed()  # the app's search embedder is built from these settings
+
+    def local_embedder(self) -> str | None:
+        """The installed embedding model search would use on this PC, or ``None`` if there is
+        none (Ollama may be down, or no embedding model pulled yet)."""
+        self.registry.refresh()
+        return self.registry.best_local_embedder()

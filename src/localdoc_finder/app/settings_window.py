@@ -3,6 +3,7 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFrame, QLabel, QScrollArea, QTabWidget, QVBoxLayout, QWidget
 
+from localdoc_finder.app.cloud_search import CloudSearchController
 from localdoc_finder.app.cloud_tab import CloudTab
 from localdoc_finder.app.models_controller import ModelsController
 from localdoc_finder.app.models_panel import ModelsPanel
@@ -65,7 +66,7 @@ class SettingsWindow(QWidget):
         self.general = general or GeneralTab(controller)
         self.features = FeaturesTab(controller, models)
         self.models = ModelsTab(controller, ModelsPanel(models))
-        self.cloud = cloud or CloudTab(controller)
+        self.cloud = cloud or CloudTab(controller, search=CloudSearchController(controller, models))
         self.updates = UpdatesTab(controller)
         self.advanced = AdvancedTab(controller)
         self.about = about or AboutTab(controller)
