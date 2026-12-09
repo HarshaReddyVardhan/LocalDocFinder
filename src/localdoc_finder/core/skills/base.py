@@ -73,6 +73,7 @@ class Skill(ABC):
     roles: ClassVar[tuple[str, ...]] = ()  # model roles the skill needs (see models catalog)
     ui_hint: ClassVar[str] = UI_LIST
     cli_positional: ClassVar[str | None] = None  # input field taken as the CLI positional
+    cli_custom: ClassVar[bool] = False  # the CLI has a hand-written command for this skill
 
     def __init__(self, ctx: SkillContext) -> None:
         self.ctx = ctx

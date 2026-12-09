@@ -337,6 +337,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     for skill_cls in load_skills():
+        if skill_cls.cli_custom:  # its command is added by hand below
+            continue
         command = sub.add_parser(skill_cls.name, help=skill_cls.description)
         add_input_arguments(command, dict(skill_cls.Input.model_fields), skill_cls.cli_positional)
         command.set_defaults(skill=skill_cls)

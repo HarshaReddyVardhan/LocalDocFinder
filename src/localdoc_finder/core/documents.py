@@ -47,17 +47,24 @@ class DocumentLoader:
         self._recent: OrderedDict[tuple[str, int, int], LoadedDocument] = OrderedDict()
         self._lock = threading.Lock()
 
-    def load(self, path: str | Path) -> LoadedDocument:
+    def refusal(self, path: str | Path) -> str | None:
+        """Why ``load`` would refuse this file (``None`` when it may be read); reads nothing."""
         target = Path(path)
         if self._scope.is_secret(target):
-            raise DocumentError(f"{target.name} looks like a secret and is never loaded")
+            return f"{target.name} looks like a secret and is never loaded"
         if not target.is_file():
-            raise DocumentError(f"{target} does not exist")
+            return f"{target} does not exist"
         if not self._scope.is_valid_file(target):  # the same rules as indexing, minus .gitignore
-            raise DocumentError(
+            return (
                 f"{target.name} is in a folder or of a kind LocalDoc Finder does not read "
                 "(system folders, blocked directories, unsupported types)"
             )
+        return None
+
+    def load(self, path: str | Path) -> LoadedDocument:
+        target = Path(path)
+        if (problem := self.refusal(target)) is not None:
+            raise DocumentError(problem)
         key = str(target)
         rows = self._store.scan(
             DOCUMENTS,
