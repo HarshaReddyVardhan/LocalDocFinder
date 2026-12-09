@@ -32,7 +32,7 @@ Everything runs on your own PC with open models through [Ollama](https://ollama.
 - **Search by meaning.** Press **Ctrl+Alt+Space** anywhere and type. Results appear instantly, with the matching snippet, page or function.
 - **Reads what other tools skip.** Scanned PDFs, photos of documents, screenshots and pictures inside Word, PowerPoint and RTF files are read with the OCR built into Windows.
 - **You choose what is indexed.** The whole PC or chosen folders, and which kinds of file: documents, notes, images and scans, code, or data.
-- **Ask, Chat and Match (optional).** Get answers with citations to your own files, hold a conversation about a folder, or rank documents against a job description. Switch them on when you want them.
+- **Ask and Chat (optional).** Get answers with citations to your own files, or hold a conversation about a folder. Switch them on when you want them.
 - **Compare any number of documents.** Say what you want ("Which offer is better for me?", "List the differences", "Does this resume fit this job description?") and add files or pasted text. The answer cites each document and links to it.
 - **Gentle on your PC.** Indexing waits until the PC is idle and plugged in, never runs on battery, and unloads models as soon as it is done.
 - **Works on any modern PC.** An NVIDIA GPU is used automatically when present; without one, setup picks models sized for your CPU and memory.
@@ -58,7 +58,7 @@ Some things are never indexed, whatever you choose: Windows and program folders,
 | | Minimum | Recommended |
 | --- | --- | --- |
 | Operating system | Windows 10 or 11, 64-bit | Windows 11 |
-| Memory | 4 GB RAM (search only) | 8 GB RAM or more (search plus Ask, Chat and Match) |
+| Memory | 4 GB RAM (search only) | 8 GB RAM or more (search plus Ask and Chat) |
 | Graphics | Not required | Any NVIDIA GPU with 4 GB+ of video memory, for faster answers |
 | Disk space | About 5 GB for Ollama and a search model | 10 GB+ if you add a larger chat model |
 
@@ -98,7 +98,7 @@ The installer is not code-signed yet, so:
 | **Enter** | Open the selected file |
 | **Ctrl+Enter** | Show it in File Explorer |
 | **Shift+Enter** | Open it in VS Code at the matching line |
-| **Tab** | Switch between Search, Ask, Chat, Match and Compare |
+| **Tab** | Switch between Search, Ask, Chat and Compare |
 | **Esc** | Hide the popup |
 
 Narrow a search with filters: `type:pdf`, `type:img`, `type:code`, `ext:docx`, `in:D:\Contracts`, `after:2026-01`, `before:2026-06`.
@@ -112,7 +112,7 @@ Everything else, including folders, file types, models, the hotkey, features, up
 Open the **Compare** tab, write what you want to know, and add the documents. There is no limit on how many.
 
 - **Add documents** with **Add files…**, by dragging files from File Explorer onto the list, with **Add path…** (type or paste a path), or with **Paste text…** (give the text a name, such as "Email from Sam"). Each row shows its type and size, and a warning with the reason when it cannot be read.
-- **Start from a prompt.** The chips under the box fill it in for you: the differences, which one is better for something, whether a resume fits a job description, what the documents agree on, or a requirement-by-requirement resume check.
+- **Start from a prompt.** The chips under the box fill it in for you: the differences, which one is better for something, whether a resume fits a job description, what the documents agree on, or a requirement-by-requirement resume check. **Resume vs job description** takes the place of the old Match tab: add the job description and the resumes, and each resume is checked against the requirements one by one.
 - **Press Compare** (or **Ctrl+Enter**). The answer cites each document by name, like `[offer_b.pdf]`; click a citation to open that file. Pasted text is cited too, but has no file to open. **Stop** ends the answer at any point.
 - **Long documents are fine.** When everything fits the model's context it is sent in one request. When it does not, each document is first reduced to the notes that matter for your question, and the answer compares those notes; the answer says when it did that.
 - **Privacy is the same as in Ask and Chat.** With a cloud model you see exactly what will be sent, with IDs masked, before anything leaves. A file under your never-send rules is refused for the cloud by name, never dropped quietly: switch to the local model with the **Model** menu, or remove the file. Secret files are never read at all.
@@ -130,12 +130,12 @@ ldf compare -p "Does this resume fit the job?" resume.pdf job.pdf --cloud-ok   #
 Everything works with local models. If you also want a hosted model for harder questions, add one in **Settings → Cloud & Privacy**:
 
 1. Press **+ Add provider…**, pick the service (OpenRouter, OpenAI, Google Gemini, Anthropic, Groq, Mistral, DeepSeek, or any OpenAI-compatible address under *Custom*) and paste your API key. **Get a key ↗** opens the service's key page. **Test & save** checks the key by listing the models, and saves nothing if it fails.
-2. Under **Models**, pick the model for **Ask & Chat** and, if you like, a different one for **Match**. The list is searchable (OpenRouter has hundreds of models), shows context size and price per million tokens when the service publishes one, and a ★ keeps favourites at the top. **Refresh list** reloads it.
+2. Under **Models**, pick the model for **Ask & Chat**. The list is searchable (OpenRouter has hundreds of models), shows context size and price per million tokens when the service publishes one, and a ★ keeps favourites at the top. **Refresh list** reloads it.
 3. If you set a monthly spend limit and a model has no published price, enter its input and output price there so the limit can be enforced. Without a price the limit blocks the call.
 
 Keys go to Windows Credential Manager. With several providers, the **Active** radio chooses which one is used.
 
-**When the cloud is used.** Nothing leaves your PC unless you agree. With no provider set up, local models do all the work. Once a provider is active, Ask & Chat and Match answer through it by default, because cloud models give better and faster answers; every request first shows exactly what would be sent (with IDs masked). Search and indexing always stay on your PC. In Settings you can change that per feature, for Ask & Chat and for Match:
+**When the cloud is used.** Nothing leaves your PC unless you agree. With no provider set up, local models do all the work. Once a provider is active, Ask & Chat answer through it by default, because cloud models give better and faster answers; every request first shows exactly what would be sent (with IDs masked). Search and indexing always stay on your PC. In Settings you can change that for Ask & Chat:
 
 | Setting | Meaning |
 | --- | --- |
@@ -158,7 +158,7 @@ ldf cloud add or --preset openrouter --use   # --preset fills in the address; al
 ldf keys set or                              # prompts for the key; it is never shown
 ldf cloud models or                          # the chat models the service offers, with prices when known
 ldf cloud add or --model chat=vendor/model   # choose the model for a role
-ldf cloud route chat=auto match_scorer=local # when each feature uses the cloud
+ldf cloud route chat=auto                    # when Ask & Chat use the cloud
 ldf cloud budget 10                          # monthly limit in USD, or "off"
 ldf cloud status
 ```

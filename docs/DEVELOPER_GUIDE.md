@@ -27,7 +27,7 @@ LocalDoc Finder is a Windows desktop app that indexes a user's files into a loca
 | --- | --- |
 | Desktop UI | PySide6 (Qt 6): tray app, hotkey popup, Settings window, setup wizard |
 | Index | LanceDB (vectors and full text), SQLite (work queue, manifest, metadata) |
-| Models | Ollama: an embedding model for search, an optional chat model for Ask, Chat and Match |
+| Models | Ollama: an embedding model for search, an optional chat model for Ask, Chat and Compare |
 | Extraction | PyMuPDF, python-docx, python-pptx, tree-sitter, a built-in RTF reader, Windows OCR (`Windows.Media.Ocr`) |
 | Packaging | PyInstaller (one-folder build) and Velopack (installer, delta updates) |
 | Tooling | uv, ruff, mypy (strict), pytest, pre-commit, GitHub Actions |
@@ -53,7 +53,7 @@ cd LocalDocFinder
 uv sync                                  # creates .venv from uv.lock (runtime + dev groups)
 .venv\Scripts\pre-commit install
 ollama pull qwen3-embedding:0.6b         # search model (required for indexing and search)
-ollama pull llama3.2                     # chat model, only for Ask, Chat and Match
+ollama pull llama3.2                     # chat model, only for Ask, Chat and Compare
 .venv\Scripts\ldf doctor                 # checks Python, Ollama, models, OCR, extractors, settings
 ```
 
@@ -76,7 +76,7 @@ Never install into the global interpreter. Always work inside `.venv`.
 
 Search filters: `type:img|code|doc|plan|memory|note|pdf`, `ext:py`, `proj:name`, `in:D:\path`, `after:2026-01`, `before:2026-06`.
 
-`ldf --help` and `ldf <command> --help` list everything. The skill commands (`search`, `ask`, `chat`, `match`) are generated from the skill registry. Global flags: `--data-dir <dir>` overrides the data folder; `--cloud-ok` lets one command send masked text to the configured cloud provider.
+`ldf --help` and `ldf <command> --help` list everything. The skill commands (`search`, `ask`, `chat`, `compare`) are generated from the skill registry. Global flags: `--data-dir <dir>` overrides the data folder; `--cloud-ok` lets one command send masked text to the configured cloud provider.
 
 ### 4.2 Desktop app
 
@@ -113,7 +113,7 @@ What you get:
 claude mcp add localdoc-finder -- D:\Projects\LocalDocFinder\.venv\Scripts\ldf.exe mcp
 ```
 
-`ldf mcp` serves read-only `search`, `ask` and `match` tools over stdio. Results are treated as outbound: secrets are left out, government and financial IDs are masked, and `ask` and `match` only use local models.
+`ldf mcp` serves read-only `search` and `ask` tools over stdio. Results are treated as outbound: secrets are left out, government and financial IDs are masked, and `ask` only uses local models.
 
 ### 4.5 Tips for a smooth dev loop
 
@@ -138,7 +138,7 @@ flowchart LR
     K -->|extract and chunk| X[Extractors]
     K -->|embed new chunks only| O[Ollama]
     K --> L[(LanceDB index)]
-    L --> S[Skills: search, ask, chat, match]
+    L --> S[Skills: search, ask, chat, compare]
     O --> S
     S --> APP[Desktop app]
     S --> CLI[ldf CLI]
@@ -161,8 +161,8 @@ src/localdoc_finder/
   app/             PySide6: popup, Settings window, setup wizard, update scheduler
   core/            all logic; no UI imports
     extractors/    one module per format, registered with @register_extractor
-    skills/        search, ask, chat, match (registered with @register)
-    doctypes/ sources/ providers/ privacy/ match/ models/ setup/ store/
+    skills/        search, ask, chat, compare (registered with @register)
+    doctypes/ sources/ providers/ privacy/ models/ setup/ store/
     settings.py scope.py file_kinds.py power.py secrets.py rag.py retrieval.py rerank.py hooks.py ...
 tests/             mirrors the package; shared fixtures in tests/core/conftest.py and fakes.py
 eval/              queries for ldf eval (comparing embedding models)
@@ -201,7 +201,7 @@ The catalog lives in `core/models/models_catalog.toml`.
 
 **Reranking** (`core/rerank.py`, off by default): with `search.rerank = true` and a model for the `reranker` role (`llama3.2` first), a local yes/no judge re-reads the top `rerank_top_n` hybrid candidates and its score is blended (`rerank_blend`) into Ask and Chat ranking, and into Search only when `search.rerank_search` is also on (one LLM call per candidate, so not for type-as-you-go). It runs before any chat model loads, frees its model afterwards, and never goes to a cloud provider.
 
-**Cloud reranking** (`core/cloud_rerank.py`, on by default via `search.cloud_rerank`, independent of `search.rerank`): when an Ask or Chat request will be answered by the cloud model (`LlmGateway.will_use_cloud`), the cloud model first rates the top passages 0-10 in one JSON request (fenced, each passage cut to 1200 characters, through `CloudChatProvider` so masking, budget and spend tracking apply) and the ratings go through the same blend. Never-send files are not put in the request, a missing consent never prompts: in the GUI the rerank is planned instead (`RerankPlan`; the consent preview lists every passage it will send plus one line saying the cloud model ranks them first), runs once the user agrees on exactly those passages, and the answer uses only previewed passages (the note after it reads "N passages ranked, M used"; with session consent or `--cloud-ok` it runs while preparing), any failure keeps the retrieval order, and Search and Match never use it. The model is the provider's `reranker` model if set, else its chat model.
+**Cloud reranking** (`core/cloud_rerank.py`, on by default via `search.cloud_rerank`, independent of `search.rerank`): when an Ask or Chat request will be answered by the cloud model (`LlmGateway.will_use_cloud`), the cloud model first rates the top passages 0-10 in one JSON request (fenced, each passage cut to 1200 characters, through `CloudChatProvider` so masking, budget and spend tracking apply) and the ratings go through the same blend. Never-send files are not put in the request, a missing consent never prompts: in the GUI the rerank is planned instead (`RerankPlan`; the consent preview lists every passage it will send plus one line saying the cloud model ranks them first), runs once the user agrees on exactly those passages, and the answer uses only previewed passages (the note after it reads "N passages ranked, M used"; with session consent or `--cloud-ok` it runs while preparing), any failure keeps the retrieval order, and Search never uses it. The model is the provider's `reranker` model if set, else its chat model.
 
 ## 6. Configuration
 
