@@ -8,7 +8,7 @@ import importlib
 import sys
 from collections.abc import Callable, Sequence
 
-from localdoc_finder.core.process import is_frozen
+from localdoc_finder.infrastructure.windows.process import is_frozen
 
 DEFAULT_ENTRY = "app"
 # entry -> (module with a ``main(argv)`` function, arguments always passed to it)

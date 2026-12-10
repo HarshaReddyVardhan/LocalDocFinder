@@ -10,8 +10,8 @@ from typing import Any, Protocol
 import psutil
 
 from localdoc_finder.application.settings import IdleSettings
-from localdoc_finder.core.models.hardware import probe_gpu
 from localdoc_finder.core.power import PowerGate
+from localdoc_finder.infrastructure.windows.hardware import probe_gpu
 
 logger = logging.getLogger(__name__)
 

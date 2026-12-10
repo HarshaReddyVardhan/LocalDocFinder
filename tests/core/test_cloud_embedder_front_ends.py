@@ -20,14 +20,14 @@ from localdoc_finder.application.settings import (
     Settings,
 )
 from localdoc_finder.core import doctor, runtime
-from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.providers.cloud_embed import CloudEmbedder
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.secrets import MemoryKeyStore
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY
+from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 
 MODEL = "text-embedding-3-small"
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)

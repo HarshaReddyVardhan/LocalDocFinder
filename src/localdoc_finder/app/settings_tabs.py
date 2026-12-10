@@ -32,7 +32,7 @@ from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.application.settings_schema import OptionSpec, editable_options
 from localdoc_finder.core.indexing_control import IndexingControl
 from localdoc_finder.core.models.benchmark import BenchKind, Verdict, judge
-from localdoc_finder.core.updates import DOWNLOADED_PERCENT, UpdateKind, UpdateOutcome
+from localdoc_finder.infrastructure.updates import DOWNLOADED_PERCENT, UpdateKind, UpdateOutcome
 
 KEY_PROMPT_TITLE = "API key"
 THEME_LABELS = {"system": "Follow Windows", "light": "Light", "dark": "Dark"}

@@ -28,8 +28,8 @@ from localdoc_finder.core.providers.base import (
     ProviderUnavailableError,
     Usage,
 )
-from localdoc_finder.core.secrets import scrub
 from localdoc_finder.domain.cloud_presets import EMBEDDING_MODEL_ID, ProviderPreset, preset_for
+from localdoc_finder.infrastructure.secrets import scrub
 
 logger = logging.getLogger(__name__)
 

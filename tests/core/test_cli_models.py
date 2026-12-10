@@ -6,8 +6,8 @@ from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder import cli
 from localdoc_finder.core import runtime
-from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.providers.ollama import OllamaProvider
+from localdoc_finder.domain.models.hardware import Hardware
 
 
 @pytest.fixture

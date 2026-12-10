@@ -21,11 +21,9 @@ from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import ExtractorSet
 from localdoc_finder.core.idle import IdleGate
 from localdoc_finder.core.indexer import BatchEmbedder, Indexer, Withhold
-from localdoc_finder.core.logging_setup import configure_logging
 from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.process import single_instance, stop_requested
 from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.providers.base import Interrupted, ProviderError
 from localdoc_finder.core.reconcile import reconcile
@@ -37,7 +35,9 @@ from localdoc_finder.core.store.sqlite import (
     INDEXING_PAUSED_KEY,
     StateDb,
 )
+from localdoc_finder.infrastructure.logging_setup import configure_logging
 from localdoc_finder.infrastructure.settings_io import load_settings
+from localdoc_finder.infrastructure.windows.process import single_instance, stop_requested
 
 logger = logging.getLogger("worker")
 

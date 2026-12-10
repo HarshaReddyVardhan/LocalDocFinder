@@ -21,9 +21,7 @@ from localdoc_finder.core.llm import (
     LlmGateway,
     NoChatModelError,
 )
-from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.models.residency import Placement, PlacementChoice
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.providers.base import (
@@ -43,6 +41,8 @@ from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.skills.base import PLACEMENT_KEY, SkillContext
 from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.domain.models.residency import Placement, PlacementChoice
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
 MODELS = {

@@ -36,10 +36,10 @@ from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.providers.base import ProviderError, ProviderUnavailableError
 from localdoc_finder.core.providers.cloud_embed import CloudEmbedder, EmbeddingBudgetError
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.secrets import MemoryKeyStore
 from localdoc_finder.core.skills.search import SearchSkill
 from localdoc_finder.core.store.lance import CHUNKS, DOCUMENTS, LanceStore, ModelMismatchError
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
+from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 from localdoc_finder.worker import WorkerOptions, WorkerParts, run_worker
 
 MODEL = "text-embedding-3-small"

@@ -17,9 +17,9 @@ from watchdog.events import (
 )
 
 from localdoc_finder import watcher
-from localdoc_finder.core import ollama_http
-from localdoc_finder.core.process import request_stop
 from localdoc_finder.core.store.sqlite import INDEXING_PAUSED_KEY
+from localdoc_finder.infrastructure.providers import ollama_http
+from localdoc_finder.infrastructure.windows.process import request_stop
 from localdoc_finder.watcher import ChangeHandler, Watcher, quick_reject
 
 DEBOUNCE = 30
@@ -788,7 +788,7 @@ class TestHelpers:
     def test_main_exits_when_already_running(
         self, env: Env, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from localdoc_finder.core.process import single_instance
+        from localdoc_finder.infrastructure.windows.process import single_instance
 
         monkeypatch.setattr(watcher, "load_settings", lambda: env.settings)
         monkeypatch.setattr(watcher, "configure_logging", lambda *_a, **_k: None)

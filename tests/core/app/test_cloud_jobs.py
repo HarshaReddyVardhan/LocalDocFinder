@@ -17,12 +17,12 @@ from localdoc_finder.app.models_panel import CHOICE_COLUMN, NOTE_COLUMN, PLACE_C
 from localdoc_finder.app.settings_controller import SettingsController
 from localdoc_finder.app.settings_window import SettingsWindow
 from localdoc_finder.application.settings import CloudProviderSettings, CloudSettings, SettingsError
-from localdoc_finder.core.models.hardware import Load
 from localdoc_finder.core.models.manager import ModelChangeError
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.secrets import MemoryKeyStore
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.domain.models.catalog import ROLE_EMBED
+from localdoc_finder.domain.models.hardware import Load
+from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 from localdoc_finder.infrastructure.settings_io import load_settings
 
 LOCAL_EMBEDDER = "qwen3-embedding:0.6b"

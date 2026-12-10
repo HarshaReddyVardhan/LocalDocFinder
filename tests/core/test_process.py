@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core.process import ENTRY_POINTS, self_command, single_instance
+from localdoc_finder.infrastructure.windows.process import (
+    ENTRY_POINTS,
+    self_command,
+    single_instance,
+)
 
 
 def test_second_holder_is_refused_until_released(tmp_path: Path) -> None:
@@ -61,7 +65,11 @@ def test_unknown_entry_point_is_rejected() -> None:
 
 
 def test_stop_request_round_trip_and_expiry(tmp_path: Path) -> None:
-    from localdoc_finder.core.process import clear_stop_request, request_stop, stop_requested
+    from localdoc_finder.infrastructure.windows.process import (
+        clear_stop_request,
+        request_stop,
+        stop_requested,
+    )
 
     assert not stop_requested(tmp_path)
     request_stop(tmp_path)

@@ -9,8 +9,8 @@ move chat to a cloud provider, and the plan says which of those would help.
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
-from localdoc_finder.core.models.fit import budget_mb
-from localdoc_finder.core.models.hardware import Hardware
+from localdoc_finder.domain.models.fit import budget_mb
+from localdoc_finder.domain.models.hardware import Hardware
 
 # Share of total VRAM our two models may fill together: the desktop, the browser and the CUDA
 # context of each loaded model need the rest.

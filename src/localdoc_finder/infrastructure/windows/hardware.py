@@ -1,29 +1,15 @@
 """Hardware probe: GPU/VRAM, RAM, CPU, power source and current load. Every probe degrades."""
 
 import logging
-from dataclasses import dataclass
 
 import psutil
+
+from localdoc_finder.domain.models.hardware import Hardware, Load
 
 logger = logging.getLogger(__name__)
 
 _MB = 1024 * 1024
 CPU_SAMPLE_SECONDS = 0.5  # psutil needs a window; a zero window reports 0% on first call
-
-
-@dataclass(frozen=True)
-class Hardware:
-    gpu_name: str | None
-    vram_total_mb: int
-    vram_free_mb: int
-    ram_total_mb: int
-    ram_free_mb: int
-    cpu_count: int
-    on_ac: bool
-
-    @property
-    def has_gpu(self) -> bool:
-        return self.gpu_name is not None
 
 
 def probe_gpu() -> tuple[str, int, int] | None:
@@ -43,14 +29,6 @@ def probe_gpu() -> tuple[str, int, int] | None:
     except Exception:  # NVML missing, no driver or no device: all mean "no usable GPU"
         logger.debug("hardware: no NVIDIA GPU available", exc_info=True)
         return None
-
-
-@dataclass(frozen=True)
-class Load:
-    """How busy the machine is right now, in percent."""
-
-    cpu_percent: float
-    gpu_percent: int | None  # None without a readable NVIDIA GPU
 
 
 def probe_gpu_busy() -> int | None:

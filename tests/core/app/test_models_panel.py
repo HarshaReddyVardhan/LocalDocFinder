@@ -30,9 +30,9 @@ from localdoc_finder.app.models_panel import (
     used_for_text,
 )
 from localdoc_finder.app.window import Mode, SearchWindow
-from localdoc_finder.core.models.hardware import Hardware, Load
 from localdoc_finder.core.models.registry import BETTER_OPTION, ModelRegistry
 from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.domain.models.hardware import Hardware, Load
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
 

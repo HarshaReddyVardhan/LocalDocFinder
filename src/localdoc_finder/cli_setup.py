@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 from localdoc_finder.application.features import FEATURES, enabled_features
 from localdoc_finder.application.settings import Settings
+from localdoc_finder.application.setup.plan import EXTRA_ROLES, SetupChoices
 from localdoc_finder.core.setup.flow import (
     SetupEvent,
     SetupOptions,
@@ -17,7 +18,6 @@ from localdoc_finder.core.setup.flow import (
     Stage,
 )
 from localdoc_finder.core.setup.ollama_install import OllamaState
-from localdoc_finder.core.setup.plan import EXTRA_ROLES, SetupChoices
 from localdoc_finder.core.setup.wiring import FlowBuilder, build_flow
 from localdoc_finder.core.store.sqlite import StateDb
 

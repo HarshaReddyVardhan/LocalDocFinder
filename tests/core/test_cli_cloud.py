@@ -10,7 +10,7 @@ from tests.core.conftest import Env
 from localdoc_finder import cli, cli_cloud
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.secrets import MemoryKeyStore
+from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 from localdoc_finder.infrastructure.settings_io import load_settings
 
 
@@ -288,7 +288,7 @@ class TestThroughTheMainCommand:
     def test_a_credential_store_failure_is_an_error_exit(
         self, env: Env, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        from localdoc_finder.core.secrets import KeyStoreError
+        from localdoc_finder.infrastructure.secrets import KeyStoreError
 
         class Broken:
             def get(self, provider: str) -> str | None:

@@ -1,7 +1,7 @@
 import pytest
 
-from localdoc_finder.core.models.hardware import Hardware
-from localdoc_finder.core.models.residency import (
+from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.domain.models.residency import (
     Placement,
     PlacementChoice,
     local_chat_fits,

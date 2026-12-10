@@ -4,10 +4,10 @@ import pytest
 
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.models.benchmark import BenchKind, BenchResult
-from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.setup import wiring
 from localdoc_finder.core.setup.flow import SetupFlow
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.models.hardware import Hardware
 
 
 def test_build_flow_wires_the_real_collaborators_without_touching_the_network(

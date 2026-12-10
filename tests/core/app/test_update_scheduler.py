@@ -9,7 +9,7 @@ from tests.core.app.test_models_panel import wait_for
 from localdoc_finder.app import main as app_main
 from localdoc_finder.app.update_scheduler import UpdateScheduler
 from localdoc_finder.core.store.sqlite import StateDb
-from localdoc_finder.core.updates import Updater
+from localdoc_finder.infrastructure.updates import Updater
 
 
 class FakeManager:

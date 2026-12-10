@@ -10,8 +10,8 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from localdoc_finder.core.process import self_command
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.infrastructure.windows.process import self_command
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ _SCRIPT_TIMEOUT_SECONDS = 60
 @dataclass(frozen=True)
 class AutostartTask:
     name: str
-    entry: str  # a ``localdoc_finder.core.process.ENTRY_POINTS`` name
+    entry: str  # a ``localdoc_finder.infrastructure.windows.process.ENTRY_POINTS`` name
 
 
 TASKS = (

@@ -230,7 +230,7 @@ def test_a_chosen_scope_without_folders_is_invalid() -> None:
 def test_fixed_drives_lists_only_internal_disks(monkeypatch: pytest.MonkeyPatch) -> None:
     from collections import namedtuple
 
-    from localdoc_finder.core import drives
+    from localdoc_finder.infrastructure.windows import drives
 
     part = namedtuple("part", "mountpoint opts")
     monkeypatch.setattr(
@@ -247,7 +247,7 @@ def test_fixed_drives_lists_only_internal_disks(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_fixed_drives_survives_a_listing_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdoc_finder.core import drives
+    from localdoc_finder.infrastructure.windows import drives
 
     def broken(all: bool) -> list[object]:  # psutil's parameter name
         raise OSError("no")

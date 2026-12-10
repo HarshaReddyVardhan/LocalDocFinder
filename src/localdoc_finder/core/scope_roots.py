@@ -14,9 +14,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from localdoc_finder.application.settings import ScopeSettings
-from localdoc_finder.core.drives import fixed_drives
 from localdoc_finder.core.scope import is_reparse_point
 from localdoc_finder.domain.scope.protection import SystemProtection
+from localdoc_finder.infrastructure.windows.drives import fixed_drives
 
 logger = logging.getLogger(__name__)
 

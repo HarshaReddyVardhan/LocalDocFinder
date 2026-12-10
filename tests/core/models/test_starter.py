@@ -1,9 +1,9 @@
 import pytest
 
-from localdoc_finder.core.models.fit import budget_mb, fits
-from localdoc_finder.core.models.hardware import Hardware
-from localdoc_finder.core.models.starter import pick_starter
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, load_catalog
+from localdoc_finder.domain.models.fit import budget_mb, fits
+from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.domain.models.starter import pick_starter
 
 
 def machine(vram_mb: int = 0, ram_mb: int = 32000) -> Hardware:

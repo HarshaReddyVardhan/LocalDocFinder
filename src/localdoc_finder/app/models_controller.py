@@ -14,11 +14,11 @@ from localdoc_finder.core.models.registry import (
     ReindexNotice,
     Report,
 )
-from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice
-from localdoc_finder.core.models.starter import StarterPick, pick_starter
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED
+from localdoc_finder.domain.models.residency import MemoryPlan, PlacementChoice
+from localdoc_finder.domain.models.starter import StarterPick, pick_starter
 from localdoc_finder.infrastructure.settings_io import load_settings, set_setting
 
 

@@ -21,7 +21,6 @@ from localdoc_finder.core.extractors.image import OllamaCaptioner
 from localdoc_finder.core.extractors.ocr import WindowsOcr
 from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.models.residency import PlacementChoice
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import DocTypeLookup, PrivacyFilter
 from localdoc_finder.core.providers.base import Embedder
@@ -35,7 +34,6 @@ from localdoc_finder.core.providers.ollama_rerank import LogprobReranker, build_
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.core.rerank import RERANKER_KEY
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.secrets import KeyringStore, KeyStore, KeyStoreError
 from localdoc_finder.core.skills.base import PLACEMENT_KEY, SkillContext
 from localdoc_finder.core.store.lance import LanceStore
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
@@ -45,7 +43,9 @@ from localdoc_finder.core.wiring import build_projects as build_projects  # noqa
 from localdoc_finder.core.wiring import build_scope as build_scope  # noqa: PLC0414
 from localdoc_finder.core.wiring import log_dir as log_dir  # noqa: PLC0414
 from localdoc_finder.domain.models.catalog import ROLE_RERANKER, load_catalog
+from localdoc_finder.domain.models.residency import PlacementChoice
 from localdoc_finder.domain.registry import Registry
+from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStore, KeyStoreError
 
 logger = logging.getLogger(__name__)
 

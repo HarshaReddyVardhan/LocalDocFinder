@@ -13,11 +13,11 @@ from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.health import month_start
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.secrets import KeyStore
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.cloud_presets import PRESETS
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLES
+from localdoc_finder.infrastructure.secrets import KeyStore
 from localdoc_finder.infrastructure.settings_io import set_setting
 
 POLICIES = ("local", "cloud", "auto")

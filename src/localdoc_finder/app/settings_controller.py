@@ -17,14 +17,14 @@ from localdoc_finder.core.lifecycle import (
 )
 from localdoc_finder.core.models.benchmark import BenchResult, load_results
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.secrets import KeyStore
 from localdoc_finder.core.store.sqlite import StateDb
-from localdoc_finder.core.updates import UpdateKind, UpdateOutcome, Updater
 from localdoc_finder.domain.cloud_presets import CUSTOM, PRESETS
 from localdoc_finder.domain.file_kinds import PRESET_CUSTOM, FileKind
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT, ROLES
 from localdoc_finder.domain.scope.protection import SystemProtection
+from localdoc_finder.infrastructure.secrets import KeyStore
 from localdoc_finder.infrastructure.settings_io import load_settings, set_setting, set_settings
+from localdoc_finder.infrastructure.updates import UpdateKind, UpdateOutcome, Updater
 
 PACKAGE_NAME = "localdoc-finder"
 NO_UPDATES = "Updates are not available in this build."

@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from localdoc_finder import cli
-from localdoc_finder.core import autostart
-from localdoc_finder.core.autostart import (
+from localdoc_finder.infrastructure.windows import autostart
+from localdoc_finder.infrastructure.windows.autostart import (
     TASKS,
     Autostart,
     AutostartError,

@@ -14,6 +14,13 @@ from pathlib import Path
 from typing import Protocol
 
 from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.setup.plan import (
+    DISK_HEADROOM_MB,
+    SetupChoices,
+    SetupPlan,
+    has_enough_disk,
+    plan_setup,
+)
 from localdoc_finder.core.models.benchmark import (
     BenchmarkError,
     BenchResult,
@@ -21,7 +28,6 @@ from localdoc_finder.core.models.benchmark import (
     judge,
     record_result,
 )
-from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.providers.base import ModelInfo, ProviderError, PullProgress
 from localdoc_finder.core.setup.ollama_install import (
     INSTALLED_SIZE_MB,
@@ -30,16 +36,10 @@ from localdoc_finder.core.setup.ollama_install import (
     OllamaSetupError,
     OllamaState,
 )
-from localdoc_finder.core.setup.plan import (
-    DISK_HEADROOM_MB,
-    SetupChoices,
-    SetupPlan,
-    has_enough_disk,
-    plan_setup,
-)
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
+from localdoc_finder.domain.models.hardware import Hardware
 from localdoc_finder.infrastructure.settings_io import set_setting, set_settings
 
 logger = logging.getLogger(__name__)

@@ -10,6 +10,7 @@ import threading
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from localdoc_finder.application.settings import Settings
+from localdoc_finder.application.setup.plan import SetupChoices, SetupPlanError
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.setup.flow import (
     EnvironmentProbe,
@@ -21,7 +22,6 @@ from localdoc_finder.core.setup.flow import (
     SlowOffer,
 )
 from localdoc_finder.core.setup.ollama_install import OllamaState
-from localdoc_finder.core.setup.plan import SetupChoices, SetupPlanError
 from localdoc_finder.core.setup.wiring import FlowBuilder
 from localdoc_finder.core.store.sqlite import StateDb
 

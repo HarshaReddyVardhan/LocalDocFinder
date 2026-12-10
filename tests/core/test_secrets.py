@@ -3,8 +3,13 @@ import pytest
 from keyring.backend import KeyringBackend
 from keyring.errors import KeyringError, PasswordDeleteError
 
-from localdoc_finder.core import secrets
-from localdoc_finder.core.secrets import KeyringStore, KeyStoreError, MemoryKeyStore, scrub
+from localdoc_finder.infrastructure import secrets
+from localdoc_finder.infrastructure.secrets import (
+    KeyringStore,
+    KeyStoreError,
+    MemoryKeyStore,
+    scrub,
+)
 
 
 class InMemoryBackend(KeyringBackend):

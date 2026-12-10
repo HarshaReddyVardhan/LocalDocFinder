@@ -13,10 +13,14 @@ from typing import Protocol
 
 import psutil
 
-from localdoc_finder.core.autostart import Autostart
-from localdoc_finder.core.process import clear_stop_request, request_stop, self_command
 from localdoc_finder.core.store.sqlite import STATE_FILENAME
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.infrastructure.windows.autostart import Autostart
+from localdoc_finder.infrastructure.windows.process import (
+    clear_stop_request,
+    request_stop,
+    self_command,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +173,7 @@ def after_install(autostart: Autostart, enabled: Callable[[], bool]) -> None:
 
 def stop_everything() -> None:
     """Stop our other processes the polite way and free the GPU; used by the install hooks."""
-    from localdoc_finder.core.ollama_http import unload_model
+    from localdoc_finder.infrastructure.providers.ollama_http import unload_model
     from localdoc_finder.infrastructure.settings_io import load_settings
 
     settings = load_settings()

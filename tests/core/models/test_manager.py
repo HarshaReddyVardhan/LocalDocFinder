@@ -5,13 +5,13 @@ import pytest
 from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder.application.settings import EmbeddingSettings
-from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.manager import ModelChangeError, ModelManager
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.base import PullProgress
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.domain.models.hardware import Hardware
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
 

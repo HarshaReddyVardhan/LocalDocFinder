@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
-from localdoc_finder.core.updates import UpdateKind, UpdateOutcome, Updater
+from localdoc_finder.infrastructure.updates import UpdateKind, UpdateOutcome, Updater
 
 logger = logging.getLogger(__name__)
 

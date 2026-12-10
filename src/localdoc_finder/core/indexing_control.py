@@ -13,9 +13,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from localdoc_finder.core.process import clear_stop_request, request_stop, single_instance
 from localdoc_finder.core.store.lance import reset_index
 from localdoc_finder.core.store.sqlite import INDEXING_PAUSED_KEY, StateDb
+from localdoc_finder.infrastructure.windows.process import (
+    clear_stop_request,
+    request_stop,
+    single_instance,
+)
 
 logger = logging.getLogger(__name__)
 

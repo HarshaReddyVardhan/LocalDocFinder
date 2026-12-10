@@ -13,14 +13,6 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from localdoc_finder.application.settings import embedding_identity
-from localdoc_finder.core.models.fit import budget_mb, fits
-from localdoc_finder.core.models.hardware import Hardware, probe_hardware
-from localdoc_finder.core.models.residency import (
-    MemoryPlan,
-    PlacementChoice,
-    local_chat_fits,
-    plan_memory,
-)
 from localdoc_finder.core.providers.base import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
@@ -37,6 +29,15 @@ from localdoc_finder.domain.models.catalog import (
     ROLES,
     Catalog,
 )
+from localdoc_finder.domain.models.fit import budget_mb, fits
+from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.domain.models.residency import (
+    MemoryPlan,
+    PlacementChoice,
+    local_chat_fits,
+    plan_memory,
+)
+from localdoc_finder.infrastructure.windows.hardware import probe_hardware
 
 logger = logging.getLogger(__name__)
 

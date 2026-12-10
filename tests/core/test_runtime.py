@@ -15,9 +15,9 @@ from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.secrets import MemoryKeyStore
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 
 
 def make_settings(tmp_path: Path, **kw: object) -> Settings:
@@ -143,7 +143,7 @@ class TestCloudWiring:
     def test_a_stored_key_enables_the_cloud_provider_but_consent_is_still_needed(
         self, tmp_path: Path
     ) -> None:
-        from localdoc_finder.core.secrets import MemoryKeyStore
+        from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 
         settings = self.cloud_settings(tmp_path)
         with StateDb(settings.storage.data_dir) as state:
@@ -174,7 +174,7 @@ class TestCloudWiring:
             assert ctx.consent is consent
 
     def test_a_missing_or_unreadable_key_keeps_everything_local(self, tmp_path: Path) -> None:
-        from localdoc_finder.core.secrets import KeyStoreError, MemoryKeyStore
+        from localdoc_finder.infrastructure.secrets import KeyStoreError, MemoryKeyStore
 
         settings = self.cloud_settings(tmp_path)
 
@@ -193,7 +193,7 @@ class TestCloudWiring:
     def test_the_skill_context_routes_through_the_cloud_router(self, tmp_path: Path) -> None:
         from localdoc_finder.core.llm import LlmGateway
         from localdoc_finder.core.privacy.policy import PrivacyFilter
-        from localdoc_finder.core.secrets import MemoryKeyStore
+        from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 
         settings = self.cloud_settings(tmp_path)
         with StateDb(settings.storage.data_dir) as state:

@@ -170,7 +170,7 @@ class TestNoCloud:
             StorageSettings,
         )
         from localdoc_finder.core import runtime
-        from localdoc_finder.core.secrets import MemoryKeyStore
+        from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 
         settings = Settings(
             storage=StorageSettings(data_dir=env.data_dir),

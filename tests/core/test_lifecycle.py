@@ -5,8 +5,8 @@ import psutil
 import pytest
 
 from localdoc_finder.core import lifecycle
-from localdoc_finder.core.autostart import Autostart
 from localdoc_finder.core.store.sqlite import STATE_FILENAME
+from localdoc_finder.infrastructure.windows.autostart import Autostart
 
 
 class FakeProcess:

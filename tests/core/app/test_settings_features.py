@@ -10,8 +10,8 @@ from localdoc_finder.app.settings_features import FeaturesTab
 from localdoc_finder.application.features import enabled_features
 from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.core.models.manager import ProgressCallback
-from localdoc_finder.core.models.starter import StarterPick
 from localdoc_finder.core.providers.base import ProviderError, PullProgress
+from localdoc_finder.domain.models.starter import StarterPick
 
 PICK = StarterPick("chat", "qwen3.5:9b", "fits your 8192 MB of VRAM", 6100, "qwen3:8b")
 

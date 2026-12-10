@@ -320,7 +320,7 @@ class TestCli:
         assert settings.storage.data_dir == data_dir  # type: ignore[attr-defined]
 
     def test_second_worker_exits_quietly(self, env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
-        from localdoc_finder.core.process import single_instance
+        from localdoc_finder.infrastructure.windows.process import single_instance
 
         monkeypatch.setattr(worker, "load_settings", lambda: env.settings)
         monkeypatch.setattr(worker, "configure_logging", lambda *_a, **_k: None)
@@ -380,7 +380,7 @@ class TestCli:
 
 
 def test_a_stop_request_ends_the_run_and_still_unloads(env: Env) -> None:
-    from localdoc_finder.core.process import clear_stop_request, request_stop
+    from localdoc_finder.infrastructure.windows.process import clear_stop_request, request_stop
 
     env.state.enqueue(write(env, "s.txt", "stop me " * 40), delay=0)
     unload = Unloader()
