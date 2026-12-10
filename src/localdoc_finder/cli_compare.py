@@ -12,10 +12,10 @@ from collections.abc import Callable
 
 from pydantic import ValidationError
 
+from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.core import runtime
 from localdoc_finder.core.llm import ChatBlockedError, NoChatModelError
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.skills.compare import (
     CompareError,
     CompareInput,
@@ -23,7 +23,7 @@ from localdoc_finder.core.skills.compare import (
     CompareSource,
     Progress,
 )
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 EXIT_OK = 0
 EXIT_ERROR = 1

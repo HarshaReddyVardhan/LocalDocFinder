@@ -8,6 +8,13 @@ import pytest
 from tests.core.conftest import Chat, Env, Power
 from tests.core.fakes import FakeCloudInner
 
+from localdoc_finder.application.ports.providers import (
+    ChatChunk,
+    Message,
+    ModelInfo,
+    ProviderUnavailableError,
+    Usage,
+)
 from localdoc_finder.application.settings import (
     CloudProviderSettings,
     CloudSettings,
@@ -22,13 +29,6 @@ from localdoc_finder.core.cloud import (
 )
 from localdoc_finder.core.llm import ChatBlockedError
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.providers.base import (
-    ChatChunk,
-    Message,
-    ModelInfo,
-    ProviderUnavailableError,
-    Usage,
-)
 
 KEY_TEXT = "Passport No: K1234567 and SSN 123-45-6789"
 

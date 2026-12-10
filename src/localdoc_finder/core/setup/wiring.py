@@ -6,6 +6,7 @@ The CLI and the app's setup wizard both use this; tests inject their own builder
 from collections.abc import Callable
 from typing import Protocol
 
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.core import runtime
 from localdoc_finder.core.models.benchmark import BenchResult, bench_chat, bench_embed
@@ -13,7 +14,6 @@ from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.setup.flow import SetupEvent, SetupFlow, SlowOffer
 from localdoc_finder.core.setup.ollama_install import OllamaSetup
 from localdoc_finder.core.setup.windows_ollama import WindowsOllamaSystem
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.infrastructure.windows.hardware import probe_hardware
 
@@ -22,7 +22,7 @@ class FlowBuilder(Protocol):
     def __call__(
         self,
         settings: Settings,
-        state: StateDb,
+        state: StateStore,
         progress: Callable[[SetupEvent], None],
         accept_downgrade: Callable[[SlowOffer], bool],
     ) -> SetupFlow: ...
@@ -30,7 +30,7 @@ class FlowBuilder(Protocol):
 
 def build_flow(
     settings: Settings,
-    state: StateDb,
+    state: StateStore,
     progress: Callable[[SetupEvent], None],
     accept_downgrade: Callable[[SlowOffer], bool],
 ) -> SetupFlow:

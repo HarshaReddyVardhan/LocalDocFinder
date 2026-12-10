@@ -5,8 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core.store import sqlite as sq
-from localdoc_finder.core.store.sqlite import FAILED_HASH, ManifestEntry, StateDb
+from localdoc_finder.application.ports.store import (
+    FAILED_HASH,
+    STATE_FILENAME,
+    ManifestEntry,
+    StateError,
+)
+from localdoc_finder.infrastructure.store import sqlite as sq
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 
 class FakeClock:
@@ -31,7 +37,7 @@ def db(tmp_path: Path, clock: FakeClock) -> StateDb:
 def test_schema_version_is_stamped(tmp_path: Path) -> None:
     with StateDb(tmp_path):
         pass
-    raw = sqlite3.connect(tmp_path / sq.STATE_FILENAME)
+    raw = sqlite3.connect(tmp_path / STATE_FILENAME)
     assert raw.execute("PRAGMA user_version").fetchone()[0] == sq.SCHEMA_VERSION
     raw.close()
 
@@ -46,10 +52,10 @@ def test_reopen_keeps_data(tmp_path: Path) -> None:
 def test_newer_schema_is_refused(tmp_path: Path) -> None:
     with StateDb(tmp_path):
         pass
-    raw = sqlite3.connect(tmp_path / sq.STATE_FILENAME)
+    raw = sqlite3.connect(tmp_path / STATE_FILENAME)
     raw.execute(f"PRAGMA user_version={sq.SCHEMA_VERSION + 1}")
     raw.close()
-    with pytest.raises(sq.StateError):
+    with pytest.raises(StateError):
         StateDb(tmp_path)
 
 
@@ -64,7 +70,7 @@ def test_migrations_run_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(sq, "SCHEMA_VERSION", sq.SCHEMA_VERSION + 1)
     with StateDb(tmp_path) as upgraded:
         assert upgraded._one("SELECT COUNT(*) FROM extra") == (0,)
-    raw = sqlite3.connect(tmp_path / sq.STATE_FILENAME)
+    raw = sqlite3.connect(tmp_path / STATE_FILENAME)
     assert raw.execute("PRAGMA user_version").fetchone()[0] == sq.SCHEMA_VERSION
     raw.close()
 
@@ -248,7 +254,7 @@ class TestQueue:
         assert db.queue_size() == 0  # it left the queue
         entry = db.manifest_get(path)
         assert entry is not None
-        assert entry.content_hash == sq.FAILED_HASH  # remembered as seen, until it changes
+        assert entry.content_hash == FAILED_HASH  # remembered as seen, until it changes
         assert (entry.mtime_ns, entry.size) == (target.stat().st_mtime_ns, 10)
         db.enqueue(path)  # an explicit re-queue (the file changed) gets a fresh set of attempts
         assert db.claim(1)

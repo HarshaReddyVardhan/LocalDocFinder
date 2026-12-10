@@ -12,15 +12,15 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from localdoc_finder.application.settings import embedding_identity
-from localdoc_finder.core.providers.base import (
+from localdoc_finder.application.ports.providers import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
     CAP_VISION,
     ModelInfo,
     ProviderError,
 )
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.application.ports.store import StateStore
+from localdoc_finder.application.settings import embedding_identity
 from localdoc_finder.domain.models.catalog import (
     ROLE_CAPTION,
     ROLE_CHAT,
@@ -118,7 +118,7 @@ class ModelRegistry:
         self,
         catalog: Catalog,
         providers: Sequence[Discoverable],
-        state: StateDb | None = None,
+        state: StateStore | None = None,
         *,
         hardware_probe: Callable[[], Hardware] = probe_hardware,
         overrides: Mapping[str, str] | None = None,

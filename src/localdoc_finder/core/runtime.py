@@ -12,6 +12,8 @@ from typing import Any
 
 import numpy as np
 
+from localdoc_finder.application.ports.providers import Embedder
+from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY, StateStore
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.cloud import CloudChatProvider, CloudConsent, CloudRouter
 from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS, build_prototypes
@@ -23,7 +25,6 @@ from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import DocTypeLookup, PrivacyFilter
-from localdoc_finder.core.providers.base import Embedder
 from localdoc_finder.core.providers.cloud_embed import (
     CloudEmbedder,
     EmbeddingBackend,
@@ -35,8 +36,6 @@ from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvide
 from localdoc_finder.core.rerank import RERANKER_KEY
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.skills.base import PLACEMENT_KEY, SkillContext
-from localdoc_finder.core.store.lance import LanceStore
-from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
 from localdoc_finder.core.wiring import LOGS_DIRNAME as LOGS_DIRNAME  # noqa: PLC0414
 from localdoc_finder.core.wiring import THUMBS_DIRNAME as THUMBS_DIRNAME  # noqa: PLC0414
 from localdoc_finder.core.wiring import build_projects as build_projects  # noqa: PLC0414
@@ -46,6 +45,7 @@ from localdoc_finder.domain.models.catalog import ROLE_RERANKER, load_catalog
 from localdoc_finder.domain.models.residency import PlacementChoice
 from localdoc_finder.domain.registry import Registry
 from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStore, KeyStoreError
+from localdoc_finder.infrastructure.store.lance import LanceStore
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ class EmbedderParts:
     """What an embedder factory may need."""
 
     settings: Settings
-    state: StateDb
+    state: StateStore
     keys: KeyStore | None
     privacy: PrivacyFilter | None
     local: OllamaProvider | None
@@ -141,7 +141,7 @@ def _offline_embedder(parts: EmbedderParts) -> Embedder:
 
 def build_embedder(
     settings: Settings,
-    state: StateDb,
+    state: StateStore,
     keys: KeyStore | None = None,
     *,
     privacy: PrivacyFilter | None = None,
@@ -189,7 +189,7 @@ def build_extractors(
     return ExtractorSet(ctx)
 
 
-def open_store(settings: Settings, state: StateDb, embedder: Embedder) -> LanceStore:
+def open_store(settings: Settings, state: StateStore, embedder: Embedder) -> LanceStore:
     """Open the vector store, probing the embedding dimension only when the embedder changed."""
     model = settings.embedding.identity
     stored_model, stored_dim = state.get_meta("model_id"), state.get_meta("dim")
@@ -208,12 +208,12 @@ def open_store(settings: Settings, state: StateDb, embedder: Embedder) -> LanceS
     return store
 
 
-def open_read_only_store(settings: Settings, state: StateDb) -> LanceStore:
+def open_read_only_store(settings: Settings, state: StateStore) -> LanceStore:
     """Store for searching: opens whatever tables exist, never creates or wipes anything."""
     return LanceStore(settings.storage.data_dir, state, settings.embedding.identity, dim=None)
 
 
-def load_prototypes(state: StateDb, embedder: Embedder) -> dict[str, np.ndarray]:
+def load_prototypes(state: StateStore, embedder: Embedder) -> dict[str, np.ndarray]:
     """Doctype prototype vectors, cached per embedder so they are embedded once."""
     model = embedder.identity
     cached = state.get_meta(_PROTOTYPES_KEY)
@@ -230,7 +230,7 @@ def load_prototypes(state: StateDb, embedder: Embedder) -> dict[str, np.ndarray]
 
 
 def build_model_registry(
-    settings: Settings, state: StateDb, provider: OllamaProvider
+    settings: Settings, state: StateStore, provider: OllamaProvider
 ) -> ModelRegistry:
     return ModelRegistry(
         load_catalog(settings.storage.data_dir),
@@ -255,7 +255,7 @@ class CloudContext:
 
 def build_cloud(
     settings: Settings,
-    state: StateDb,
+    state: StateStore,
     scope: ScopePolicy,
     registry: ModelRegistry,
     keys: KeyStore | None = None,
@@ -303,7 +303,7 @@ def build_reranker(settings: Settings, registry: ModelRegistry) -> LogprobRerank
 
 def build_skill_context(
     settings: Settings,
-    state: StateDb,
+    state: StateStore,
     fullscreen: Callable[[], bool] = lambda: False,
     keys: KeyStore | None = None,
     *,

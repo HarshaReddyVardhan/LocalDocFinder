@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 from tests.core.conftest import Env, Power
 
-from localdoc_finder.core.providers.base import ProviderError
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import IndexRebuildingError
 from localdoc_finder.core.skills import search as search_mod
 from localdoc_finder.core.skills.base import SKILLS, SkillContext, create_skill, load_skills
 from localdoc_finder.core.skills.search import (
@@ -13,7 +14,6 @@ from localdoc_finder.core.skills.search import (
     SearchSkill,
     parse_query,
 )
-from localdoc_finder.core.store.lance import IndexRebuildingError
 from localdoc_finder.domain import hooks
 from localdoc_finder.domain.hooks import QueryRan
 

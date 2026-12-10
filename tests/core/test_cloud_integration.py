@@ -4,13 +4,13 @@ from typing import Any
 import pytest
 from tests.core.conftest import Chat, CloudRig, Env
 
+from localdoc_finder.application.ports.providers import ProviderUnavailableError
+from localdoc_finder.application.ports.store import sql_quote
 from localdoc_finder.core.llm import ChatBlockedError
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.providers.base import ProviderUnavailableError
 from localdoc_finder.core.skills.ask import AskInput, AskSkill
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.chat import ChatInput, ChatSkill
-from localdoc_finder.core.store.lance import sql_quote
 
 # Local chosen for every reasoning role: unset routing means cloud once a provider is active.
 ALL_LOCAL = {"chat": "local", "code_chat": "local"}

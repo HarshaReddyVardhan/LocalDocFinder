@@ -26,8 +26,8 @@ from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.skills.ask import AskSkill, gateway_of, privacy_of
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.privacy.mask import mask_sensitive
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 logger = logging.getLogger(__name__)
 

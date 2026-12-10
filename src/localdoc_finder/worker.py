@@ -15,6 +15,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from localdoc_finder.application.ports.providers import Interrupted, ProviderError
+from localdoc_finder.application.ports.store import (
+    CHAT_LOCK,
+    EMBEDDER_APPROVED_KEY,
+    INDEXING_PAUSED_KEY,
+    IndexSchemaError,
+    ModelMismatchError,
+    StateStore,
+    VectorStore,
+)
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
@@ -25,18 +35,11 @@ from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.providers.base import Interrupted, ProviderError
 from localdoc_finder.core.reconcile import reconcile
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.store.lance import IndexSchemaError, LanceStore, ModelMismatchError
-from localdoc_finder.core.store.sqlite import (
-    CHAT_LOCK,
-    EMBEDDER_APPROVED_KEY,
-    INDEXING_PAUSED_KEY,
-    StateDb,
-)
 from localdoc_finder.infrastructure.logging_setup import configure_logging
 from localdoc_finder.infrastructure.settings_io import load_settings
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.windows.process import single_instance, stop_requested
 
 logger = logging.getLogger("worker")
@@ -69,8 +72,8 @@ class WorkerParts:
     """Everything ``run_worker`` needs; built for real by ``main`` and faked in tests."""
 
     settings: Settings
-    state: StateDb
-    store: LanceStore
+    state: StateStore
+    store: VectorStore
     embedder: BatchEmbedder
     extractors: ExtractorSet
     projects: Projects
@@ -190,7 +193,7 @@ def _drain(
     return EXIT_OK
 
 
-def build_gate(settings: Settings, state: StateDb) -> IdleGate:
+def build_gate(settings: Settings, state: StateStore) -> IdleGate:
     """Power and idle checks; cheap, and built before anything touches the model server."""
     return IdleGate(
         PowerGate(settings.power),
@@ -199,7 +202,7 @@ def build_gate(settings: Settings, state: StateDb) -> IdleGate:
     )
 
 
-def build_parts(settings: Settings, state: StateDb, gate: WorkerGate) -> WorkerParts:
+def build_parts(settings: Settings, state: StateStore, gate: WorkerGate) -> WorkerParts:
     """Wire the real collaborators. May use the model server, so call it after the gate passes."""
     scope = runtime.build_scope(settings)
     provider = runtime.build_provider(settings)  # chat and captions are always local
@@ -278,7 +281,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             state.close()
 
 
-def _run(settings: Settings, state: StateDb, args: argparse.Namespace) -> int:
+def _run(settings: Settings, state: StateStore, args: argparse.Namespace) -> int:
     gate = build_gate(settings, state)
     ok, why = gate.worker_may_continue(args.allow_battery, respect_activity=False)
     if not ok:  # decided before the model server is touched, so a refusal never loads the GPU

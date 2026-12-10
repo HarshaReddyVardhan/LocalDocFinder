@@ -5,15 +5,10 @@ import pytest
 from PIL import Image
 from tests.core.conftest import Env, Power
 
-from localdoc_finder.core.providers.base import ProviderError
-from localdoc_finder.core.retrieval import (
-    Candidate,
-    fts_terms,
-    hybrid_candidates,
-    query_keywords,
-)
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import CHUNKS, DOCUMENTS
+from localdoc_finder.core.retrieval import Candidate, fts_terms, hybrid_candidates, query_keywords
 from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.store.lance import CHUNKS, DOCUMENTS
 
 COLUMNS = ["path", "chunk_hash", "text"]
 

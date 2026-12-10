@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from localdoc_finder.application.ports.providers import Message
 from localdoc_finder.application.settings import ChatSettings
 from localdoc_finder.core.extractors.base import KIND_OUTLINE
-from localdoc_finder.core.providers.base import Message
 from localdoc_finder.core.retrieval import Candidate
 from localdoc_finder.domain.prompts.prompt_safety import Fence, fence_for
 from localdoc_finder.domain.prompts.tokens import estimate_tokens, fit_to_budget

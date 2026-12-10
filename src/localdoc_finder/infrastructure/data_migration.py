@@ -9,7 +9,7 @@ import logging
 import shutil
 from pathlib import Path
 
-from localdoc_finder.core.store.sqlite import STATE_FILENAME
+from localdoc_finder.application.ports.store import STATE_FILENAME
 
 logger = logging.getLogger(__name__)
 

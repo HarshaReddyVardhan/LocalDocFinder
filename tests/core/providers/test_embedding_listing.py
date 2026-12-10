@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from tests.core.providers.cloud_fakes import FakeCloudClient, make_backend
 
-from localdoc_finder.core.providers.base import CAP_COMPLETION, CAP_EMBEDDING
+from localdoc_finder.application.ports.providers import CAP_COMPLETION, CAP_EMBEDDING
 from localdoc_finder.domain.cloud_presets import EMBEDDING_MODEL_ID, PRESETS
 
 

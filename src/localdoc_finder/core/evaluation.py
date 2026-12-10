@@ -30,6 +30,8 @@ from typing import Any, Protocol
 import numpy as np
 import yaml
 
+from localdoc_finder.application.ports.providers import EmbedKind, Message, ProviderError
+from localdoc_finder.application.ports.store import CHUNKS, QueueItem, StateStore, VectorStore
 from localdoc_finder.application.settings import PowerSettings, SearchSettings, Settings
 from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet, NullOcr, OcrEngine
@@ -37,18 +39,17 @@ from localdoc_finder.core.indexer import Indexer
 from localdoc_finder.core.llm import ChatBlockedError, LlmGateway, NoChatModelError
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.providers.base import EmbedKind, Message, ProviderError
 from localdoc_finder.core.rag import Source, format_sources
 from localdoc_finder.core.rerank import RERANKER_KEY, Reranker
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.skills.ask import AskSkill
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill
-from localdoc_finder.core.store.lance import CHUNKS, LanceStore
-from localdoc_finder.core.store.sqlite import QueueItem, StateDb
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
 from localdoc_finder.domain.prompts.prompt_safety import fence_for
+from localdoc_finder.infrastructure.store.lance import LanceStore
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 logger = logging.getLogger(__name__)
 
@@ -510,8 +511,8 @@ def faithfulness_of(verdict: object) -> float | None:
 
 
 # ---------------------------------------------------------------------- harness
-GatewayFactory = Callable[[StateDb, PowerGate], LlmGateway]
-RerankerFactory = Callable[[StateDb], Reranker | None]
+GatewayFactory = Callable[[StateStore, PowerGate], LlmGateway]
+RerankerFactory = Callable[[StateStore], Reranker | None]
 
 
 @dataclass
@@ -601,8 +602,8 @@ class Evaluator:
     def _index(
         self,
         spec: EvalSpec,
-        state: StateDb,
-        store: LanceStore,
+        state: StateStore,
+        store: VectorStore,
         embedder: EvalEmbedder,
         model: str,
     ) -> tuple[int, float]:
@@ -640,8 +641,8 @@ class Evaluator:
     def _score(
         self,
         spec: EvalSpec,
-        state: StateDb,
-        store: LanceStore,
+        state: StateStore,
+        store: VectorStore,
         embedder: EvalEmbedder,
         result: ModelResult,
     ) -> None:
@@ -722,7 +723,7 @@ class Evaluator:
         embedding = self._settings.embedding.model_copy(update={"model": model, "provider": None})
         return self._settings.model_copy(update={"embedding": embedding})
 
-    def _vector_leg(self, store: LanceStore, embedder: EvalEmbedder, text: str) -> _VectorRun:
+    def _vector_leg(self, store: VectorStore, embedder: EvalEmbedder, text: str) -> _VectorRun:
         vector = embedder.embed([text], kind="query")[0]
         cfg = self._settings.search
         rows = store.vector_search(

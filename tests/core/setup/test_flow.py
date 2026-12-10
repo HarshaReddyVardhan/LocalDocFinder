@@ -4,9 +4,9 @@ import pytest
 from tests.core.setup.fakes import Harness
 
 from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.setup.plan import SetupChoices
 from localdoc_finder.core.models.benchmark import BenchKind, BenchmarkError, load_results
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.setup.flow import (
     SETUP_COMPLETED_KEY,
     SetupCancelled,

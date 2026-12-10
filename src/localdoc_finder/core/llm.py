@@ -18,10 +18,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
-from localdoc_finder.application.settings import ChatSettings
-from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.providers.base import (
+from localdoc_finder.application.ports.providers import (
     ChatChunk,
     ChatOptions,
     ChatProvider,
@@ -31,8 +28,11 @@ from localdoc_finder.core.providers.base import (
     ProviderError,
     Usage,
 )
+from localdoc_finder.application.ports.store import CHAT_LOCK, StateStore
+from localdoc_finder.application.settings import ChatSettings
+from localdoc_finder.core.models.registry import ModelRegistry
+from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
 from localdoc_finder.domain.models.residency import MemoryPlan, Placement, PlacementChoice
@@ -94,7 +94,7 @@ class LlmGateway:
         settings: ChatSettings,
         registry: ModelRegistry,
         local: OllamaProvider,
-        state: StateDb,
+        state: StateStore,
         power: PowerGate,
         *,
         clock: Callable[[], float] = time.monotonic,

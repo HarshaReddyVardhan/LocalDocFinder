@@ -5,10 +5,22 @@ from typing import Any, ClassVar
 import numpy as np
 import pytest
 
-from localdoc_finder.core.store import lance as lc
-from localdoc_finder.core.store.lance import LanceStore, sql_quote
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.application.ports.store import (
+    CHUNK_COLUMNS,
+    CHUNK_VECTOR,
+    CHUNKS,
+    DOCUMENTS,
+    LANCE_DIRNAME,
+    SCHEMA_VERSION_KEY,
+    IndexRebuildingError,
+    IndexSchemaError,
+    ModelMismatchError,
+    sql_quote,
+)
 from localdoc_finder.domain.ranking.search_columns import content_chars, file_name, search_text
+from localdoc_finder.infrastructure.store import lance as lc
+from localdoc_finder.infrastructure.store.lance import LanceStore
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 DIM = 4
 
@@ -66,7 +78,7 @@ def test_sql_quote_escapes() -> None:
 
 def test_creates_both_tables_and_records_model(store: LanceStore, state: StateDb) -> None:
     assert store.count() == 0
-    assert store.count(lc.DOCUMENTS) == 0
+    assert store.count(DOCUMENTS) == 0
     assert state.get_meta("model_id") == "m1"
     assert state.get_meta("dim") == str(DIM)
 
@@ -78,7 +90,7 @@ def test_replace_and_count(store: LanceStore) -> None:
     assert store.count() == 2
     store.replace_rows(["a.py"], [chunk("a.py", "three", [0, 0, 1, 0])])
     assert store.count() == 1
-    assert {r["chunk_hash"] for r in store.scan(lc.CHUNKS, ["chunk_hash"])} == {"h-three"}
+    assert {r["chunk_hash"] for r in store.scan(CHUNKS, ["chunk_hash"])} == {"h-three"}
 
 
 def test_vectors_are_reused_by_hash(store: LanceStore) -> None:
@@ -93,12 +105,10 @@ def test_vector_search_ranks_nearest_first(store: LanceStore) -> None:
         ["a.py", "b.py"],
         [chunk("a.py", "alpha", [1, 0, 0, 0]), chunk("b.py", "beta", [0, 1, 0, 0])],
     )
-    rows = store.vector_search(
-        lc.CHUNKS, np.asarray([0.9, 0.1, 0, 0], np.float32), ["path"], limit=2
-    )
+    rows = store.vector_search(CHUNKS, np.asarray([0.9, 0.1, 0, 0], np.float32), ["path"], limit=2)
     assert [r["path"] for r in rows] == ["a.py", "b.py"]
     filtered = store.vector_search(
-        lc.CHUNKS, np.asarray([1, 0, 0, 0], np.float32), ["path"], where="path = 'b.py'"
+        CHUNKS, np.asarray([1, 0, 0, 0], np.float32), ["path"], where="path = 'b.py'"
     )
     assert [r["path"] for r in filtered] == ["b.py"]
 
@@ -112,7 +122,7 @@ def test_fts_search_finds_exact_identifier(store: LanceStore) -> None:
         ],
     )
     store.maintain()  # makes new rows visible to the FTS index
-    rows = store.fts_search(lc.CHUNKS, "charge_card", ["path"])
+    rows = store.fts_search(CHUNKS, "charge_card", ["path"])
     assert [r["path"] for r in rows] == ["a.py"]
 
 
@@ -121,15 +131,15 @@ def test_scan_with_filter(store: LanceStore) -> None:
         ["a.py", "b.py"],
         [chunk("a.py", "x", [1, 0, 0, 0], kind="doc"), chunk("b.py", "y", [0, 1, 0, 0])],
     )
-    assert [r["path"] for r in store.scan(lc.CHUNKS, ["path"], "kind = 'doc'")] == ["a.py"]
-    assert len(store.scan(lc.CHUNKS, ["path"])) == 2
+    assert [r["path"] for r in store.scan(CHUNKS, ["path"], "kind = 'doc'")] == ["a.py"]
+    assert len(store.scan(CHUNKS, ["path"])) == 2
 
 
 def test_documents_roundtrip_and_delete_paths(store: LanceStore) -> None:
     store.replace_documents(["r.pdf"], [document("r.pdf", "python developer", [1, 0, 0, 0])])
     store.replace_rows(["r.pdf"], [chunk("r.pdf", "python developer", [1, 0, 0, 0])])
     rows = store.vector_search(
-        lc.DOCUMENTS,
+        DOCUMENTS,
         np.asarray([1, 0, 0, 0], np.float32),
         ["path", "doc_type"],
         "doc_type = 'resume'",
@@ -137,7 +147,7 @@ def test_documents_roundtrip_and_delete_paths(store: LanceStore) -> None:
     assert rows[0]["path"] == "r.pdf"
     store.delete_paths(["r.pdf"])
     assert store.count() == 0
-    assert store.count(lc.DOCUMENTS) == 0
+    assert store.count(DOCUMENTS) == 0
 
 
 def test_a_model_change_without_approval_refuses_and_keeps_the_index(
@@ -146,7 +156,7 @@ def test_a_model_change_without_approval_refuses_and_keeps_the_index(
     first = LanceStore(tmp_path, state, "m1", dim=DIM)
     first.replace_rows(["a.py"], [chunk("a.py", "x", [1, 0, 0, 0])])
     state.manifest_set("a.py", 1, 1, "h")
-    with pytest.raises(lc.ModelMismatchError, match="m2"):
+    with pytest.raises(ModelMismatchError, match="m2"):
         LanceStore(tmp_path, state, "m2", dim=DIM)
     assert LanceStore(tmp_path, state, "m1", dim=DIM).count() == 1  # nothing was destroyed
     assert state.manifest_count() == 1
@@ -157,7 +167,7 @@ def test_a_dimension_change_is_refused_too(tmp_path: Path, state: StateDb) -> No
     LanceStore(tmp_path, state, "m1", dim=DIM).replace_rows(
         ["a.py"], [chunk("a.py", "x", [1, 0, 0, 0])]
     )
-    with pytest.raises(lc.ModelMismatchError, match="dim"):
+    with pytest.raises(ModelMismatchError, match="dim"):
         LanceStore(tmp_path, state, "m1", dim=DIM + 4)
 
 
@@ -197,9 +207,9 @@ def test_read_only_open_without_index_returns_empty(tmp_path: Path, state: State
     assert ro.chunks is None
     assert ro.count() == 0
     assert ro.vectors_for_hashes(["x"]) == {}
-    assert ro.scan(lc.CHUNKS, ["path"]) == []
-    assert ro.vector_search(lc.CHUNKS, np.zeros(DIM, np.float32), ["path"]) == []
-    assert ro.fts_search(lc.CHUNKS, "x", ["path"]) == []
+    assert ro.scan(CHUNKS, ["path"]) == []
+    assert ro.vector_search(CHUNKS, np.zeros(DIM, np.float32), ["path"]) == []
+    assert ro.fts_search(CHUNKS, "x", ["path"]) == []
     ro.delete_paths(["a"])
     ro.maintain()
 
@@ -216,14 +226,14 @@ def test_vectors_from_another_embedder_are_never_searched(tmp_path: Path, state:
     query = np.asarray([1, 0, 0, 0], np.float32)
     same = LanceStore(tmp_path, state, "M1:latest", dim=None)  # the same model, spelled out
     assert same.vectors_current()
-    assert len(same.vector_search(lc.CHUNKS, query, ["path"])) == 1
+    assert len(same.vector_search(CHUNKS, query, ["path"])) == 1
     same.require_current_vectors()
 
     switched = LanceStore(tmp_path, state, "m2", dim=None)  # embedder changed, not rebuilt yet
     assert not switched.vectors_current()
-    assert switched.vector_search(lc.CHUNKS, query, ["path"]) == []
-    assert switched.fts_search(lc.CHUNKS, "x", ["path"]) is not None  # keywords still work
-    with pytest.raises(lc.IndexRebuildingError, match="being rebuilt for m2"):
+    assert switched.vector_search(CHUNKS, query, ["path"]) == []
+    assert switched.fts_search(CHUNKS, "x", ["path"]) is not None  # keywords still work
+    with pytest.raises(IndexRebuildingError, match="being rebuilt for m2"):
         switched.require_current_vectors()
 
     state.set_meta("model_id", "m2")  # the worker's rebuild has started over with m2
@@ -257,8 +267,8 @@ class TestIndexMaintenance:
         assert not store._has_index_on(table, "search_text")
         store.maintain()
         assert store._has_index_on(table, "search_text")  # repaired
-        assert store._has_index_on(table, lc.CHUNK_VECTOR)  # FTS no longer hides the need for it
-        assert store.fts_search(lc.CHUNKS, "alpha", ["path"], "", 5)
+        assert store._has_index_on(table, CHUNK_VECTOR)  # FTS no longer hides the need for it
+        assert store.fts_search(CHUNKS, "alpha", ["path"], "", 5)
 
     def test_lookup_columns_get_btree_indexes(self, tmp_path: Path, state: StateDb) -> None:
         store = LanceStore(tmp_path, state, "m1", dim=DIM, vector_index_min_rows=10_000)
@@ -317,7 +327,7 @@ class TestIndexMaintenance:
         assert state.get_meta("vector_index_rows_chunks") == "700"
 
 
-V1_COLUMNS = [c for c in lc.CHUNK_COLUMNS if c not in ("content_chars", "name", "search_text")]
+V1_COLUMNS = [c for c in CHUNK_COLUMNS if c not in ("content_chars", "name", "search_text")]
 
 
 def build_v1_index(data_dir: Path, state: StateDb, rows: list[dict]) -> None:
@@ -326,16 +336,16 @@ def build_v1_index(data_dir: Path, state: StateDb, rows: list[dict]) -> None:
     import pyarrow as pa
     from lancedb.index import FTS
 
-    db = lancedb.connect(str(data_dir / lc.LANCE_DIRNAME))
+    db = lancedb.connect(str(data_dir / LANCE_DIRNAME))
     full = lc.chunk_schema(DIM)
-    schema = pa.schema([full.field(lc.CHUNK_VECTOR)] + [full.field(c) for c in V1_COLUMNS])
-    table = db.create_table(lc.CHUNKS, schema=schema)
+    schema = pa.schema([full.field(CHUNK_VECTOR)] + [full.field(c) for c in V1_COLUMNS])
+    table = db.create_table(CHUNKS, schema=schema)
     table.add([{k: v for k, v in row.items() if k in schema.names} for row in rows])
     table.create_index("text", config=FTS(with_position=True, stem=False))
-    db.create_table(lc.DOCUMENTS, schema=lc.document_schema(DIM))
+    db.create_table(DOCUMENTS, schema=lc.document_schema(DIM))
     state.set_meta("model_id", "m1")
     state.set_meta("dim", str(DIM))
-    state.set_meta(lc.SCHEMA_VERSION_KEY, "1")
+    state.set_meta(SCHEMA_VERSION_KEY, "1")
 
 
 class TestSearchColumnsMigration:
@@ -357,7 +367,7 @@ class TestSearchColumnsMigration:
     ) -> None:
         build_v1_index(tmp_path, state, self.ROWS)
         reader = LanceStore(tmp_path, state, "m1", dim=None)  # readers never migrate
-        assert [r["path"] for r in reader.fts_search(lc.CHUNKS, "charging", ["path"])] == [
+        assert [r["path"] for r in reader.fts_search(CHUNKS, "charging", ["path"])] == [
             "D:\\billing\\retryPayments.py"
         ]
 
@@ -367,11 +377,11 @@ class TestSearchColumnsMigration:
         query = np.asarray([0, 1, 0, 0], np.float32)
         build_v1_index(tmp_path, state, self.ROWS)
         reader = LanceStore(tmp_path, state, "m1", dim=None)
-        assert len(reader.vector_search(lc.CHUNKS, query, ["path"], min_content_chars=5)) == 2
+        assert len(reader.vector_search(CHUNKS, query, ["path"], min_content_chars=5)) == 2
         LanceStore(tmp_path, state, "m1", dim=DIM)  # the worker upgrades it
         upgraded = LanceStore(tmp_path, state, "m1", dim=None)
         kept = upgraded.vector_search(
-            lc.CHUNKS, query, ["path"], "kind = 'code'", 10, min_content_chars=5
+            CHUNKS, query, ["path"], "kind = 'code'", 10, min_content_chars=5
         )
         assert [r["path"] for r in kept] == ["D:\\billing\\retryPayments.py"]  # the scan is gone
 
@@ -380,17 +390,17 @@ class TestSearchColumnsMigration:
     ) -> None:
         build_v1_index(tmp_path, state, self.ROWS)
         store = LanceStore(tmp_path, state, "m1", dim=DIM)
-        assert state.get_meta(lc.SCHEMA_VERSION_KEY) == str(lc.LANCE_SCHEMA_VERSION)
-        rows = {r["path"]: r for r in store.scan(lc.CHUNKS, lc.CHUNK_COLUMNS)}
+        assert state.get_meta(SCHEMA_VERSION_KEY) == str(lc.LANCE_SCHEMA_VERSION)
+        rows = {r["path"]: r for r in store.scan(CHUNKS, CHUNK_COLUMNS)}
         code = rows["D:\\billing\\retryPayments.py"]
         assert code["name"] == "retrypayments.py"
         assert code["content_chars"] == len("chargingcards")
         assert code["search_text"] == "retry payments\ncharging cards"
         assert rows["D:\\scans\\scan_0042.pdf"]["content_chars"] == 0
         # Stemmed, on the file-name words, and blind to directory names.
-        assert store.fts_search(lc.CHUNKS, "charge", ["path"])
-        assert store.fts_search(lc.CHUNKS, "payment", ["path"])
-        assert store.fts_search(lc.CHUNKS, "billing", ["path"]) == []
+        assert store.fts_search(CHUNKS, "charge", ["path"])
+        assert store.fts_search(CHUNKS, "payment", ["path"])
+        assert store.fts_search(CHUNKS, "billing", ["path"]) == []
         assert [i.columns for i in store.chunks.list_indices() if i.columns == ["text"]] == []
 
     def test_a_resumed_upgrade_does_not_add_the_columns_twice(
@@ -398,7 +408,7 @@ class TestSearchColumnsMigration:
     ) -> None:
         build_v1_index(tmp_path, state, self.ROWS)
         LanceStore(tmp_path, state, "m1", dim=DIM)
-        state.set_meta(lc.SCHEMA_VERSION_KEY, "1")  # as if it stopped before recording v2
+        state.set_meta(SCHEMA_VERSION_KEY, "1")  # as if it stopped before recording v2
         store = LanceStore(tmp_path, state, "m1", dim=DIM)
         assert store.count() == 2
 
@@ -417,20 +427,20 @@ class TestJoinedNumbersMigration:
         with monkeypatch.context() as patch:
             patch.setattr(lc, "LANCE_MIGRATIONS", lc.LANCE_MIGRATIONS[:1])
             LanceStore(tmp_path, state, "m1", dim=DIM)
-        assert state.get_meta(lc.SCHEMA_VERSION_KEY) == "2"
+        assert state.get_meta(SCHEMA_VERSION_KEY) == "2"
 
     def _keyword_texts(self, store: LanceStore) -> dict[str, str]:
-        return {r["path"]: r["search_text"] for r in store.scan(lc.CHUNKS, ["path", "search_text"])}
+        return {r["path"]: r["search_text"] for r in store.scan(CHUNKS, ["path", "search_text"])}
 
     def test_a_number_typed_in_one_run_finds_it_after_the_upgrade(
         self, tmp_path: Path, state: StateDb, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self._v2_index(tmp_path, state, monkeypatch)
         before = LanceStore(tmp_path, state, "m1", dim=None)
-        assert before.fts_search(lc.CHUNKS, "9408433367", ["path"]) == []
+        assert before.fts_search(CHUNKS, "9408433367", ["path"]) == []
         store = LanceStore(tmp_path, state, "m1", dim=DIM)
-        assert state.get_meta(lc.SCHEMA_VERSION_KEY) == str(lc.LANCE_SCHEMA_VERSION)
-        hits = store.fts_search(lc.CHUNKS, "9408433367", ["path"])
+        assert state.get_meta(SCHEMA_VERSION_KEY) == str(lc.LANCE_SCHEMA_VERSION)
+        hits = store.fts_search(CHUNKS, "9408433367", ["path"])
         assert [h["path"] for h in hits] == [self.PHONE]
         texts = self._keyword_texts(store)
         assert texts[self.PHONE].endswith("\n19408433367 9408433367")
@@ -441,7 +451,7 @@ class TestJoinedNumbersMigration:
     ) -> None:
         self._v2_index(tmp_path, state, monkeypatch)
         LanceStore(tmp_path, state, "m1", dim=DIM)
-        state.set_meta(lc.SCHEMA_VERSION_KEY, "2")  # as if it stopped before recording v3
+        state.set_meta(SCHEMA_VERSION_KEY, "2")  # as if it stopped before recording v3
         store = LanceStore(tmp_path, state, "m1", dim=DIM)
         assert self._keyword_texts(store)[self.PHONE].count("9408433367") == 2  # joined + national
 
@@ -449,24 +459,24 @@ class TestJoinedNumbersMigration:
         store.replace_rows(
             ["a.pdf"], [chunk("a.pdf", "p > a.pdf\nCall (940) 843 3367", [1, 0, 0, 0])]
         )
-        hits = store.fts_search(lc.CHUNKS, "9408433367", ["path"])
+        hits = store.fts_search(CHUNKS, "9408433367", ["path"])
         assert [h["path"] for h in hits] == ["a.pdf"]
 
 
 class TestSchemaVersion:
     def test_new_tables_record_the_current_version(self, store: LanceStore, state: StateDb) -> None:
-        assert state.get_meta(lc.SCHEMA_VERSION_KEY) == str(lc.LANCE_SCHEMA_VERSION)
+        assert state.get_meta(SCHEMA_VERSION_KEY) == str(lc.LANCE_SCHEMA_VERSION)
 
     def test_search_results_carry_their_raw_scores(self, store: LanceStore) -> None:
         store.replace_rows(
             ["a.py", "b.py"],
             [chunk("a.py", "retry payments", [1, 0, 0, 0]), chunk("b.py", "garden", [0, 1, 0, 0])],
         )
-        near = store.vector_search(lc.CHUNKS, np.asarray([1, 0, 0, 0], np.float32), ["path"])
+        near = store.vector_search(CHUNKS, np.asarray([1, 0, 0, 0], np.float32), ["path"])
         assert near[0]["path"] == "a.py"
         assert near[0]["_distance"] == pytest.approx(0.0, abs=1e-6)
         assert near[1]["_distance"] == pytest.approx(1.0, abs=1e-6)
-        hits = store.fts_search(lc.CHUNKS, "payments", ["path"])
+        hits = store.fts_search(CHUNKS, "payments", ["path"])
         assert hits[0]["path"] == "a.py"
         assert hits[0]["_score"] > 0
 
@@ -474,7 +484,7 @@ class TestSchemaVersion:
         self, tmp_path: Path, state: StateDb, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         LanceStore(tmp_path, state, "m1", dim=DIM)
-        state.set_meta(lc.SCHEMA_VERSION_KEY, "")  # as written before versions were recorded
+        state.set_meta(SCHEMA_VERSION_KEY, "")  # as written before versions were recorded
         ran: list[str] = []
         steps = (lambda _s: ran.append("1->2"), lambda _s: ran.append("2->3"))
         monkeypatch.setattr(lc, "LANCE_MIGRATIONS", steps)
@@ -482,13 +492,13 @@ class TestSchemaVersion:
         LanceStore(tmp_path, state, "m1", dim=DIM)
         LanceStore(tmp_path, state, "m1", dim=DIM)  # already current: nothing runs again
         assert ran == ["1->2", "2->3"]
-        assert state.get_meta(lc.SCHEMA_VERSION_KEY) == "3"
+        assert state.get_meta(SCHEMA_VERSION_KEY) == "3"
 
     def test_an_interrupted_upgrade_resumes_at_the_failed_step(
         self, tmp_path: Path, state: StateDb, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         LanceStore(tmp_path, state, "m1", dim=DIM)
-        state.set_meta(lc.SCHEMA_VERSION_KEY, "1")
+        state.set_meta(SCHEMA_VERSION_KEY, "1")
         ran: list[str] = []
 
         def failing(_store: LanceStore) -> None:
@@ -498,7 +508,7 @@ class TestSchemaVersion:
         monkeypatch.setattr(lc, "LANCE_SCHEMA_VERSION", 3)
         with pytest.raises(OSError, match="disk full"):
             LanceStore(tmp_path, state, "m1", dim=DIM)
-        assert state.get_meta(lc.SCHEMA_VERSION_KEY) == "2"  # the first step is kept
+        assert state.get_meta(SCHEMA_VERSION_KEY) == "2"  # the first step is kept
         monkeypatch.setattr(
             lc, "LANCE_MIGRATIONS", (lambda _s: ran.append("again"), lambda _s: ran.append("2->3"))
         )
@@ -509,10 +519,10 @@ class TestSchemaVersion:
         self, tmp_path: Path, state: StateDb
     ) -> None:
         LanceStore(tmp_path, state, "m1", dim=DIM)
-        state.set_meta(lc.SCHEMA_VERSION_KEY, str(lc.LANCE_SCHEMA_VERSION + 1))
-        with pytest.raises(lc.IndexSchemaError, match="newer"):
+        state.set_meta(SCHEMA_VERSION_KEY, str(lc.LANCE_SCHEMA_VERSION + 1))
+        with pytest.raises(IndexSchemaError, match="newer"):
             LanceStore(tmp_path, state, "m1", dim=DIM)
-        with pytest.raises(lc.IndexSchemaError):
+        with pytest.raises(IndexSchemaError):
             LanceStore(tmp_path, state, "m1")  # read-only (search)
 
 
@@ -551,7 +561,7 @@ def test_a_read_on_a_stale_handle_is_retried_with_a_fresh_one(
             raise RuntimeError("Not found: old version was cleaned up")
         return int(table.count_rows())
 
-    assert store._read(lc.CHUNKS, flaky, -1) == 1
+    assert store._read(CHUNKS, flaky, -1) == 1
 
 
 def test_a_read_that_keeps_failing_returns_the_default(
@@ -562,4 +572,4 @@ def test_a_read_that_keeps_failing_returns_the_default(
     def broken(_table: Any) -> int:
         raise RuntimeError("gone")
 
-    assert store._read(lc.CHUNKS, broken, -1) == -1
+    assert store._read(CHUNKS, broken, -1) == -1

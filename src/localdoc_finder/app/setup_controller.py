@@ -9,9 +9,10 @@ import threading
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.application.setup.plan import SetupChoices, SetupPlanError
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.setup.flow import (
     EnvironmentProbe,
     SetupCancelled,
@@ -23,7 +24,6 @@ from localdoc_finder.core.setup.flow import (
 )
 from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.setup.wiring import FlowBuilder
-from localdoc_finder.core.store.sqlite import StateDb
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ class SetupController(QObject):
         self,
         build: FlowBuilder,
         settings: Settings,
-        state: StateDb,
+        state: StateStore,
         pool: QThreadPool | None = None,
     ) -> None:
         super().__init__()

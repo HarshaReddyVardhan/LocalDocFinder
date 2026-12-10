@@ -6,10 +6,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import (
+    CHAT_LOCK,
+    DOCUMENTS,
+    StateStore,
+    UsageTotal,
+    VectorStore,
+)
 from localdoc_finder.core.models.registry import ModelRegistry, Report
-from localdoc_finder.core.providers.base import ProviderError
-from localdoc_finder.core.store.lance import DOCUMENTS, LanceStore
-from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb, UsageTotal
 from localdoc_finder.domain.models.hardware import Hardware, Load
 from localdoc_finder.infrastructure.windows.hardware import probe_hardware, probe_load
 
@@ -46,8 +51,8 @@ def month_start(now: float) -> float:
 
 
 def collect_health(
-    state: StateDb,
-    store: LanceStore,
+    state: StateStore,
+    store: VectorStore,
     registry: ModelRegistry,
     loaded_models: LoadedModels,
     *,

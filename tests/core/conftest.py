@@ -29,10 +29,10 @@ from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.runtime import CloudContext
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.store.lance import LanceStore
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.infrastructure.store.lance import LanceStore
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 
 @pytest.fixture(autouse=True)

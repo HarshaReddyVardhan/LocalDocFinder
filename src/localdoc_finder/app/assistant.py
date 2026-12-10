@@ -7,9 +7,9 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
+from localdoc_finder.application.ports.providers import Message, ProviderError
 from localdoc_finder.core.documents import DocumentError
 from localdoc_finder.core.llm import ChatBlockedError, LlmGateway, NoChatModelError
-from localdoc_finder.core.providers.base import Message, ProviderError
 from localdoc_finder.core.rag import Source
 from localdoc_finder.core.runtime import CloudContext
 from localdoc_finder.core.skills.ask import gateway_of, privacy_of

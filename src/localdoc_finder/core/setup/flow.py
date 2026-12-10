@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Protocol
 
 from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.ports.providers import ModelInfo, ProviderError, PullProgress
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.setup.plan import (
     DISK_HEADROOM_MB,
     SetupChoices,
@@ -28,7 +30,6 @@ from localdoc_finder.core.models.benchmark import (
     judge,
     record_result,
 )
-from localdoc_finder.core.providers.base import ModelInfo, ProviderError, PullProgress
 from localdoc_finder.core.setup.ollama_install import (
     INSTALLED_SIZE_MB,
     INSTALLER_SIZE_MB,
@@ -36,7 +37,6 @@ from localdoc_finder.core.setup.ollama_install import (
     OllamaSetupError,
     OllamaState,
 )
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 from localdoc_finder.domain.models.hardware import Hardware
@@ -142,7 +142,7 @@ class SetupFlow:
         host: ModelHost,
         catalog: Catalog,
         hardware: Hardware,
-        state: StateDb,
+        state: StateStore,
         settings_path: Path,
         data_dir: Path,
         current_embed: str | None = None,

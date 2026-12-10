@@ -4,7 +4,7 @@ import ollama
 import pytest
 from ollama._types import Logprob, TokenLogprob
 
-from localdoc_finder.core.providers.base import ProviderError
+from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.core.providers.ollama_rerank import (
     MAX_TEXT_CHARS,
     SYSTEM_PROMPT,

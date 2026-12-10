@@ -4,6 +4,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from localdoc_finder.application.ports.providers import (
+    ChatChunk,
+    ChatOptions,
+    EmbedKind,
+    Message,
+    ProviderError,
+)
 from localdoc_finder.core.models import benchmark as bench
 from localdoc_finder.core.models.benchmark import (
     BenchKind,
@@ -16,14 +23,7 @@ from localdoc_finder.core.models.benchmark import (
     load_results,
     record_result,
 )
-from localdoc_finder.core.providers.base import (
-    ChatChunk,
-    ChatOptions,
-    EmbedKind,
-    Message,
-    ProviderError,
-)
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 
 class FakeClock:

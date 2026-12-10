@@ -8,9 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from localdoc_finder.application.ports.store import DOCUMENTS, VectorStore, sql_quote
 from localdoc_finder.core.extractors.base import ExtractError, ExtractorSet
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.store.lance import DOCUMENTS, LanceStore, sql_quote
 from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ class DocumentLoader:
 
     def __init__(
         self,
-        store: LanceStore,
+        store: VectorStore,
         scope: ScopePolicy,
         extractors: Callable[[], ExtractorSet],
     ) -> None:

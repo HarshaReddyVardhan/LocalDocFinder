@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 import ollama
 
-from localdoc_finder.core.providers.base import ProviderError
+from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.core.rerank import yes_no_score
 
 logger = logging.getLogger(__name__)

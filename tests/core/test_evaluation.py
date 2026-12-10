@@ -49,8 +49,8 @@ from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.rag import NOT_FOUND
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 
 @pytest.fixture

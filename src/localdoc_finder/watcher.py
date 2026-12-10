@@ -22,17 +22,23 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 from watchdog.observers.api import ObservedWatch
 
+from localdoc_finder.application.ports.store import (
+    CHAT_LOCK,
+    INDEXING_PAUSED_KEY,
+    PROGRESS_KEY,
+    StateStore,
+)
 from localdoc_finder.application.settings import Settings, SettingsError
 from localdoc_finder.core.idle import IdleGate
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.scope_roots import resolve_roots
-from localdoc_finder.core.store.sqlite import CHAT_LOCK, INDEXING_PAUSED_KEY, PROGRESS_KEY, StateDb
 from localdoc_finder.core.wiring import build_projects, build_scope, log_dir
 from localdoc_finder.infrastructure.logging_setup import configure_logging, rotate_if_large
 from localdoc_finder.infrastructure.providers.ollama_http import unload_model
 from localdoc_finder.infrastructure.settings_io import load_settings
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.windows.hardware import on_ac_power
 from localdoc_finder.infrastructure.windows.process import (
     self_command,
@@ -69,7 +75,7 @@ class ChangeHandler(FileSystemEventHandler):
 
     def __init__(
         self,
-        state: StateDb,
+        state: StateStore,
         projects: Projects,
         scope: ScopePolicy,
         settings: Settings,
@@ -248,7 +254,7 @@ class Watcher:
     def __init__(
         self,
         settings: Settings,
-        state: StateDb,
+        state: StateStore,
         gate: StartGate,
         launcher: WorkerLauncher,
         unload: Callable[[], None],
@@ -480,7 +486,7 @@ def _current_embed_model(startup: Settings) -> str:
         return startup.embedding.model
 
 
-def build_watcher(settings: Settings, state: StateDb) -> Watcher:
+def build_watcher(settings: Settings, state: StateStore) -> Watcher:
     scope = build_scope(settings)
     gate = IdleGate(
         PowerGate(settings.power),

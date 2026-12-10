@@ -19,7 +19,7 @@ from localdoc_finder.core.setup.flow import (
 )
 from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.setup.wiring import FlowBuilder, build_flow
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 Printer = Callable[[str], None]
 Asker = Callable[[str], bool]

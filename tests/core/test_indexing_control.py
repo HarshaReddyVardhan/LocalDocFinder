@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from localdoc_finder.core.indexing_control import IndexingControl, IndexingStatus
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.windows.process import single_instance
 
 

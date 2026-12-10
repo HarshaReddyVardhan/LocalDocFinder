@@ -20,9 +20,7 @@ from localdoc_finder.core.skills.compare import (
     CompareSource,
     Progress,
 )
-from localdoc_finder.domain.prompts.compare_plan import (
-    context_budget,
-)
+from localdoc_finder.domain.prompts.compare_plan import context_budget
 from localdoc_finder.domain.prompts.tokens import estimate_tokens
 
 OFFER_A = "Offer A: salary 90000 EUR, 25 days holiday, remote two days a week."
@@ -426,7 +424,7 @@ class TestRouting:
     def test_a_cloud_failure_falls_back_to_the_local_model_with_a_notice(
         self, skill_ctx: SkillContext, chat: Chat, cloud: CloudRig, env: Env
     ) -> None:
-        from localdoc_finder.core.providers.base import ProviderError
+        from localdoc_finder.application.ports.providers import ProviderError
 
         a, b = write(env, "a.txt", OFFER_A), write(env, "b.txt", OFFER_B)
         cloud.inner.error = ProviderError("cloud is down")

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from pydantic import Field
 
+from localdoc_finder.application.ports.store import CHUNKS
 from localdoc_finder.core.cloud_rerank import (
     RerankPlan,
     cloud_rerank_outcome,
@@ -43,7 +44,6 @@ from localdoc_finder.core.skills.base import (
     register_skill,
 )
 from localdoc_finder.core.skills.search import parse_query
-from localdoc_finder.core.store.lance import CHUNKS
 from localdoc_finder.domain import hooks
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 

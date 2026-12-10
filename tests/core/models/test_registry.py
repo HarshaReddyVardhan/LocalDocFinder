@@ -2,17 +2,17 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core.models.registry import FLAG_OK, FLAG_UNUSED, FLAG_WARNING, ModelRegistry
-from localdoc_finder.core.providers.base import (
+from localdoc_finder.application.ports.providers import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
     CAP_VISION,
     ModelInfo,
     ProviderError,
 )
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.core.models.registry import FLAG_OK, FLAG_UNUSED, FLAG_WARNING, ModelRegistry
 from localdoc_finder.domain.models import catalog as cat
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 GB = 1024**3
 

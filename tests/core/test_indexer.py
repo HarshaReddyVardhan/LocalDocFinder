@@ -6,10 +6,9 @@ import pytest
 from tests.core.conftest import Env
 from tests.core.fakes import DIM
 
-from localdoc_finder.core.providers.base import Interrupted
+from localdoc_finder.application.ports.providers import Interrupted
+from localdoc_finder.application.ports.store import CHUNKS, DOCUMENTS, QueueItem
 from localdoc_finder.core.reconcile import reconcile
-from localdoc_finder.core.store.lance import CHUNKS, DOCUMENTS
-from localdoc_finder.core.store.sqlite import QueueItem
 
 PY_A = (
     "def alpha():\n    return 'alpha value ' * 3\n\n\ndef beta():\n    return 'beta value ' * 3\n"

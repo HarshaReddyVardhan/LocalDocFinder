@@ -6,11 +6,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.extractors.base import BUILTIN_PACKAGE, EXTRACTORS, OcrEngine
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.setup.flow import SETUP_COMPLETED_KEY
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.hardware import Hardware
 from localdoc_finder.domain.registry import discover_modules
 
@@ -31,7 +31,7 @@ def run_doctor(
     hardware: Hardware,
     ocr: OcrEngine,
     *,
-    state: StateDb | None = None,
+    state: StateStore | None = None,
     which: Callable[[str], str | None] = shutil.which,
 ) -> list[Check]:
     checks = [_python_check(), _data_dir_check(settings.storage.data_dir)]
@@ -99,7 +99,7 @@ def extractors_check() -> Check:
     return Check("extractors", True, ", ".join(found))
 
 
-def _setup_check(state: StateDb) -> Check:
+def _setup_check(state: StateStore) -> Check:
     if state.get_meta(SETUP_COMPLETED_KEY) is not None:
         return Check("setup", True, "completed")
     return Check("setup", False, "not run yet; run: ldf setup")

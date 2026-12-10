@@ -16,8 +16,7 @@ import numpy as np
 import ollama
 import psutil
 
-from localdoc_finder.application.settings import EmbeddingSettings
-from localdoc_finder.core.providers.base import (
+from localdoc_finder.application.ports.providers import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
     ChatChunk,
@@ -35,6 +34,7 @@ from localdoc_finder.core.providers.base import (
     Usage,
     normalise_vectors,
 )
+from localdoc_finder.application.settings import EmbeddingSettings
 from localdoc_finder.domain.model_names import same_model
 
 logger = logging.getLogger(__name__)

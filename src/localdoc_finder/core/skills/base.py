@@ -13,11 +13,10 @@ from typing import Any, ClassVar, Protocol
 import numpy as np
 from pydantic import BaseModel
 
+from localdoc_finder.application.ports.providers import EmbedKind
+from localdoc_finder.application.ports.store import CHAT_LOCK, StateStore, VectorStore
 from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.providers.base import EmbedKind
-from localdoc_finder.core.store.lance import LanceStore
-from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
 from localdoc_finder.domain.models.residency import Placement
 from localdoc_finder.domain.registry import Registry, discover_modules
 
@@ -36,8 +35,8 @@ class SkillContext:
     """Collaborators a skill may use. ``extras`` carries optional parts added by later skills."""
 
     settings: Settings
-    state: StateDb
-    store: LanceStore
+    state: StateStore
+    store: VectorStore
     embedder: QueryEmbedder
     power: PowerGate
     extras: dict[str, Any] = field(default_factory=dict)

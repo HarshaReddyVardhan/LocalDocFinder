@@ -16,6 +16,8 @@ from pathlib import Path
 
 from pydantic import Field, model_validator
 
+from localdoc_finder.application.ports.providers import Message
+from localdoc_finder.application.ports.store import CHUNKS, ChatMessage
 from localdoc_finder.core.cloud_rerank import (
     RerankPlan,
     cloud_rerank_outcome,
@@ -25,7 +27,6 @@ from localdoc_finder.core.cloud_rerank import (
 )
 from localdoc_finder.core.documents import DocumentError, DocumentLoader, LoadedDocument
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, LlmGateway, NoChatModelError
-from localdoc_finder.core.providers.base import Message
 from localdoc_finder.core.query_text import retrieval_text
 from localdoc_finder.core.rag import (
     NOT_FOUND,
@@ -48,8 +49,6 @@ from localdoc_finder.core.skills.base import (
     SkillInput,
     register_skill,
 )
-from localdoc_finder.core.store.lance import CHUNKS
-from localdoc_finder.core.store.sqlite import ChatMessage
 from localdoc_finder.domain import hooks
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.domain.prompts.prompt_safety import Fence, fence_for

@@ -4,8 +4,8 @@ from pathlib import Path
 import psutil
 import pytest
 
+from localdoc_finder.application.ports.store import STATE_FILENAME
 from localdoc_finder.core import lifecycle
-from localdoc_finder.core.store.sqlite import STATE_FILENAME
 from localdoc_finder.infrastructure.windows.autostart import Autostart
 
 

@@ -6,8 +6,7 @@ import httpx
 import openai
 import pytest
 
-from localdoc_finder.application.settings import CloudProviderSettings
-from localdoc_finder.core.providers.base import (
+from localdoc_finder.application.ports.providers import (
     ChatChunk,
     ChatOptions,
     ChatProvider,
@@ -18,6 +17,7 @@ from localdoc_finder.core.providers.base import (
     ProviderUnavailableError,
     Usage,
 )
+from localdoc_finder.application.settings import CloudProviderSettings
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
 
 KEY = "sk-secret-key-1234567890abcdef"

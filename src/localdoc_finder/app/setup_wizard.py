@@ -33,10 +33,10 @@ from localdoc_finder.app.settings_tabs import GeneralTab, UpdatesTab
 from localdoc_finder.app.setup_controller import SetupController
 from localdoc_finder.app.theme import scheme_in_use, style_check_boxes
 from localdoc_finder.application.features import FEATURE_TITLES, FEATURES, enabled_features
+from localdoc_finder.application.ports.providers import ModelInfo
 from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.application.setup.plan import EXTRA_ROLES, SetupChoices
 from localdoc_finder.core.models.benchmark import Verdict, judge
-from localdoc_finder.core.providers.base import ModelInfo
 from localdoc_finder.core.setup.flow import (
     EnvironmentProbe,
     SetupEvent,

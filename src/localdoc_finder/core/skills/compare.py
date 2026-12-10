@@ -20,9 +20,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from localdoc_finder.application.ports.providers import Message
 from localdoc_finder.core.documents import DocumentError, DocumentLoader
 from localdoc_finder.core.llm import ChatTarget, LlmGateway
-from localdoc_finder.core.providers.base import Message
 from localdoc_finder.core.skills.ask import gateway_of, privacy_of
 from localdoc_finder.core.skills.base import (
     UI_PANEL,

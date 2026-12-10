@@ -15,9 +15,9 @@ from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 
 def make_settings(tmp_path: Path, **kw: object) -> Settings:
@@ -222,7 +222,7 @@ class TestOpenStoreApproval:
         return OllamaProvider(settings.embedding, client=FakeOllamaClient(), sleep=lambda _s: None)
 
     def test_an_unapproved_model_change_is_refused(self, tmp_path: Path) -> None:
-        from localdoc_finder.core.store.lance import ModelMismatchError
+        from localdoc_finder.application.ports.store import ModelMismatchError
 
         first = make_settings(tmp_path)
         with StateDb(first.storage.data_dir) as state:
@@ -236,7 +236,7 @@ class TestOpenStoreApproval:
     def test_an_approved_change_rebuilds_once_and_the_approval_is_spent(
         self, tmp_path: Path
     ) -> None:
-        from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY
+        from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY
 
         first = make_settings(tmp_path)
         with StateDb(first.storage.data_dir) as state:
@@ -273,8 +273,8 @@ class TestRerankerWiring:
         assert self.build(tmp_path, {}, rerank=True) is None
 
     def test_unreachable_ollama_at_startup_means_no_reranker(self, tmp_path: Path) -> None:
+        from localdoc_finder.application.ports.providers import ProviderUnavailableError
         from localdoc_finder.application.settings import SearchSettings
-        from localdoc_finder.core.providers.base import ProviderUnavailableError
 
         class Down:
             name = "ollama"

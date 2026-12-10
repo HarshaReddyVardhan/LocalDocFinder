@@ -10,6 +10,12 @@ import openai
 import pytest
 from tests.core.providers.cloud_fakes import NATIVE_DIM, FakeCloudClient, make_backend
 
+from localdoc_finder.application.ports.providers import (
+    Interrupted,
+    ProviderError,
+    ProviderUnavailableError,
+    Usage,
+)
 from localdoc_finder.application.settings import (
     EmbeddingProfile,
     EmbeddingSettings,
@@ -18,19 +24,13 @@ from localdoc_finder.application.settings import (
 )
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.providers import cloud_embed
-from localdoc_finder.core.providers.base import (
-    Interrupted,
-    ProviderError,
-    ProviderUnavailableError,
-    Usage,
-)
 from localdoc_finder.core.providers.cloud_embed import (
     CloudEmbedder,
     EmbeddingBudgetError,
     UnavailableBackend,
 )
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 MODEL = "text-embedding-3-small"
 SSN = "123-45-6789"

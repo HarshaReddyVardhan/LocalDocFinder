@@ -32,6 +32,7 @@ from localdoc_finder.app.update_scheduler import UpdateScheduler
 from localdoc_finder.app.whats_new import show_whats_new
 from localdoc_finder.app.window import SearchWindow
 from localdoc_finder.application.features import enabled_features
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import Settings, SettingsError, default_data_dir
 from localdoc_finder.core import runtime
 from localdoc_finder.core.cloud import CloudConsent
@@ -43,12 +44,12 @@ from localdoc_finder.core.setup.flow import SETUP_COMPLETED_KEY
 from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.setup.wiring import FlowBuilder, build_flow
 from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.core.terms import accept_terms, terms_accepted
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.infrastructure.logging_setup import configure_logging, install_excepthooks
 from localdoc_finder.infrastructure.secrets import KeyringStore
 from localdoc_finder.infrastructure.settings_io import load_settings
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.updates import Updater, resolve_source
 from localdoc_finder.infrastructure.windows.autostart import Autostart
 from localdoc_finder.infrastructure.windows.hardware import on_ac_power, probe_hardware
@@ -99,7 +100,7 @@ class ContextFactory:
     def __init__(
         self,
         settings: Settings,
-        state: StateDb,
+        state: StateStore,
         reload: Callable[[], Settings] | None = None,
         ensure_server: Callable[[str], object] = lambda _host: None,
     ) -> None:
@@ -142,13 +143,13 @@ class ContextFactory:
 
 
 def make_context_factory(
-    settings: Settings, state: StateDb, reload: Callable[[], Settings] | None = None
+    settings: Settings, state: StateStore, reload: Callable[[], Settings] | None = None
 ) -> ContextFactory:
     return ContextFactory(settings, state, reload, ensure_ollama_running)
 
 
 def build_window(
-    settings: Settings, state: StateDb, context: Callable[[], SkillContext] | None = None
+    settings: Settings, state: StateStore, context: Callable[[], SkillContext] | None = None
 ) -> SearchWindow:
     context = context or make_context_factory(settings, state)
     assistant = AssistantService(context)
@@ -166,7 +167,7 @@ def build_window(
 
 def make_settings_controller(
     path: Path,
-    state: StateDb,
+    state: StateStore,
     updater: Updater | None = None,
     on_changed: Callable[[], None] = lambda: None,
     forget_consent: Callable[[], None] = lambda: None,
@@ -207,7 +208,7 @@ class Lazy(Generic[T]):
         return self._value
 
 
-def make_indexing_control(settings: Settings, state: StateDb) -> IndexingControl:
+def make_indexing_control(settings: Settings, state: StateStore) -> IndexingControl:
     """Manual start/pause of indexing; the watcher module is imported only when it is needed."""
     from localdoc_finder.watcher import SubprocessLauncher  # pulls in watchdog
 
@@ -246,7 +247,7 @@ def add_indexing_actions(
 
 def build_settings_window(
     settings: Settings,
-    state: StateDb,
+    state: StateStore,
     context: Callable[[], SkillContext],
     on_hotkey: Callable[[str], None],
     updater: Updater | None = None,
@@ -360,14 +361,14 @@ class OllamaStartup(QObject):
         self._tray.showMessage("LocalDoc Finder", reason, QSystemTrayIcon.MessageIcon.Warning, 8000)
 
 
-def setup_needed(state: StateDb) -> bool:
+def setup_needed(state: StateStore) -> bool:
     """Setup has not finished, or the current Terms and Conditions have not been accepted."""
     return state.get_meta(SETUP_COMPLETED_KEY) is None or not terms_accepted(state)
 
 
 def run_setup_wizard(
     settings: Settings,
-    state: StateDb,
+    state: StateStore,
     build: FlowBuilder = build_flow,
     updater: Updater | None = None,
     on_changed: Callable[[], None] = lambda: None,

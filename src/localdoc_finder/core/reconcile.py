@@ -9,10 +9,10 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.sources.base import ContentSource, content_sources
-from localdoc_finder.core.store.sqlite import StateDb
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ class _Throttled:
 
 
 def reconcile(
-    state: StateDb,
+    state: StateStore,
     projects: Projects,
     scope: ScopePolicy,
     roots: list[str] | None = None,
@@ -77,7 +77,7 @@ def reconcile(
 
 
 def _queue_orphans(
-    state: StateDb, sources: list[ContentSource], manifest: dict[str, tuple[int, int]]
+    state: StateStore, sources: list[ContentSource], manifest: dict[str, tuple[int, int]]
 ) -> int:
     """Queue deletes for indexed files that lie under none of any source's roots.
 
@@ -98,7 +98,7 @@ def _queue_orphans(
 
 
 def _queue_changes(
-    state: StateDb,
+    state: StateStore,
     source: ContentSource,
     scan_roots: list[str] | None,
     manifest: dict[str, tuple[int, int]],
@@ -128,7 +128,7 @@ def _queue_changes(
 
 
 def _queue_deletes(
-    state: StateDb,
+    state: StateStore,
     source: ContentSource,
     scan_roots: list[str] | None,
     manifest: dict[str, tuple[int, int]],

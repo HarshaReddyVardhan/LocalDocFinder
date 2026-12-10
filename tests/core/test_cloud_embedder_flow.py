@@ -16,6 +16,13 @@ from tests.core.providers.cloud_fakes import NATIVE_DIM, FakeCloudClient, make_b
 from tests.core.test_worker import FakeGate, Unloader
 
 from localdoc_finder import worker
+from localdoc_finder.application.ports.providers import ProviderError, ProviderUnavailableError
+from localdoc_finder.application.ports.store import (
+    CHUNKS,
+    DOCUMENTS,
+    EMBEDDER_APPROVED_KEY,
+    ModelMismatchError,
+)
 from localdoc_finder.application.settings import (
     CloudProviderSettings,
     CloudSettings,
@@ -33,13 +40,12 @@ from localdoc_finder.core.indexer import Indexer
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.providers.base import ProviderError, ProviderUnavailableError
 from localdoc_finder.core.providers.cloud_embed import CloudEmbedder, EmbeddingBudgetError
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.skills.search import SearchSkill
-from localdoc_finder.core.store.lance import CHUNKS, DOCUMENTS, LanceStore, ModelMismatchError
-from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
+from localdoc_finder.infrastructure.store.lance import LanceStore
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.worker import WorkerOptions, WorkerParts, run_worker
 
 MODEL = "text-embedding-3-small"

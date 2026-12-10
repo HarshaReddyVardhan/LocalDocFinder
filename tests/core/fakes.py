@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import xxhash
 
-from localdoc_finder.core.providers.base import (
+from localdoc_finder.application.ports.providers import (
     ChatChunk,
     ChatOptions,
     EmbedKind,

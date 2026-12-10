@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 from localdoc_finder.app.settings_controller import CloudModel, SettingsController
+from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.settings import SettingsError
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.domain.cloud_presets import CUSTOM, PRESETS
 from localdoc_finder.infrastructure.secrets import KeyStoreError
 

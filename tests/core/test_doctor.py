@@ -3,10 +3,10 @@ from pathlib import Path
 import pytest
 from tests.core.conftest import Env
 
+from localdoc_finder.application.ports.providers import CAP_COMPLETION, CAP_EMBEDDING, ModelInfo
 from localdoc_finder.core import doctor
 from localdoc_finder.core.extractors.base import NullOcr
 from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.providers.base import CAP_COMPLETION, CAP_EMBEDDING, ModelInfo
 from localdoc_finder.core.setup.flow import SETUP_COMPLETED_KEY
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware

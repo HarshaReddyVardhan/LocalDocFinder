@@ -4,8 +4,9 @@ import pytest
 from tests.core.conftest import Chat, Env
 from tests.core.fakes import FakeReranker
 
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import CHAT_LOCK
 from localdoc_finder.application.settings import SearchSettings
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.rerank import (
     LOGPROB_FLOOR,
     RERANKER_KEY,
@@ -19,7 +20,6 @@ from localdoc_finder.core.retrieval import Candidate
 from localdoc_finder.core.skills.ask import AskSkill
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill
-from localdoc_finder.core.store.sqlite import CHAT_LOCK
 
 CFG = SearchSettings(rerank=True, rerank_top_n=2, rerank_blend=1.0)
 

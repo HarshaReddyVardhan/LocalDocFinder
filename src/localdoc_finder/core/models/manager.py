@@ -9,11 +9,11 @@ import logging
 from collections.abc import Callable, Collection
 from pathlib import Path
 
+from localdoc_finder.application.ports.providers import PullProgress
+from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY, StateStore
 from localdoc_finder.application.settings import embedding_identity
 from localdoc_finder.core.models.registry import ModelRegistry, ReindexNotice
-from localdoc_finder.core.providers.base import PullProgress
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_EMBED, ROLES
 from localdoc_finder.infrastructure.settings_io import set_setting, set_settings
@@ -32,7 +32,7 @@ class ModelManager:
         self,
         registry: ModelRegistry,
         provider: OllamaProvider,
-        state: StateDb,
+        state: StateStore,
         settings_path: Path,
         indexed_files: Callable[[], int] = lambda: 0,
         *,

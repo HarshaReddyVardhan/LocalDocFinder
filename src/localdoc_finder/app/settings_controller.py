@@ -8,6 +8,7 @@ from pathlib import Path
 from localdoc_finder.app.hotkey import parse_hotkey
 from localdoc_finder.app.theme import THEME_CHOICES
 from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import CloudProviderSettings, Settings, SettingsError
 from localdoc_finder.application.settings_schema import OptionSpec
 from localdoc_finder.core.lifecycle import (
@@ -17,7 +18,6 @@ from localdoc_finder.core.lifecycle import (
 )
 from localdoc_finder.core.models.benchmark import BenchResult, load_results
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.cloud_presets import CUSTOM, PRESETS
 from localdoc_finder.domain.file_kinds import PRESET_CUSTOM, FileKind
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT, ROLES
@@ -80,7 +80,7 @@ class SettingsController:
     def __init__(
         self,
         settings_path: Path,
-        state: StateDb,
+        state: StateStore,
         keys: KeyStore,
         *,
         apply_autostart: Callable[[bool], None] = lambda enabled: None,

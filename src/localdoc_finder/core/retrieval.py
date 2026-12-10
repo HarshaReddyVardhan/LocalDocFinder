@@ -12,12 +12,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import CHUNKS, Row, VectorStore
 from localdoc_finder.application.settings import SearchSettings
 from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.query_text import keyword_terms
 from localdoc_finder.core.skills.base import QueryEmbedder
-from localdoc_finder.core.store.lance import CHUNKS, LanceStore, Row
 from localdoc_finder.domain.ranking.number_terms import joined_numbers
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def query_keywords(text: str) -> str:
 
 
 def hybrid_candidates(
-    store: LanceStore,
+    store: VectorStore,
     embedder: QueryEmbedder,
     power: PowerGate,
     cfg: SearchSettings,

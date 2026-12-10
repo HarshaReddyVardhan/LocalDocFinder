@@ -4,13 +4,7 @@ from pathlib import Path
 import pytest
 from tests.core.conftest import Chat, CloudRig, Env, Power
 
-from localdoc_finder.app.assistant import (
-    AssistantService,
-    ChatState,
-    Delta,
-    Failed,
-    Finished,
-)
+from localdoc_finder.app.assistant import AssistantService, ChatState, Delta, Failed, Finished
 from localdoc_finder.core.privacy.policy import Outbound
 from localdoc_finder.core.skills.base import SkillContext
 
@@ -379,7 +373,7 @@ class TestRoutedConsent:
     def test_a_failing_cloud_is_answered_locally_and_the_note_says_so(
         self, env: Env, skill_ctx: SkillContext, chat: Chat, routed: CloudRig
     ) -> None:
-        from localdoc_finder.core.providers.base import ProviderUnavailableError
+        from localdoc_finder.application.ports.providers import ProviderUnavailableError
 
         self.index(env)
         routed.consent.grant()

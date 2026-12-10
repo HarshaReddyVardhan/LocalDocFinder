@@ -15,8 +15,8 @@ from typing import Protocol
 
 import numpy as np
 
-from localdoc_finder.core.providers.base import ChatChunk, ChatOptions, EmbedKind, Message
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.application.ports.providers import ChatChunk, ChatOptions, EmbedKind, Message
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
@@ -138,7 +138,7 @@ def judge(result: BenchResult) -> Verdict:
     return Verdict.SLOW if result.rate < floor else Verdict.OK
 
 
-def record_result(state: StateDb, result: BenchResult) -> None:
+def record_result(state: StateStore, result: BenchResult) -> None:
     """Keep the latest result per model for the Settings window."""
     results = {(r.model, r.kind): r for r in load_results(state)}
     results[(result.model, result.kind)] = result
@@ -146,7 +146,7 @@ def record_result(state: StateDb, result: BenchResult) -> None:
     state.set_meta(_RESULTS_KEY, json.dumps(payload))
 
 
-def load_results(state: StateDb) -> list[BenchResult]:
+def load_results(state: StateStore) -> list[BenchResult]:
     raw = state.get_meta(_RESULTS_KEY)
     if not raw:
         return []

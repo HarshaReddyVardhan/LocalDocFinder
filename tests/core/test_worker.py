@@ -4,9 +4,9 @@ import pytest
 from tests.core.conftest import Env
 
 from localdoc_finder import worker
-from localdoc_finder.core.providers.base import ProviderError
-from localdoc_finder.core.store.lance import CHUNKS, DOCUMENTS
-from localdoc_finder.core.store.sqlite import INDEXING_PAUSED_KEY, StateDb
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import CHUNKS, DOCUMENTS, INDEXING_PAUSED_KEY
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.worker import WorkerOptions, WorkerParts, run_worker
 
 RESUME = (
@@ -405,7 +405,7 @@ class TestModelOverride:
     def test_reindex_records_the_approval_for_that_model(
         self, env: Env, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY
+        from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY
 
         seen: list[str | None] = []
 
@@ -431,7 +431,7 @@ class TestModelOverride:
     def test_a_mismatched_index_ends_the_run_without_touching_it(
         self, env: Env, monkeypatch: pytest.MonkeyPatch, newer_app: bool
     ) -> None:
-        from localdoc_finder.core.store.lance import IndexSchemaError, ModelMismatchError
+        from localdoc_finder.application.ports.store import IndexSchemaError, ModelMismatchError
 
         def mismatch(*_args: object) -> WorkerParts:
             if newer_app:

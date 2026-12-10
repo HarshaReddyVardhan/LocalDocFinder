@@ -12,28 +12,33 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import Any, NamedTuple, Self
+from typing import Any, Self
 
-from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.application.ports.store import (
+    FAILED_HASH,
+    MAX_SEARCH_HISTORY,
+    MAX_STORED_MESSAGES,
+    PROGRESS_KEY,
+    STALE_PATHS_KEY,
+    STATE_FILENAME,
+    ChatMessage,
+    ChatSession,
+    IndexedFile,
+    ManifestEntry,
+    QueueItem,
+    StateError,
+    UsageTotal,
+)
 
 logger = logging.getLogger(__name__)
 
 _MAX_ATTEMPTS = 3
-MAX_STORED_MESSAGES = 400  # per chat session
-MAX_SEARCH_HISTORY = 50  # remembered queries
 _SQL_PARAM_BATCH = 500  # well under SQLite's 999-variable limit
 _OPEN_ATTEMPTS = 8  # opening a database that another process is creating or upgrading
 _OPEN_RETRY_SECONDS = 0.05
-EMBEDDER_APPROVED_KEY = "embedder_change_approved"  # the model whose index rebuild the user OK'd
-INDEXING_PAUSED_KEY = "indexing_paused"  # "1" while the user has paused indexing
-PROGRESS_KEY = "last_queue_progress"  # meta key stamped whenever queue items are finished
-FAILED_HASH = "failed"  # manifest hash of a file given up on (never equals a real digest)
 _FAR_FUTURE = 1e18
-STATE_FILENAME = "state.sqlite"
-CHAT_LOCK = "chat"  # held while a chat session is active; the indexing worker never runs then
 
 # Match (removed) never had a table or column of its own, so nothing is dropped here. Chats that
 # were started from Match results stay in ``chat_sessions`` as ordinary chats and reopen as such.
@@ -69,7 +74,6 @@ CREATE TABLE usage(
 """
 
 Migration = Callable[[sqlite3.Connection], None]
-STALE_PATHS_KEY = "stale_paths"  # case-variant duplicates whose search rows must be removed
 
 
 def _migrate_case_insensitive_paths(sql: sqlite3.Connection) -> None:
@@ -123,55 +127,6 @@ def _add_search_history(sql: sqlite3.Connection) -> None:
 # Index i upgrades schema version i+1 -> i+2; version 1 is created by _SCHEMA_V1.
 MIGRATIONS: tuple[Migration, ...] = (_migrate_case_insensitive_paths, _add_search_history)
 SCHEMA_VERSION = 1 + len(MIGRATIONS)
-
-
-class QueueItem(NamedTuple):
-    path: str
-    op: str
-    seq: int
-
-
-class ManifestEntry(NamedTuple):
-    mtime_ns: int
-    size: int
-    content_hash: str
-
-
-@dataclass(frozen=True)
-class IndexedFile:
-    """One manifest row for display: a file the index knows, or gave up on (``failed``)."""
-
-    path: str
-    size: int
-    indexed_at: float
-    failed: bool
-
-
-@dataclass(frozen=True)
-class ChatMessage:
-    role: str
-    content: str
-    created_at: float
-
-
-@dataclass(frozen=True)
-class ChatSession:
-    id: int
-    title: str
-    updated_at: float
-
-
-@dataclass(frozen=True)
-class UsageTotal:
-    provider: str
-    model: str
-    prompt_tokens: int
-    completion_tokens: int
-    cost_usd: float
-
-
-class StateError(LdfError, RuntimeError):
-    """The state database is unusable (for example, written by a newer version)."""
 
 
 class StateDb:

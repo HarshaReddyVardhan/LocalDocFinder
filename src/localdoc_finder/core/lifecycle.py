@@ -13,7 +13,7 @@ from typing import Protocol
 
 import psutil
 
-from localdoc_finder.core.store.sqlite import STATE_FILENAME
+from localdoc_finder.application.ports.store import STATE_FILENAME
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.infrastructure.windows.autostart import Autostart
 from localdoc_finder.infrastructure.windows.process import (

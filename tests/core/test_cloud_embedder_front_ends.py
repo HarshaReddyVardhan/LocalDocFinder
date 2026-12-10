@@ -11,6 +11,8 @@ from tests.core.providers.cloud_fakes import FakeCloudClient, make_backend
 from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder import cli, cli_cloud, worker
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY
 from localdoc_finder.application.settings import (
     CloudProviderSettings,
     CloudSettings,
@@ -21,11 +23,9 @@ from localdoc_finder.application.settings import (
 )
 from localdoc_finder.core import doctor, runtime
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.providers.cloud_embed import CloudEmbedder
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY
 from localdoc_finder.domain.models.hardware import Hardware
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 
@@ -272,7 +272,7 @@ class TestMaskForEmbedding:
         assert f.mask_for_embedding(self.TEXT) == first
 
     def test_it_matches_what_a_chat_request_would_send(self) -> None:
-        from localdoc_finder.core.providers.base import Message
+        from localdoc_finder.application.ports.providers import Message
 
         f = self.filter()
         chat = f.prepare([Message("user", self.TEXT)]).messages[0].content

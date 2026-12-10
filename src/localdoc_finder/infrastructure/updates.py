@@ -14,7 +14,7 @@ from enum import StrEnum
 from importlib import resources
 from typing import Protocol, cast
 
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.application.ports.store import StateStore
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ class Updater:
         self,
         repo_url: str,
         *,
-        state: StateDb | None = None,
+        state: StateStore | None = None,
         factory: ManagerFactory = velopack_manager,
         clock: Callable[[], float] = time.time,
     ) -> None:

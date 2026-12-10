@@ -16,48 +16,26 @@ from typing import Any, TypeAlias, TypeVar
 import numpy as np
 import pyarrow as pa
 
-from localdoc_finder.core.store.sqlite import StateDb
-from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.application.ports.store import (
+    CHUNK_VECTOR,
+    CHUNKS,
+    DOC_VECTOR,
+    DOCUMENTS,
+    LANCE_DIRNAME,
+    SCHEMA_VERSION_KEY,
+    IndexRebuildingError,
+    IndexSchemaError,
+    LanceTable,
+    ModelMismatchError,
+    Row,
+    StateStore,
+    sql_quote,
+)
 from localdoc_finder.domain.model_names import same_model
 from localdoc_finder.domain.ranking.number_terms import joined_numbers, with_joined_numbers
 from localdoc_finder.domain.ranking.search_columns import SQL_COLUMNS
 
 logger = logging.getLogger(__name__)
-
-CHUNKS = "chunks"
-DOCUMENTS = "documents"
-CHUNK_VECTOR = "vector"
-DOC_VECTOR = "doc_vector"
-LANCE_DIRNAME = "lance"
-
-CHUNK_COLUMNS = [
-    "text",
-    "path",
-    "project",
-    "kind",
-    "source",
-    "ext",
-    "symbol",
-    "start_line",
-    "end_line",
-    "page",
-    "chunk_hash",
-    "model_id",
-    "mtime",
-    "content_chars",
-    "name",
-    "search_text",
-]
-DOCUMENT_COLUMNS = [
-    "path",
-    "project",
-    "doc_type",
-    "title",
-    "full_text",
-    "version_group",
-    "modified_at",
-    "model_id",
-]
 
 _KEEP_VERSIONS = timedelta(hours=1)  # older table versions are deleted at optimize
 _REINDEX_GROWTH = 2  # rebuild the vector index when the table has grown this many times
@@ -67,14 +45,7 @@ _READ_RETRY_SECONDS = 0.3
 _VECTOR_INDEX_MIN_ROWS = 100_000
 _T = TypeVar("_T")
 
-Row = dict[str, Any]
 LanceDb: TypeAlias = Any  # a lancedb connection
-LanceTable: TypeAlias = Any  # lancedb ships no usable type information
-
-
-def sql_quote(value: str) -> str:
-    """Quote a string literal for a LanceDB SQL filter."""
-    return "'" + value.replace("'", "''") + "'"
 
 
 def _batches(items: Sequence[_T], size: int = _BATCH) -> Iterator[Sequence[_T]]:
@@ -120,19 +91,6 @@ def document_schema(dim: int) -> pa.Schema:
             ("model_id", pa.string()),
         ]
     )
-
-
-class ModelMismatchError(LdfError, RuntimeError):
-    """The index was built with another embedding model or dimension than the one configured."""
-
-
-class IndexRebuildingError(LdfError, RuntimeError):
-    """The configured embedder differs from the one that built the index; until the rebuild
-    replaces the old vectors, a query vector cannot be compared with them."""
-
-
-class IndexSchemaError(LdfError, RuntimeError):
-    """The index was written by a newer version of the app than this one."""
 
 
 def _add_search_columns(store: "LanceStore") -> None:
@@ -196,10 +154,9 @@ LanceMigration = Callable[["LanceStore"], None]
 # chunk and document tables; a change to ``chunk_schema``/``document_schema`` adds a step here.
 LANCE_MIGRATIONS: tuple[LanceMigration, ...] = (_add_search_columns, _add_joined_numbers)
 LANCE_SCHEMA_VERSION = 1 + len(LANCE_MIGRATIONS)
-SCHEMA_VERSION_KEY = "lance_schema_version"
 
 
-def reset_index(data_dir: Path, state: StateDb, db: LanceDb | None = None) -> None:
+def reset_index(data_dir: Path, state: StateStore, db: LanceDb | None = None) -> None:
     """Delete the whole index and queue every file again (the user's "rebuild from scratch").
 
     Only the vectors and the list of indexed files go; settings, chat history, pinned items and
@@ -243,7 +200,7 @@ class LanceStore:
     def __init__(
         self,
         data_dir: Path,
-        state: StateDb,
+        state: StateStore,
         model_id: str,
         dim: int | None = None,
         vector_index_min_rows: int = _VECTOR_INDEX_MIN_ROWS,

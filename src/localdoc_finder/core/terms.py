@@ -4,7 +4,7 @@ Bump ``TERMS_VERSION`` when the text changes in a way users must agree to again:
 anyone who accepted an older version once more.
 """
 
-from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.application.ports.store import StateStore
 
 TERMS_VERSION = "1"
 TERMS_ACCEPTED_KEY = "terms_accepted_version"
@@ -69,10 +69,10 @@ can stop at any time by uninstalling LocalDoc Finder; its data folder can then b
 """
 
 
-def terms_accepted(state: StateDb) -> bool:
+def terms_accepted(state: StateStore) -> bool:
     """True once the user accepted the current version of the terms."""
     return state.get_meta(TERMS_ACCEPTED_KEY) == TERMS_VERSION
 
 
-def accept_terms(state: StateDb) -> None:
+def accept_terms(state: StateStore) -> None:
     state.set_meta(TERMS_ACCEPTED_KEY, TERMS_VERSION)

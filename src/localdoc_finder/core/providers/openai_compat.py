@@ -12,8 +12,7 @@ from typing import Any, TypeAlias
 import openai
 from openai import OpenAI
 
-from localdoc_finder.application.settings import CloudProviderSettings
-from localdoc_finder.core.providers.base import (
+from localdoc_finder.application.ports.providers import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
     ChatChunk,
@@ -28,6 +27,7 @@ from localdoc_finder.core.providers.base import (
     ProviderUnavailableError,
     Usage,
 )
+from localdoc_finder.application.settings import CloudProviderSettings
 from localdoc_finder.domain.cloud_presets import EMBEDDING_MODEL_ID, ProviderPreset, preset_for
 from localdoc_finder.infrastructure.secrets import scrub
 

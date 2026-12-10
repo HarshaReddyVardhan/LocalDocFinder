@@ -24,10 +24,10 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, ValidationError
 
+from localdoc_finder.application.ports.providers import InvalidJsonError, Message, ProviderError
 from localdoc_finder.core.cloud import CloudRouter
 from localdoc_finder.core.llm import ChatBlockedError, ConsentRequiredError, LlmGateway
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.providers.base import InvalidJsonError, Message, ProviderError
 from localdoc_finder.core.rerank import rerank_with
 from localdoc_finder.core.retrieval import Candidate
 from localdoc_finder.core.runtime import CloudContext

@@ -9,7 +9,7 @@ with separated numbers ends with their digits-only forms (``core.number_terms``)
 
 Each column has a Python form (the indexer) and a SQL form (the schema migration that backfills
 an existing index). They live together so the two cannot drift apart. The joined numbers have no
-SQL form; a later migration step adds them in Python (``core.store.lance``).
+SQL form; a later migration step adds them in Python (``infrastructure.store.lance``).
 """
 
 import re

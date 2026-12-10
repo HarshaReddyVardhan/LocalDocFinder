@@ -12,8 +12,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Protocol
 
+from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.settings import SearchSettings
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.retrieval import Candidate
 from localdoc_finder.core.skills.base import SkillContext
 

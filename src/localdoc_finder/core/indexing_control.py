@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from localdoc_finder.core.store.lance import reset_index
-from localdoc_finder.core.store.sqlite import INDEXING_PAUSED_KEY, StateDb
+from localdoc_finder.application.ports.store import INDEXING_PAUSED_KEY, StateStore
+from localdoc_finder.infrastructure.store.lance import reset_index
 from localdoc_finder.infrastructure.windows.process import (
     clear_stop_request,
     request_stop,
@@ -79,7 +79,7 @@ class StartResult:
 class IndexingControl:
     def __init__(
         self,
-        state: StateDb,
+        state: StateStore,
         data_dir: Path,
         launcher: Launcher,
         on_ac_power: Callable[[], bool],

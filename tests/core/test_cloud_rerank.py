@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from tests.core.conftest import Chat, CloudRig, Env
 
+from localdoc_finder.application.ports.providers import Message, ProviderError
 from localdoc_finder.application.settings import (
     CloudProviderSettings,
     CloudSettings,
@@ -23,7 +24,6 @@ from localdoc_finder.core.cloud_rerank import (
     ranking_note,
 )
 from localdoc_finder.core.llm import ChatBlockedError
-from localdoc_finder.core.providers.base import Message, ProviderError
 from localdoc_finder.core.rerank import rerank_with
 from localdoc_finder.core.retrieval import Candidate
 from localdoc_finder.core.skills.ask import AskSkill

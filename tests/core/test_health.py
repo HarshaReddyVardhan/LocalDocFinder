@@ -1,10 +1,10 @@
 from tests.core.conftest import Env
 
+from localdoc_finder.application.ports.providers import CAP_COMPLETION, ModelInfo, ProviderError
+from localdoc_finder.application.ports.store import CHAT_LOCK
 from localdoc_finder.core import health
 from localdoc_finder.core.health import collect_health, format_health, month_start
 from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.providers.base import CAP_COMPLETION, ModelInfo, ProviderError
-from localdoc_finder.core.store.sqlite import CHAT_LOCK
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware, Load
 

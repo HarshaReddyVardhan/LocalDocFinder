@@ -17,7 +17,8 @@ from datetime import datetime
 
 from pydantic import Field
 
-from localdoc_finder.core.providers.base import ProviderError
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import CHUNKS, Row, sql_quote
 from localdoc_finder.core.query_text import is_identifier_query
 from localdoc_finder.core.ranking import (
     FileEvidence,
@@ -29,13 +30,7 @@ from localdoc_finder.core.ranking import (
 )
 from localdoc_finder.core.rerank import rerank_for
 from localdoc_finder.core.retrieval import hybrid_candidates
-from localdoc_finder.core.skills.base import (
-    UI_LIST,
-    Skill,
-    SkillInput,
-    register_skill,
-)
-from localdoc_finder.core.store.lance import CHUNKS, Row, sql_quote
+from localdoc_finder.core.skills.base import UI_LIST, Skill, SkillInput, register_skill
 from localdoc_finder.domain import hooks
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.ranking.search_columns import chunk_body, search_text

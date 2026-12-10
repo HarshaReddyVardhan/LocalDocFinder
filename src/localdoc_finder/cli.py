@@ -19,6 +19,8 @@ from pydantic.fields import FieldInfo
 
 from localdoc_finder import mcp_server, watcher, worker
 from localdoc_finder.application.features import enabled_features, is_enabled
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import Settings, SettingsError
 from localdoc_finder.application.setup.plan import SetupPlanError
 from localdoc_finder.cli_cloud import CloudCommandError, add_cloud_parsers, run_cloud, run_keys
@@ -44,18 +46,17 @@ from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.models.report import format_report
 from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.rerank import Reranker
 from localdoc_finder.core.setup.flow import SetupError
 from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.skills.base import Skill, load_skills
-from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
 from localdoc_finder.domain.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.infrastructure.logging_setup import configure_logging
 from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStoreError
 from localdoc_finder.infrastructure.settings_io import load_settings
+from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.windows.autostart import Autostart, AutostartError
 from localdoc_finder.infrastructure.windows.hardware import probe_hardware
 
@@ -163,7 +164,7 @@ def run_skill(skill_cls: type[Skill], args: argparse.Namespace, settings: Settin
     return EXIT_OK
 
 
-def build_manager(settings: Settings, state: StateDb) -> ModelManager:
+def build_manager(settings: Settings, state: StateStore) -> ModelManager:
     provider = runtime.build_provider(settings)
     registry = runtime.build_model_registry(settings, state, provider)
     return ModelManager(
@@ -243,7 +244,7 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
     if args.judge and not args.ask:
         raise EvaluationError("--judge needs --ask")
 
-    def gateway_factory(state: StateDb, power: PowerGate) -> LlmGateway:
+    def gateway_factory(state: StateStore, power: PowerGate) -> LlmGateway:
         provider = runtime.build_provider(settings)  # local only: no cloud router is attached
         registry = runtime.build_model_registry(settings, state, provider)
         # Temperature 0: answers must repeat run to run, or a change is lost in sampling noise.
@@ -257,7 +258,7 @@ def cmd_eval(settings: Settings, args: argparse.Namespace) -> int:
             refresh_seconds=settings.models.refresh_seconds,
         )
 
-    def reranker_factory(state: StateDb) -> Reranker | None:
+    def reranker_factory(state: StateStore) -> Reranker | None:
         registry = runtime.build_model_registry(settings, state, runtime.build_provider(settings))
         return runtime.build_reranker(settings, registry)
 
