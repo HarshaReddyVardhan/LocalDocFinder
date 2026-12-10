@@ -50,10 +50,17 @@ def ask_secret(provider: str) -> str | None:
     return text if accepted and text.strip() else None
 
 
+def saved_toast_text(done: str) -> str:
+    """The short head of a confirmation ("saved; the watcher re-scans…" becomes "Saved")."""
+    head = done.split(";", maxsplit=1)[0].split(":", maxsplit=1)[0].strip()
+    return head[:1].upper() + head[1:]
+
+
 class SettingsTab(QWidget):
     """A tab reports problems and confirmations through ``message``."""
 
     message = Signal(str)
+    toast = Signal(str, str)  # text and kind ("success" or "error"): the window shows a toast
 
     def __init__(self, controller: SettingsController) -> None:
         super().__init__()
@@ -67,9 +74,11 @@ class SettingsTab(QWidget):
             action()
         except (SettingsError, OSError, RuntimeError) as exc:
             self.message.emit(str(exc))
+            self.toast.emit(str(exc), "error")
             return False
         if done:
             self.message.emit(done)
+            self.toast.emit(saved_toast_text(done), "success")
         return True
 
 
@@ -226,12 +235,19 @@ class ModelsTab(SettingsTab):
         self.panel = panel
         self.speed = QLabel("")
         self.speed.setWordWrap(True)
-        panel.status_changed.connect(self.message)
+        panel.status_changed.connect(self._panel_status)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(panel, 1)
         layout.addWidget(section_title("Speed tests (from setup)"))
         layout.addWidget(self.speed)
+
+    def _panel_status(self, text: str) -> None:
+        self.message.emit(text)
+        if text == "saved":
+            self.toast.emit("Models saved", "success")
+        elif text.startswith("⚠"):
+            self.toast.emit(text.removeprefix("⚠").strip(), "error")
 
     def refresh(self) -> None:
         self.panel.activate()  # loads data and starts the health dashboard refresh

@@ -22,6 +22,7 @@ from localdoc_finder.entrypoints.app.settings_tabs import (
     UpdatesTab,
 )
 from localdoc_finder.entrypoints.app.theme import scheme_in_use, style_check_boxes
+from localdoc_finder.entrypoints.app.toast import show_toast
 
 WINDOW_TITLE = "LocalDoc Finder settings"
 WINDOW_SIZE = (1000, 640)
@@ -103,6 +104,7 @@ class SettingsWindow(QWidget):
                 self.tabs.addTab(_scrolling(page), title, BLURBS.get(title, ""))
                 self._pages.append(page)
                 page.message.connect(self._show_status)
+                page.toast.connect(self._show_toast)
         self.general.hotkey_changed.connect(self.hotkey_changed)
         self.models.panel.cloud_requested.connect(lambda: self.open(self.cloud))
         self.tabs.currentChanged.connect(self._tab_shown)
@@ -117,6 +119,9 @@ class SettingsWindow(QWidget):
 
     def _show_status(self, text: str) -> None:
         self.status.setText(text)
+
+    def _show_toast(self, text: str, kind: str) -> None:
+        show_toast(self, text, "error" if kind == "error" else "success")
 
     def _tab_shown(self, index: int) -> None:
         self.status.clear()  # the last page's message would read as this one's

@@ -189,3 +189,4 @@ class FeaturesTab(SettingsTab):
         self.progress.setVisible(False)
         self.download.setEnabled(True)
         self.message.emit(message)
+        self.toast.emit(message, "error")

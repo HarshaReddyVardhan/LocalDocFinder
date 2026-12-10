@@ -283,12 +283,13 @@ class TestAnswersFromTheIndex:
         assert "Hello world [1]." in text
         assert "Sources:" in text
         assert window.status.text() == "done"
-        assert "[1] a.py (lines 7-10)" in window.list.item(0).text()
-        window.list.setCurrentRow(1)
+        row = window.sources_list.itemWidget(window.sources_list.item(0))
+        assert "[1] a.py (lines 7-10)" in row.title.text()  # type: ignore[union-attr]
+        window.sources_list.setCurrentRow(1)
         QTest.keyClick(window.input, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
         assert opened == [("at", r"D:\p\b.py", 20)]
-        window.list.setCurrentRow(0)
-        window.list.itemActivated.emit(window.list.item(0))
+        window.sources_list.setCurrentRow(0)
+        window.sources_list.itemActivated.emit(window.sources_list.item(0))
         assert opened[-1] == ("at", r"D:\p\a.py", 7)
 
     def test_empty_question_is_ignored(

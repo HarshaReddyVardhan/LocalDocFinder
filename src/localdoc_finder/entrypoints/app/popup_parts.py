@@ -48,6 +48,7 @@ class Dock:
     model_button: QPushButton
     history_button: QPushButton
     recent_button: QPushButton
+    new_chat_button: QPushButton
 
 
 def build_query_row(query: QWidget, on_close: Callable[[], None]) -> QHBoxLayout:
@@ -71,6 +72,7 @@ def build_dock(
     on_model: Callable[[], None],
     on_history: Callable[[], None],
     on_recent: Callable[[], None],
+    on_new_chat: Callable[[], None],
 ) -> Dock:
     """The band along the bottom: the modes and the menus over the status and the key hints."""
     mode_bar = ModeBar()
@@ -81,7 +83,7 @@ def build_dock(
     settings_button.setIcon(settings_icon(scheme))
     update_button = _header_button("", "updateButton", "", on_restart)  # hidden until downloaded
     update_button.setVisible(False)
-    menus = _menu_buttons(on_answer_better, on_model, on_history, on_recent)
+    menus = _menu_buttons(on_answer_better, on_model, on_history, on_recent, on_new_chat)
     status, hints = _caption("status"), _caption("hints")
     status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     top = QHBoxLayout()
@@ -90,7 +92,14 @@ def build_dock(
     top.addSpacing(6)
     top.addWidget(tab_hint)
     top.addStretch(1)  # empty dock space is where the card is dragged from
-    for button in (menus.recent, menus.history, menus.model, menus.cloud, update_button):
+    for button in (
+        menus.recent,
+        menus.new_chat,
+        menus.history,
+        menus.model,
+        menus.cloud,
+        update_button,
+    ):
         top.addWidget(button)
     top.addWidget(settings_button)
     bottom = QHBoxLayout()
@@ -118,6 +127,7 @@ def build_dock(
         menus.model,
         menus.history,
         menus.recent,
+        menus.new_chat,
     )
 
 
@@ -173,6 +183,7 @@ class _Menus:
     model: QPushButton
     history: QPushButton
     recent: QPushButton
+    new_chat: QPushButton
 
 
 def _menu_buttons(
@@ -180,6 +191,7 @@ def _menu_buttons(
     on_model: Callable[[], None],
     on_history: Callable[[], None],
     on_recent: Callable[[], None],
+    on_new_chat: Callable[[], None],
 ) -> _Menus:
     """Quiet text buttons, each shown only in the modes it serves."""
     cloud_button = QPushButton("Answer better ☁")
@@ -193,8 +205,11 @@ def _menu_buttons(
     recent_button = QPushButton("Recent ▾")
     recent_button.setToolTip("Your earlier searches (kept on this PC only)")
     recent_button.clicked.connect(on_recent)
-    for button in (cloud_button, model_button, history_button, recent_button):
+    new_chat_button = QPushButton("New chat")
+    new_chat_button.setToolTip("Start a fresh conversation (the current one stays in History)")
+    new_chat_button.clicked.connect(on_new_chat)
+    for button in (cloud_button, model_button, history_button, recent_button, new_chat_button):
         button.setVisible(False)
         button.setObjectName("footerButton")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-    return _Menus(cloud_button, model_button, history_button, recent_button)
+    return _Menus(cloud_button, model_button, history_button, recent_button, new_chat_button)

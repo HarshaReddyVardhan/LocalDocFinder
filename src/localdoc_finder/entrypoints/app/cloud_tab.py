@@ -397,6 +397,7 @@ class CloudTab(SettingsTab):
             return
         self._forget_listings(name)
         self.message.emit("provider added")
+        self.toast.emit("Provider added", "success")
         self.refresh()
         self.load_models()
 
@@ -475,6 +476,7 @@ class CloudTab(SettingsTab):
             chosen = plan()
         except (SettingsError, OSError, RuntimeError) as exc:
             self.message.emit(str(exc))
+            self.toast.emit(str(exc), "error")
         else:
             if self._confirm_search(chosen.message):
                 self._guard(lambda: search.apply(chosen), SEARCH_CHANGED_TEXT)

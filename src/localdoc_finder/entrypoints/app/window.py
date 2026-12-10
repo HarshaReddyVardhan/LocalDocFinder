@@ -11,6 +11,8 @@ and settings live in the Settings window.
 """
 
 import logging
+import os
+import time
 from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
 from typing import TypeVar
@@ -64,8 +66,16 @@ from localdoc_finder.entrypoints.app.assistant import (
     Event,
     Failed,
     Finished,
+    Step,
 )
 from localdoc_finder.entrypoints.app.card_window import SHADOW, CardWindow
+from localdoc_finder.entrypoints.app.chat_log import (
+    FOLLOW_UP_PLACEHOLDER,
+    ChatTranscript,
+    ModeMemory,
+    elapsed_text,
+    parse_citation,
+)
 from localdoc_finder.entrypoints.app.cloud_dialog import CloudAnswer, confirm_cloud_dialog
 from localdoc_finder.entrypoints.app.cloud_switcher import CloudChoice, CloudSwitcher
 from localdoc_finder.entrypoints.app.compare_controller import CompareController
@@ -77,6 +87,7 @@ from localdoc_finder.entrypoints.app.compare_panel import (
 )
 from localdoc_finder.entrypoints.app.controller import (
     Launcher,
+    ResultRow,
     SearchOutcome,
     SearchService,
     foreground_title,
@@ -121,6 +132,7 @@ from localdoc_finder.entrypoints.app.popup_parts import (
 from localdoc_finder.entrypoints.app.recent_searches import RecentSearches
 from localdoc_finder.entrypoints.app.result_delegate import ROW_ROLE, ResultDelegate
 from localdoc_finder.entrypoints.app.reveal_filter import RevealButtonFilter
+from localdoc_finder.entrypoints.app.sources_panel import SourcesPanel
 from localdoc_finder.entrypoints.app.theme import (
     Scheme,
     popup_style,
@@ -128,6 +140,7 @@ from localdoc_finder.entrypoints.app.theme import (
     settings_icon,
     style_check_boxes,
 )
+from localdoc_finder.entrypoints.app.toast import ToastKind, show_toast
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +156,7 @@ _T = TypeVar("_T")
 MAINTAIN_MS = 15_000
 STREAM_STOP_WAIT_SECONDS = 10.0  # how long ending a chat waits for the answer to stop
 SCRATCH_MIN_CHARS = 200  # pasted text longer than this (or multi-line) becomes a scratch document
+PROGRESS_TICK_MS = 250  # the spinner and the seconds counter while an answer is awaited
 
 
 class SearchWindow(CardWindow):
@@ -182,7 +196,9 @@ class SearchWindow(CardWindow):
         self._mode: AnyMode = Mode.SEARCH
         self._skill_modes = skill_modes() if assistant is not None else []
         self._chat = ChatState()
-        self._answer_text = ""
+        self._transcript = ChatTranscript()  # the conversation on screen; kept across modes
+        self._memory = ModeMemory()  # what the query box held in each mode
+        self._answer_text = ""  # the answer of a skill mode (Chat keeps its turns in _transcript)
         self._pool = QThreadPool.globalInstance()
         self._signals = _Signals()
         self._signals.done.connect(self._on_outcome)
@@ -190,7 +206,8 @@ class SearchWindow(CardWindow):
         self._signals.status.connect(self._set_status)
         self._init_cloud_state()
         self._build_ui()
-        self._renderer = ThrottledMarkdown(self.answer, lambda: self._answer_text, self)
+        self._renderer = ThrottledMarkdown(self.answer, self._shown_text, self)
+        self._init_progress()
         self._init_search_stages()
         self._recent = RecentSearches(
             service,
@@ -204,11 +221,18 @@ class SearchWindow(CardWindow):
         self.input.textChanged.connect(self._on_text)
         self.list.currentRowChanged.connect(self._relayout_rows)
         self.list.itemActivated.connect(lambda _item: self.activate_selected())
+        self.sources_list.itemActivated.connect(lambda _item: self.activate_selected())
         self.input.installEventFilter(self)
         self._reveal_filter = RevealButtonFilter(
-            self.list, lambda: self._mode is Mode.SEARCH, self.reveal_selected
+            self.list,
+            lambda: self._mode is Mode.SEARCH,
+            self.reveal_selected,
+            self.copy_result_path,
         )
         QShortcut(QKeySequence("Esc"), self).activated.connect(self.dismiss)
+        QShortcut(QKeySequence("Ctrl+Shift+C"), self).activated.connect(
+            lambda: self.copy_result_path(self.list.currentRow())
+        )
         self._apply_mode()
 
     def reload_context(self) -> None:
@@ -217,6 +241,7 @@ class SearchWindow(CardWindow):
             self.set_mode(Mode.SEARCH)
         elif self._assistant is not None and self._assistant.session_active:
             self._end_chat("settings changed")
+        self._reset_chat()  # the new model or route may not fit the old conversation
         self._service.reset()
         if self._assistant is not None:
             self._assistant.reset()
@@ -227,6 +252,8 @@ class SearchWindow(CardWindow):
         self._scheme = scheme
         self.setStyleSheet(popup_style(scheme))
         style_check_boxes(self, scheme)
+        if hasattr(self, "sources"):
+            self.sources.apply_scheme(scheme)
         if hasattr(self, "input"):
             self.input.removeAction(self._search_action)
             self._add_search_icon()
@@ -257,7 +284,7 @@ class SearchWindow(CardWindow):
         split = QSplitter()
         split.setHandleWidth(10)
         split.addWidget(self._build_results_pane())
-        split.addWidget(self.answer)
+        split.addWidget(self._build_answer_column())
         split.setSizes([320, 680])  # outside Search the answer matters most
         self.body = QStackedWidget()
         self.body.addWidget(split)
@@ -278,6 +305,23 @@ class SearchWindow(CardWindow):
         outer.setContentsMargins(SHADOW, SHADOW, SHADOW, SHADOW)
         outer.addWidget(card)
         self.apply_scheme(self._scheme)
+
+    def _build_answer_column(self) -> QWidget:
+        """The answer over the sources it cites (the sources show only once there are some)."""
+        self.sources = SourcesPanel(
+            on_open=self.open_source,
+            on_copy_path=self.copy_source_path,
+            on_show=self.reveal_source,
+            on_copy_name=self.copy_source_name,
+        )
+        self.sources_list = self.sources.list
+        self._answer_column = QWidget()
+        column = QVBoxLayout(self._answer_column)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(8)
+        column.addWidget(self.answer, 1)
+        column.addWidget(self.sources)
+        return self._answer_column
 
     def _build_compare_panel(self) -> ComparePanel | None:
         """The Compare panel, with its dialogs kept on top of the popup."""
@@ -317,7 +361,9 @@ class SearchWindow(CardWindow):
             on_model=self.show_model_menu,
             on_history=self.show_history,
             on_recent=self.show_recent,
+            on_new_chat=self.new_chat,
         )
+        self.new_chat_button = dock.new_chat_button
         self.mode_bar, self.tab_hint = dock.mode_bar, dock.tab_hint
         self.settings_button, self.update_button = dock.settings_button, dock.update_button
         self.status, self.hints = dock.status, dock.hints
@@ -408,14 +454,17 @@ class SearchWindow(CardWindow):
         if mode not in self.available_modes():
             return
         leaving_chat = self._mode is Mode.CHAT
+        self._memory.save(self._mode.value, self.input.text())
+        self._timer.stop()  # a pending search belongs to the Search box, not to the next mode
+        self._stop_progress()
         if self._mode is Mode.COMPARE and self.compare_panel is not None:
             self.compare_panel.stop()  # a comparison must not keep the model busy unseen
         self._mode = mode
         self._generation += 1  # invalidates anything still streaming
         if not leaving_chat:  # ending a chat cancels the stream itself, and waits for it
             self._cancel_stream()
-        self.list.clear()
         self._apply_mode()
+        self._set_input_quietly(self._memory.recall(mode.value))
         if leaving_chat:
             self._end_chat("left chat mode")
         if mode is Mode.CHAT:
@@ -426,17 +475,17 @@ class SearchWindow(CardWindow):
         mode = self._mode
         self._refresh_mode_bar()
         self.status.clear()  # the last mode's message would read as this one's
-        placeholder = mode.hint if isinstance(mode, SkillMode) else PLACEHOLDERS[mode.value]
-        self.input.setPlaceholderText(placeholder)
+        self._refresh_placeholder()
         self.body.setCurrentIndex(self._body_index())
         self._check_cloud_async()
         self.results_pane.setVisible(searching)  # elsewhere it lists sources, once there are some
+        self._answer_column.setVisible(not searching)
         self.answer.setVisible(not searching)
         self.answer.setPlaceholderText(ANSWER_PLACEHOLDERS.get(mode.value, ""))
         self.history_button.setVisible(mode is Mode.CHAT)
+        self.new_chat_button.setVisible(mode is Mode.CHAT)
         self.recent_button.setVisible(searching)
-        self.answer.clear()
-        self._answer_text = ""
+        self._restore_answer()
         self.input.setVisible(mode is not Mode.COMPARE)  # Compare has its own instruction box
         self._fit_height()
         if mode is Mode.COMPARE and self.compare_panel is not None:
@@ -444,6 +493,35 @@ class SearchWindow(CardWindow):
             self.compare_panel.instruction.setFocus()
         else:
             self.input.setFocus()
+
+    def _refresh_placeholder(self) -> None:
+        mode = self._mode
+        following_up = mode is Mode.CHAT and (self._chat.session_id is not None or self._transcript)
+        if following_up:
+            text = FOLLOW_UP_PLACEHOLDER
+        else:
+            text = mode.hint if isinstance(mode, SkillMode) else PLACEHOLDERS[mode.value]
+        self.input.setPlaceholderText(text)
+
+    def _restore_answer(self) -> None:
+        """Show what this mode last showed: the chat's conversation, otherwise an empty page."""
+        if self._mode is Mode.CHAT and self._transcript:
+            self._renderer.show(self._transcript.markdown())
+            self._sources = self._transcript.latest_sources()
+        else:
+            self.answer.clear()
+            self._answer_text = ""
+            self._sources = []
+        self.sources.set_sources(self._sources)
+
+    def _set_input_quietly(self, text: str) -> None:
+        """Put ``text`` in the query box without starting a search or a ``?`` switch."""
+        self.input.blockSignals(True)
+        self.input.setText(text)
+        self.input.blockSignals(False)
+
+    def _shown_text(self) -> str:
+        return self._transcript.markdown() if self._mode is Mode.CHAT else self._answer_text
 
     def _refresh_mode_bar(self) -> None:
         """Pills and key hints for the modes on; with only Search there is nothing to switch."""
@@ -534,6 +612,7 @@ class SearchWindow(CardWindow):
         return job
 
     def _end_chat(self, reason: str) -> None:
+        self._stop_progress()
         stopping = self._cancel_stream()  # the answer must stop before its model is unloaded
         if self._assistant is not None:
             assistant = self._assistant
@@ -544,7 +623,59 @@ class SearchWindow(CardWindow):
                 assistant.end_chat(reason)
 
             self._pool.start(_CallJob(self._signals, end, ""))
+        # The conversation (session, pinned files, transcript) stays: the model is freed, and the
+        # next message continues the session, reloading the model on the way.
+
+    def _reset_chat(self) -> None:
+        """Forget the conversation: a new session, no pinned files, an empty transcript."""
         self._chat.reset()
+        self._transcript.clear()
+        self._sources = []
+
+    def new_chat(self) -> None:
+        """The "New chat" button: drop the conversation but stay in Chat with the model loaded."""
+        if self._mode is not Mode.CHAT:
+            return
+        self._generation += 1  # whatever is still streaming belongs to the old conversation
+        self._cancel_stream()
+        self._stop_progress()
+        self._reset_chat()
+        self._restore_answer()
+        self._refresh_placeholder()
+        self.status.setText("new chat")
+        self.toast("New chat started")
+        self.input.setFocus()
+
+    def toast(self, text: str, kind: ToastKind = "info") -> None:
+        """A short notice over the popup that fades by itself."""
+        show_toast(self._card, text, kind)
+
+    # ------------------------------------------------------------------ progress
+    def _init_progress(self) -> None:
+        self._progress_step, self._progress_started, self._progress_frame = "", 0.0, 0
+        self._progress = QTimer(self)
+        self._progress.setInterval(PROGRESS_TICK_MS)
+        self._progress.timeout.connect(self._tick_progress)
+
+    def _begin_progress(self, step: str) -> None:
+        """Show ``step`` with a spinner and the seconds so far, until the answer starts."""
+        self._progress_step = step
+        if not self._progress.isActive():
+            self._progress_started = time.monotonic()
+            self._progress_frame = 0
+            self._progress.start()
+        self._paint_progress()
+
+    def _tick_progress(self) -> None:
+        self._progress_frame += 1
+        self._paint_progress()
+
+    def _paint_progress(self) -> None:
+        seconds = int(time.monotonic() - self._progress_started)
+        self.status.setText(elapsed_text(self._progress_step, seconds, self._progress_frame))
+
+    def _stop_progress(self) -> None:
+        self._progress.stop()
 
     def _set_status(self, text: str) -> None:
         if text:
@@ -696,10 +827,15 @@ class SearchWindow(CardWindow):
         except RuntimeError as exc:
             self.status.setText(f"⚠ {exc}")
             return
-        self._answer_text = transcript
-        self.answer.setMarkdown(transcript)
+        self._stop_progress()
+        self._transcript.replace_with_history(transcript)
+        self._sources = []
+        self.sources.set_sources([])
+        self._renderer.show(self._transcript.markdown())
+        self._refresh_placeholder()
         details = self._chat.describe()
         self.status.setText(f"reopened chat {session_id}" + (f"  ·  {details}" if details else ""))
+        self.toast("Chat history reopened")
 
     def _in_dialog(self, call: Callable[[], _T]) -> _T:
         """Run something that opens a dialog, keeping the popup visible meanwhile."""
@@ -729,10 +865,10 @@ class SearchWindow(CardWindow):
     # ------------------------------------------------------------------ input
     def _on_text(self, text: str) -> None:
         if self._mode is Mode.SEARCH and text.startswith("?") and self._has_mode(Mode.CHAT):
-            self.input.blockSignals(True)
-            self.input.setText(text[1:].lstrip())
-            self.input.blockSignals(False)
+            self._set_input_quietly("")  # the "?" was never a search to come back to
             self.set_mode(Mode.CHAT)
+            if question := text[1:].lstrip():
+                self._set_input_quietly(question)
             return
         if self._mode is Mode.SEARCH:
             self._timer.start()
@@ -744,16 +880,19 @@ class SearchWindow(CardWindow):
             return
         self._generation += 1
         self._last_text = text
-        self._answer_text = ""
-        self.answer.clear()
-        self.status.setText("thinking…")
+        self._begin_progress("thinking…")
         if isinstance(self._mode, SkillMode):
+            self._answer_text = ""
+            self.answer.clear()
             self._start_stream(self._assistant.run_skill(self._mode.value, text))
             return
         if self._mode is Mode.CHAT:
-            self.answer.setMarkdown(f"**You:** {text}\n\n")
-            self._answer_text = f"**You:** {text}\n\n"
+            self._transcript.begin_turn(text)  # earlier turns stay on screen above it
+            self._sources = []
+            self.sources.set_sources([])
+            self._renderer.show(self._transcript.markdown())
             self.input.clear()
+            self._refresh_placeholder()
         if self._cloud_ready:  # routing may send this to the cloud: find out before asking
             self._pool.start(_ConsentJob(self._generation, self._assistant, self._signals))
         else:
@@ -786,7 +925,7 @@ class SearchWindow(CardWindow):
             return
         mode, chat = self._mode, self._chat
         self._pending_cloud = (mode, question, forced, self._generation)
-        self.status.setText("preparing what will be sent…")
+        self._begin_progress("preparing what will be sent…")
         self.cloud_button.setEnabled(False)
         self._pool.start(
             _PreviewJob(
@@ -797,6 +936,7 @@ class SearchWindow(CardWindow):
     def _on_preview(self, preview: object, error: str) -> None:
         """The preview is ready: show it, and send only what the user approves."""
         self.cloud_button.setEnabled(True)
+        self._stop_progress()
         pending, self._pending_cloud = self._pending_cloud, None
         assistant = self._assistant
         if pending is None or assistant is None:
@@ -818,9 +958,8 @@ class SearchWindow(CardWindow):
             self.status.setText("cancelled: nothing was sent")
             return
         self._generation += 1
-        self._answer_text = ""
-        self.answer.clear()
-        self.status.setText(f"asking {preview.destination}…")
+        self._clear_current_answer()  # "Answer better" replaces the answer it improves
+        self._begin_progress(f"asking {preview.destination}…")
         remember = answer.remember
         chat = assistant.chat_escalated if forced else assistant.chat_routed
         self._start_stream(chat(question, self._chat, remember))  # the very request previewed
@@ -828,36 +967,63 @@ class SearchWindow(CardWindow):
     def _on_event(self, generation: int, event: Event) -> None:
         if generation != self._generation:
             return
+        if isinstance(event, Step):
+            self._begin_progress(event.text)
+            return
+        if self._progress.isActive():  # the first token (or the end) stops the counter
+            self._stop_progress()
+            self.status.setText(self._progress_step)
         if isinstance(event, Delta):
-            self._answer_text += event.text
+            self._append_answer(event.text)
             self._renderer.schedule()
         elif isinstance(event, Finished):
             self._renderer.flush()
             self._finish_answer(event)
         elif isinstance(event, Failed):
             self._renderer.stop()
-            self.answer.setMarkdown(f"**{event.message}**")
+            self._set_answer(f"**{event.message}**")
+            self._renderer.flush()
             self.status.setText(event.message)
+
+    def _append_answer(self, text: str) -> None:
+        if self._mode is Mode.CHAT:
+            self._transcript.current.answer += text
+        else:
+            self._answer_text += text
+
+    def _set_answer(self, text: str) -> None:
+        if self._mode is Mode.CHAT:
+            self._transcript.current.answer = text
+        else:
+            self._answer_text = text
+
+    def _clear_current_answer(self) -> None:
+        """Empty the answer being written (the question above it stays)."""
+        self._set_answer("")
+        if self._mode is Mode.CHAT:
+            self._transcript.current.sources = []
+            self.sources.set_sources([])
+        self._renderer.flush()
 
     def _finish_answer(self, event: Finished) -> None:
         if event.note:
-            self._answer_text += event.note
-            self._renderer.flush()
+            self._append_answer(event.note)
         self._sources = event.sources
-        if event.sources:  # now the [n] markers can link to their sources
+        if self._mode is Mode.CHAT:
+            self._transcript.current.sources = event.sources  # [n] now link, turn by turn
+            self._renderer.flush()
+        elif event.sources:  # now the [n] markers can link to their sources
             self._renderer.show(link_citations(self._answer_text, event.sources))
-        self.list.clear()
-        self.list.setVisible(bool(event.sources))
-        for source in event.sources:
-            where = f" ({source.location})" if source.location else ""
-            label = f"[{source.n}] {Path(source.path).name}{where}\n{source.path}"
-            self.list.addItem(QListWidgetItem(label))
+        self.sources.set_sources(event.sources)
+        self._refresh_placeholder()
         pinned = self._chat.describe() if self._mode is Mode.CHAT else ""
         suffix = f"  ·  {pinned}" if pinned else ""
         self.status.setText("done" + suffix)
 
     # ------------------------------------------------------------------ search
     def run_search(self) -> None:
+        if self._mode is not Mode.SEARCH:
+            return  # the box now holds another mode's text
         query = self.input.text().strip()
         self._generation += 1
         self._first_paint.stop()
@@ -962,8 +1128,7 @@ class SearchWindow(CardWindow):
         return self._results[row] if 0 <= row < len(self._results) else None
 
     def selected_source(self) -> Source | None:
-        row = self.list.currentRow()
-        return self._sources[row] if 0 <= row < len(self._sources) else None
+        return self.sources.current_source()
 
     def activate_selected(self) -> None:
         """Enter on a list item: open the result, or jump to the cited source."""
@@ -982,15 +1147,42 @@ class SearchWindow(CardWindow):
     def _on_link(self, url: QUrl) -> None:
         if url.scheme() != CITE_SCHEME:
             return
-        number = int(url.path()) if url.path().isdigit() else -1
-        source = next((s for s in self._sources if s.n == number), None)
+        cited = parse_citation(url.path())
+        if cited is None:
+            return
+        turn, number = cited
+        if self._mode is Mode.CHAT:  # each turn's [n] opens that turn's own sources
+            source = self._transcript.source_for(turn, number)
+        else:
+            source = next((s for s in self._sources if s.n == number), None)
         if source is not None:
             self.open_source(source)
+
+    def copy_source_path(self, source: Source) -> None:
+        QGuiApplication.clipboard().setText(os.path.normpath(source.path))
+        self.toast("Path copied", "success")
+
+    def copy_source_name(self, source: Source) -> None:
+        QGuiApplication.clipboard().setText(Path(source.path).name)
+        self.toast("File name copied", "success")
+
+    def reveal_source(self, source: Source) -> None:
+        """Show a cited file in Explorer; the popup stays, the answer is read beside it."""
+        self._launcher.reveal_path(source.path)
 
     def open_selected(self) -> None:
         if (result := self.selected()) is not None:
             self.hide()
             self._launcher.open_file(result)
+
+    def copy_result_path(self, row: int) -> None:
+        """Copy the path of result ``row`` (the copy button on a row, or Ctrl+Shift+C)."""
+        item = self.list.item(row) if row >= 0 else None
+        data = item.data(ROW_ROLE) if item is not None else None
+        if self._mode is not Mode.SEARCH or not isinstance(data, ResultRow):
+            return
+        QGuiApplication.clipboard().setText(os.path.normpath(data.path))
+        self.toast("Path copied", "success")
 
     def reveal_selected(self) -> None:
         if (result := self.selected()) is not None:
@@ -1007,7 +1199,7 @@ class SearchWindow(CardWindow):
         result = self.selected()
         if result is None or not self._has_mode(Mode.CHAT) or self._mode is not Mode.SEARCH:
             return
-        self._chat.reset()
+        self._reset_chat()
         self._chat.pinned = [result.path]
         self.set_mode(Mode.CHAT)
         self.status.setText(f"chatting with {Path(result.path).name}")
@@ -1036,17 +1228,22 @@ class SearchWindow(CardWindow):
         assert self._assistant is not None
         names = ", ".join(Path(p).name for p in paths)
         if self._mode is not Mode.CHAT:
-            self._chat.reset()
-            self._chat.pinned = list(paths)
-            self.set_mode(Mode.CHAT)
-            self.status.setText(f"chatting with {names}")
-            return
+            if not (self._transcript or self._chat.session_id is not None):
+                self._reset_chat()
+                self._chat.pinned = list(paths)
+                self.set_mode(Mode.CHAT)
+                self.status.setText(f"chatting with {names}")
+                self.toast(f"Pinned {names}", "success")
+                return
+            self.set_mode(Mode.CHAT)  # a chat is already open: the files join it
         try:
             self._assistant.pin(paths, self._chat)
         except (DocumentError, RuntimeError) as exc:
             self.status.setText(f"⚠ {exc}")
+            self.toast(str(exc), "error")
             return
         self.status.setText(f"pinned {names}  ·  {self._chat.describe()}")
+        self.toast(f"Pinned {names}", "success")
 
     def paste_scratch(self) -> bool:
         """Ctrl+V in Chat mode: long or multi-line text becomes a scratch document."""
@@ -1055,6 +1252,7 @@ class SearchWindow(CardWindow):
             return False
         self._chat.scratch = text
         self.status.setText(f"pasted document attached ({len(text)} chars)")
+        self.toast("Pasted document attached", "success")
         return True
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
@@ -1083,8 +1281,9 @@ class SearchWindow(CardWindow):
         if ctrl and key == Qt.Key.Key_V:
             return self.paste_scratch()
         if key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
-            row = self.list.currentRow() + (1 if key == Qt.Key.Key_Down else -1)
-            self.list.setCurrentRow(max(0, min(self.list.count() - 1, row)))
+            view = self.list if self._mode is Mode.SEARCH else self.sources_list
+            row = view.currentRow() + (1 if key == Qt.Key.Key_Down else -1)
+            view.setCurrentRow(max(0, min(view.count() - 1, row)))
             return True
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             return self._handle_enter(ctrl, bool(modifiers & Qt.KeyboardModifier.ShiftModifier))

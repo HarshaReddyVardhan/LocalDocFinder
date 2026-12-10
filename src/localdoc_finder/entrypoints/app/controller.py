@@ -131,7 +131,11 @@ class Launcher:
         self._startfile(path)
 
     def reveal(self, result: SearchResult) -> None:
-        self._popen(["explorer", "/select,", os.path.normpath(result.path)])
+        self.reveal_path(result.path)
+
+    def reveal_path(self, path: str) -> None:
+        """Show ``path`` selected in Explorer."""
+        self._popen(["explorer", "/select,", os.path.normpath(path)])
 
     def open_in_editor(self, result: SearchResult) -> None:
         self.open_at(result.path, result.start_line)
