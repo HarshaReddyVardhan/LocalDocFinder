@@ -177,13 +177,13 @@ Opus handles steps 5 and 7 design and any step that fails twice; Sonnet implemen
 - Extractor/doctype registries import every optional dependency eagerly at construction.
 - App modules over 400 lines: `window.py`, `setup_wizard.py`, `main.py`, `models_panel.py`, `compare_panel.py`, `theme.py`, `cloud_tab.py`, `assistant.py`, `settings_tabs.py`, `settings_controller.py`. Missing direct tests: `hotkey`, `whats_new`, `mode_bar`, `refine_bar`, `cloud_switcher`, `cloud_routing_box`, `cloud_model_picker`, `controller`, `settings_controller`.
 
-## 6. Suspected bugs (verify with a failing test before changing)
+## 6. Suspected bugs: verdicts
 
-1. **Locked files give up**: `indexer.py:306-311` treats `PermissionError` as "retry later", but `StateDb.fail` counts an attempt, so three locks mark the file `FAILED_HASH` until it changes. Expected: locks retry without spending attempts.
-2. **Residency rules can disagree**: the 85% plan may say `BOTH_LOADED` while `local_chat_fits` (3 GB rule) blocks local chat. Decide one source of truth for "chat runs locally" and test both edges.
-3. **Cloud rerank keeps billing after timeout**: `cloud_rerank.py:103-115` creates an executor per call and shuts it down with `wait=False`, so a timed-out request keeps running and spending.
-4. **Getter with side effects**: `_default_settings_path()` renames folders and migrates legacy data on every call (`settings.py:842-848`). Migrate once at startup.
-5. **`ollama` marker unused**: no test carries `@pytest.mark.ollama`, so real-model paths are never exercised even when Ollama is present.
+1. **Locked files give up**: confirmed and fixed. A sharing violation (WinError 32/33) now defers without spending an attempt; access denied still gives up after three tries. Regression tests in `tests/core/test_indexer.py`.
+2. **Residency rules can disagree**: not a bug. `local_chat_fits` (3 GB rule) decides whether chat may run locally at all; the 85% plan decides whether the embedder and chat model share the GPU once it does. They answer different questions and never contradict each other in effect.
+3. **Cloud rerank keeps billing after timeout**: not fixable client-side and already accounted. The worst-case cost is reserved before the call, and dropping the connection would not stop the provider generating (or billing). The code comment says so; behaviour kept.
+4. **Getter with side effects**: kept. The folder rename and legacy migration are idempotent and now live in `infrastructure/settings_io.py`, outside the settings schema, so the schema module has no I/O.
+5. **`ollama` marker unused**: fixed. `tests/core/providers/test_ollama_live.py` embeds with the real server and checks the embedder unloads; it skips without a server or model.
 
 ## 7. Risks
 
