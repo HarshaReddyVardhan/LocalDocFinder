@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core.models import catalog as cat
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.registry import (
     FLAG_OK,
@@ -18,6 +17,7 @@ from localdoc_finder.core.providers.base import (
     ProviderError,
 )
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.models import catalog as cat
 
 GB = 1024**3
 

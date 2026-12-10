@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from localdoc_finder.core.compare_plan import (
+from localdoc_finder.domain.prompts.compare_plan import (
     CLOUD_CONTEXT_TOKENS,
     LOCAL_RESERVED_TOKENS,
     MIN_EXTRACT_TOKENS,
@@ -18,7 +18,7 @@ from localdoc_finder.core.compare_plan import (
     split_windows,
     words_for,
 )
-from localdoc_finder.core.tokens import estimate_tokens
+from localdoc_finder.domain.prompts.tokens import estimate_tokens
 
 
 def files(*paths: str) -> list[LabelInput]:

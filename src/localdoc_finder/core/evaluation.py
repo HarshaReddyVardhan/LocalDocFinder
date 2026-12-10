@@ -34,10 +34,8 @@ from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet, NullOcr, OcrEngine
 from localdoc_finder.core.indexer import Indexer
 from localdoc_finder.core.llm import ChatBlockedError, LlmGateway, NoChatModelError
-from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.prompt_safety import fence_for
 from localdoc_finder.core.providers.base import EmbedKind, Message, ProviderError
 from localdoc_finder.core.rag import Source, format_sources
 from localdoc_finder.core.rerank import RERANKER_KEY, Reranker
@@ -49,6 +47,8 @@ from localdoc_finder.core.skills.search import SearchSkill
 from localdoc_finder.core.store.lance import CHUNKS, LanceStore
 from localdoc_finder.core.store.sqlite import QueueItem, StateDb
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
+from localdoc_finder.domain.prompts.prompt_safety import fence_for
 
 logger = logging.getLogger(__name__)
 

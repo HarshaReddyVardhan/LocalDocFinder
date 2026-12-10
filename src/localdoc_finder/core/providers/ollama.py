@@ -16,7 +16,6 @@ import numpy as np
 import ollama
 import psutil
 
-from localdoc_finder.core.model_names import same_model
 from localdoc_finder.core.providers.base import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
@@ -36,6 +35,7 @@ from localdoc_finder.core.providers.base import (
     normalise_vectors,
 )
 from localdoc_finder.core.settings import EmbeddingSettings
+from localdoc_finder.domain.model_names import same_model
 
 logger = logging.getLogger(__name__)
 

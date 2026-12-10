@@ -8,7 +8,7 @@ import json
 import logging
 import urllib.request
 
-from localdoc_finder.core.model_names import same_model
+from localdoc_finder.domain.model_names import same_model
 
 logger = logging.getLogger(__name__)
 

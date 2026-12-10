@@ -1,9 +1,9 @@
 import pytest
 
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_EMBED, load_catalog
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.starter import pick_starter
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, load_catalog
 
 
 def machine(vram_mb: int = 0, ram_mb: int = 32000) -> Hardware:
@@ -81,7 +81,7 @@ def test_shared_model_is_counted_once() -> None:
 
 
 def test_models_missing_from_the_catalog_table_are_skipped() -> None:
-    from localdoc_finder.core.models.catalog import parse_catalog
+    from localdoc_finder.domain.models.catalog import parse_catalog
 
     catalog = parse_catalog(
         '[roles]\nchat = ["ghost", "tiny"]\n[models.tiny]\nvram_mb = 100\ndownload_mb = 5\n'
@@ -108,7 +108,7 @@ def test_fits_treats_unknown_size_as_fitting_and_checks_cpu_rules() -> None:
 
 
 def test_a_catalog_copy_that_still_lists_the_match_role_loads() -> None:
-    from localdoc_finder.core.models.catalog import CatalogError, parse_catalog
+    from localdoc_finder.domain.models.catalog import CatalogError, parse_catalog
 
     catalog = parse_catalog('[roles]\nchat = ["a"]\nmatch_scorer = ["a"]\n')
     assert catalog.preferences("chat") == ["a"]

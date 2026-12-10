@@ -1,7 +1,7 @@
 """Pure "does this model fit this machine" rules, shared by the registry and the starter picker."""
 
-from localdoc_finder.core.models.catalog import CatalogModel
 from localdoc_finder.core.models.hardware import Hardware
+from localdoc_finder.domain.models.catalog import CatalogModel
 
 CPU_RAM_FRACTION = 0.5  # share of RAM a CPU-only machine may devote to a model
 

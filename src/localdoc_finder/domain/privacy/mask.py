@@ -11,8 +11,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 
-from localdoc_finder.core.privacy.detectors import Finding, detect_secret_tokens, detect_sensitive
-from localdoc_finder.core.prompt_safety import FENCE_OPEN
+from localdoc_finder.domain.privacy.detectors import Finding, detect_secret_tokens, detect_sensitive
+from localdoc_finder.domain.prompts.prompt_safety import FENCE_OPEN
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,6 @@
 import pytest
 
 from localdoc_finder.core.features import FEATURES
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_EMBED, load_catalog
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.setup.plan import (
     DISK_HEADROOM_MB,
@@ -10,6 +9,7 @@ from localdoc_finder.core.setup.plan import (
     has_enough_disk,
     plan_setup,
 )
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, load_catalog
 
 CATALOG = load_catalog()
 GPU8 = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)

@@ -4,7 +4,6 @@ import pytest
 from tests.core.conftest import Chat, Env
 
 from localdoc_finder.core.documents import DocumentError
-from localdoc_finder.core.prompt_safety import fence_for
 from localdoc_finder.core.rag import CITATION_REMINDER, NOT_FOUND
 from localdoc_finder.core.rag import SYSTEM_PROMPT as RAG_SYSTEM_PROMPT
 from localdoc_finder.core.skills.base import SkillContext, create_skill
@@ -17,6 +16,7 @@ from localdoc_finder.core.skills.chat import (
 )
 from localdoc_finder.core.store.lance import CHUNKS
 from localdoc_finder.core.store.sqlite import ChatMessage
+from localdoc_finder.domain.prompts.prompt_safety import fence_for
 
 JD = "Senior backend engineer. Requirements: Python, PostgreSQL, Kubernetes, 5 years."
 RESUME = (

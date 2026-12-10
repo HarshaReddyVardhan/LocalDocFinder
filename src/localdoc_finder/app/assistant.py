@@ -9,10 +9,8 @@ from pydantic import ValidationError
 
 from localdoc_finder.core.documents import DocumentError
 from localdoc_finder.core.llm import ChatBlockedError, LlmGateway, NoChatModelError
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.core.providers.base import Message, ProviderError
 from localdoc_finder.core.rag import Source
-from localdoc_finder.core.registry import RegistryError
 from localdoc_finder.core.runtime import CloudContext
 from localdoc_finder.core.skills.ask import gateway_of, privacy_of
 from localdoc_finder.core.skills.base import SkillContext, create_skill
@@ -26,6 +24,8 @@ from localdoc_finder.core.skills.compare import (
     Progress,
     SourceInfo,
 )
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
+from localdoc_finder.domain.registry import RegistryError
 
 logger = logging.getLogger(__name__)
 

@@ -21,7 +21,6 @@ from localdoc_finder.core.models.benchmark import (
     judge,
     record_result,
 )
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.providers.base import ModelInfo, ProviderError, PullProgress
 from localdoc_finder.core.settings_io import set_setting, set_settings
@@ -41,6 +40,7 @@ from localdoc_finder.core.setup.plan import (
 )
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 
 logger = logging.getLogger(__name__)
 

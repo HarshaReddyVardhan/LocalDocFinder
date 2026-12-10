@@ -4,11 +4,11 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
 from localdoc_finder.core.features import FEATURES
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_EMBED, ROLES, Catalog
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.starter import StarterPlan, pick_starter
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, ROLES, Catalog
 
 DISK_HEADROOM_MB = 2048  # free space to keep after the downloads (index, temp files)
 EXTRA_ROLES = tuple(role for role in ROLES if role not in (ROLE_EMBED, ROLE_CHAT))

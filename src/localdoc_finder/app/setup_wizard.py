@@ -34,7 +34,6 @@ from localdoc_finder.app.setup_controller import SetupController
 from localdoc_finder.app.theme import scheme_in_use, style_check_boxes
 from localdoc_finder.core.features import FEATURE_TITLES, FEATURES, enabled_features
 from localdoc_finder.core.models.benchmark import Verdict, judge
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.providers.base import ModelInfo
@@ -51,6 +50,7 @@ from localdoc_finder.core.setup.flow import (
 from localdoc_finder.core.setup.ollama_install import INSTALLER_SIZE_MB, OllamaState
 from localdoc_finder.core.setup.plan import EXTRA_ROLES, SetupChoices
 from localdoc_finder.core.terms import TERMS_TEXT, TERMS_TITLE
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 
 WIZARD_TITLE = "Set up LocalDoc Finder"
 WIZARD_SIZE = (860, 540)  # the step rail takes the first STEP_RAIL_WIDTH px

@@ -6,9 +6,6 @@ from pydantic import ValidationError
 from tests.core.conftest import Chat, CloudRig, Env
 from tests.core.fakes import FakeCloudInner
 
-from localdoc_finder.core.compare_plan import (
-    context_budget,
-)
 from localdoc_finder.core.llm import ChatBlockedError
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.settings import PrivacySettings
@@ -23,7 +20,10 @@ from localdoc_finder.core.skills.compare import (
     CompareSource,
     Progress,
 )
-from localdoc_finder.core.tokens import estimate_tokens
+from localdoc_finder.domain.prompts.compare_plan import (
+    context_budget,
+)
+from localdoc_finder.domain.prompts.tokens import estimate_tokens
 
 OFFER_A = "Offer A: salary 90000 EUR, 25 days holiday, remote two days a week."
 OFFER_B = "Offer B: salary 85000 EUR, 30 days holiday, fully remote, learning budget."

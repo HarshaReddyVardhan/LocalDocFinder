@@ -21,13 +21,13 @@ from pydantic import BaseModel, Field
 
 from localdoc_finder.core import runtime
 from localdoc_finder.core.features import FEATURES, enabled_features, is_enabled
-from localdoc_finder.core.privacy.mask import mask_sensitive
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.skills.ask import AskSkill, gateway_of, privacy_of
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.privacy.mask import mask_sensitive
 
 logger = logging.getLogger(__name__)
 

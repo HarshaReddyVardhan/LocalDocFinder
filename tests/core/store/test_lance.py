@@ -7,8 +7,8 @@ import pytest
 
 from localdoc_finder.core.store import lance as lc
 from localdoc_finder.core.store.lance import LanceStore, sql_quote
-from localdoc_finder.core.store.search_columns import content_chars, file_name, search_text
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.ranking.search_columns import content_chars, file_name, search_text
 
 DIM = 4
 

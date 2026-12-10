@@ -1,6 +1,6 @@
 import pytest
 
-from localdoc_finder.core.model_names import model_family, normalise_model_name, same_model
+from localdoc_finder.domain.model_names import model_family, normalise_model_name, same_model
 
 
 @pytest.mark.parametrize(

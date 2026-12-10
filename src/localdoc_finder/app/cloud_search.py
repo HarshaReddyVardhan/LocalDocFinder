@@ -8,8 +8,8 @@ from dataclasses import dataclass
 
 from localdoc_finder.app.models_controller import ModelsController
 from localdoc_finder.app.settings_controller import CloudModel, SettingsController
-from localdoc_finder.core.providers.presets import preset_for
 from localdoc_finder.core.settings import SettingsError
+from localdoc_finder.domain.cloud_presets import preset_for
 
 SENT_TEXT = (
     "The text of every indexed document (ID numbers masked; never-send files excluded) is sent "

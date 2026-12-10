@@ -21,11 +21,11 @@ from pydantic_settings import (
 )
 
 from localdoc_finder.core.data_migration import migrate_legacy_data, rename_data_dir
-from localdoc_finder.core.file_kinds import PRESET_KINDS, FileKind
-from localdoc_finder.core.model_names import model_family, same_model
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
-from localdoc_finder.core.providers.presets import PRESETS
+from localdoc_finder.domain.cloud_presets import PRESETS
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.file_kinds import PRESET_KINDS, FileKind
+from localdoc_finder.domain.model_names import model_family, same_model
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 
 SCHEMA_VERSION = 8
 APP_DIR_NAME = "LocalDocFinder"  # the Velopack install folder; uninstall deletes all of it

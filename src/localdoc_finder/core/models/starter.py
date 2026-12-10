@@ -8,9 +8,9 @@ embedder and chat model are never resident together, so each role is fitted on i
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 
 STARTER_ROLES = (ROLE_EMBED, ROLE_CHAT)
 

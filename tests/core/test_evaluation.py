@@ -38,7 +38,6 @@ from localdoc_finder.core.evaluation import (
     sweep_rows,
 )
 from localdoc_finder.core.llm import LlmGateway
-from localdoc_finder.core.models.catalog import load_catalog
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.ollama import OllamaProvider
@@ -51,6 +50,7 @@ from localdoc_finder.core.settings import (
     Settings,
 )
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.models.catalog import load_catalog
 
 
 @pytest.fixture

@@ -9,10 +9,10 @@ from pathlib import Path
 from localdoc_finder.core.extractors.base import BUILTIN_PACKAGE, EXTRACTORS, OcrEngine
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.registry import discover_modules
 from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.setup.flow import SETUP_COMPLETED_KEY
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.registry import discover_modules
 
 MIN_PYTHON = (3, 11)
 REQUIRED_EXTRACTORS = frozenset({"pdf", "docx", "pptx", "markdown", "text"})

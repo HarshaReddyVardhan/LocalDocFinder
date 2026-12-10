@@ -16,19 +16,19 @@ from typing import Any, Protocol
 import numpy as np
 import xxhash
 
-from localdoc_finder.core import hooks
 from localdoc_finder.core.doctypes.base import DocInfo, DocTypeClassifierSet
-from localdoc_finder.core.doctypes.versions import VersionCandidate, group_versions
 from localdoc_finder.core.extractors.base import Chunk, ExtractError, ExtractorSet
 from localdoc_finder.core.extractors.image import remove_thumbnail
-from localdoc_finder.core.privacy.mask import strip_secret_tokens
 from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.providers.base import EmbedKind
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.store.lance import DOCUMENTS, LanceStore, Row, sql_quote
-from localdoc_finder.core.store.search_columns import content_chars, file_name, search_text
 from localdoc_finder.core.store.sqlite import QueueItem, StateDb
+from localdoc_finder.domain import hooks
+from localdoc_finder.domain.doctypes.versions import VersionCandidate, group_versions
+from localdoc_finder.domain.privacy.mask import strip_secret_tokens
+from localdoc_finder.domain.ranking.search_columns import content_chars, file_name, search_text
 
 logger = logging.getLogger(__name__)
 

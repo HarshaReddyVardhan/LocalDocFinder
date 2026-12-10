@@ -34,7 +34,7 @@ from localdoc_finder.core.providers.base import (
 )
 from localdoc_finder.core.settings import EmbeddingSettings
 from localdoc_finder.core.store.sqlite import StateDb
-from localdoc_finder.core.tokens import estimate_tokens
+from localdoc_finder.domain.prompts.tokens import estimate_tokens
 
 logger = logging.getLogger(__name__)
 

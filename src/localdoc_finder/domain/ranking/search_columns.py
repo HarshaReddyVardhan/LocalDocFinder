@@ -14,7 +14,7 @@ SQL form; a later migration step adds them in Python (``core.store.lance``).
 
 import re
 
-from localdoc_finder.core.number_terms import with_joined_numbers
+from localdoc_finder.domain.ranking.number_terms import with_joined_numbers
 
 _SEPARATORS = re.compile(r"[\\/]")
 _EXTENSION = re.compile(r"\.[^.]*$")

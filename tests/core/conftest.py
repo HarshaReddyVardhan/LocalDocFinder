@@ -12,7 +12,6 @@ from localdoc_finder.core.documents import DocumentLoader
 from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet
 from localdoc_finder.core.indexer import Indexer
 from localdoc_finder.core.llm import LlmGateway
-from localdoc_finder.core.models.catalog import load_catalog
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.power import PowerGate
@@ -33,6 +32,7 @@ from localdoc_finder.core.settings import (
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.store.lance import LanceStore
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.models.catalog import load_catalog
 
 
 @pytest.fixture(autouse=True)

@@ -6,7 +6,7 @@ user's message): sending only the start of a long document loses whatever is fur
 
 import re
 
-from localdoc_finder.core.tokens import estimate_tokens, fit_to_budget
+from localdoc_finder.domain.prompts.tokens import estimate_tokens, fit_to_budget
 
 _WORD = re.compile(r"[a-z0-9+#.]{2,}")
 _SECTION_SPLIT = re.compile(r"\n\s*\n")

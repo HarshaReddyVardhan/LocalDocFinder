@@ -13,14 +13,14 @@ from localdoc_finder.core.doctypes.base import (
     build_prototypes,
     register_doctype,
 )
-from localdoc_finder.core.doctypes.versions import (
+from localdoc_finder.core.settings import DocTypeSettings, ScopeSettings
+from localdoc_finder.domain.doctypes.versions import (
     VersionCandidate,
     group_versions,
     jaccard,
     newest_per_group,
     shingles,
 )
-from localdoc_finder.core.settings import DocTypeSettings, ScopeSettings
 
 RESUME = """Jane Doe
 Summary

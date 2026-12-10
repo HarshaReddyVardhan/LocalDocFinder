@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from localdoc_finder.core.providers.presets import CUSTOM, PRESETS, preset_for
 from localdoc_finder.core.settings import CloudProviderSettings
+from localdoc_finder.domain.cloud_presets import CUSTOM, PRESETS, preset_for
 
 EXPECTED = {
     "openrouter",

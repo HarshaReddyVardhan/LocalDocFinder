@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 
 from pydantic import Field
 
-from localdoc_finder.core import hooks
 from localdoc_finder.core.cloud_rerank import (
     RerankPlan,
     cloud_rerank_outcome,
@@ -22,7 +21,6 @@ from localdoc_finder.core.cloud_rerank import (
     run_cloud_rerank,
 )
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, LlmGateway, NoChatModelError
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.rag import (
     NOT_FOUND,
@@ -46,6 +44,8 @@ from localdoc_finder.core.skills.base import (
 )
 from localdoc_finder.core.skills.search import parse_query
 from localdoc_finder.core.store.lance import CHUNKS
+from localdoc_finder.domain import hooks
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 
 
 def privacy_of(ctx: SkillContext) -> PrivacyFilter | None:

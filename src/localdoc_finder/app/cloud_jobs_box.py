@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from localdoc_finder.app.cloud_model_picker import ModelPicker
-from localdoc_finder.core.models.catalog import ROLE_CHAT
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
 
 AUTO_TIP = "cloud when this PC can't"
 JOB_TIPS = {

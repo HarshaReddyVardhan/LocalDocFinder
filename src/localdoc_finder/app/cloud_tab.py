@@ -30,8 +30,8 @@ from localdoc_finder.app.cloud_search import CloudSearchController, SearchPlan
 from localdoc_finder.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.app.settings_tabs import SettingsTab, ask_secret
 from localdoc_finder.app.theme import scheme_in_use, section_title, style_check_boxes
-from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.settings import CloudProviderSettings, SettingsError
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
 
 DEFAULT_BUDGET_USD = 10.0
 NO_PROVIDER_TEXT = "No cloud provider is configured; everything stays local."

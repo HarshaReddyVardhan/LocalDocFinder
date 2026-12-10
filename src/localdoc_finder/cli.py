@@ -39,7 +39,6 @@ from localdoc_finder.core.features import enabled_features, is_enabled
 from localdoc_finder.core.health import collect_health, format_health
 from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.logging_setup import configure_logging
-from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.models.hardware import probe_hardware
 from localdoc_finder.core.models.manager import ModelChangeError, ModelManager
 from localdoc_finder.core.models.registry import ModelRegistry
@@ -57,6 +56,7 @@ from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.setup.plan import SetupPlanError
 from localdoc_finder.core.skills.base import Skill, load_skills
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
 
 logger = logging.getLogger("cli")
 

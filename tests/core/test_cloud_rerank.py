@@ -18,8 +18,6 @@ from localdoc_finder.core.cloud_rerank import (
     ranking_note,
 )
 from localdoc_finder.core.llm import ChatBlockedError
-from localdoc_finder.core.models.catalog import ROLE_RERANKER
-from localdoc_finder.core.prompt_safety import FENCE_OPEN
 from localdoc_finder.core.providers.base import Message, ProviderError
 from localdoc_finder.core.rerank import rerank_with
 from localdoc_finder.core.retrieval import Candidate
@@ -28,6 +26,8 @@ from localdoc_finder.core.skills.ask import AskSkill
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.chat import ChatInput, ChatSkill
 from localdoc_finder.core.skills.search import SearchSkill
+from localdoc_finder.domain.models.catalog import ROLE_RERANKER
+from localdoc_finder.domain.prompts.prompt_safety import FENCE_OPEN
 
 QUERY = "retry failed payments"
 PAYMENTS = "def retry_failed_payments(order):\n    # retry the charge with backoff\n    pass\n"

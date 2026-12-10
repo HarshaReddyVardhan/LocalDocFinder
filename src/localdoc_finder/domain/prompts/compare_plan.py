@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from localdoc_finder.core.tokens import estimate_tokens, fit_to_budget
+from localdoc_finder.domain.prompts.tokens import estimate_tokens, fit_to_budget
 
 LOCAL_RESERVED_TOKENS = 2000  # system prompt, fence rule and the model's answer, local context
 CLOUD_CONTEXT_TOKENS = 60_000  # document text in one cloud request, far under a model's limit

@@ -19,7 +19,6 @@ from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet
 from localdoc_finder.core.extractors.image import OllamaCaptioner
 from localdoc_finder.core.extractors.ocr import WindowsOcr
 from localdoc_finder.core.llm import LlmGateway
-from localdoc_finder.core.models.catalog import ROLE_RERANKER, load_catalog
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.models.residency import PlacementChoice
 from localdoc_finder.core.power import PowerGate
@@ -33,7 +32,6 @@ from localdoc_finder.core.providers.cloud_embed import (
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.providers.ollama_rerank import LogprobReranker, build_client
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.registry import Registry
 from localdoc_finder.core.rerank import RERANKER_KEY
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.secrets import KeyringStore, KeyStore, KeyStoreError
@@ -46,6 +44,8 @@ from localdoc_finder.core.wiring import THUMBS_DIRNAME as THUMBS_DIRNAME  # noqa
 from localdoc_finder.core.wiring import build_projects as build_projects  # noqa: PLC0414
 from localdoc_finder.core.wiring import build_scope as build_scope  # noqa: PLC0414
 from localdoc_finder.core.wiring import log_dir as log_dir  # noqa: PLC0414
+from localdoc_finder.domain.models.catalog import ROLE_RERANKER, load_catalog
+from localdoc_finder.domain.registry import Registry
 
 logger = logging.getLogger(__name__)
 

@@ -7,12 +7,12 @@ from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS
-from localdoc_finder.core.models.catalog import load_catalog
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.secrets import MemoryKeyStore
 from localdoc_finder.core.settings import ImageSettings, ScopeSettings, Settings, StorageSettings
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.models.catalog import load_catalog
 
 
 def make_settings(tmp_path: Path, **kw: object) -> Settings:

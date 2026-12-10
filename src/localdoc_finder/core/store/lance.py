@@ -16,11 +16,11 @@ from typing import Any, TypeAlias, TypeVar
 import numpy as np
 import pyarrow as pa
 
-from localdoc_finder.core.model_names import same_model
-from localdoc_finder.core.number_terms import joined_numbers, with_joined_numbers
-from localdoc_finder.core.store.search_columns import SQL_COLUMNS
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.model_names import same_model
+from localdoc_finder.domain.ranking.number_terms import joined_numbers, with_joined_numbers
+from localdoc_finder.domain.ranking.search_columns import SQL_COLUMNS
 
 logger = logging.getLogger(__name__)
 

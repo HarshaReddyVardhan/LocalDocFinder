@@ -1,6 +1,6 @@
 import pytest
 
-from localdoc_finder.core.number_terms import joined_numbers, with_joined_numbers
+from localdoc_finder.domain.ranking.number_terms import joined_numbers, with_joined_numbers
 
 
 @pytest.mark.parametrize(

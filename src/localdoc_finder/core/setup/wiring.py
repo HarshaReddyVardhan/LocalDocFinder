@@ -8,7 +8,6 @@ from typing import Protocol
 
 from localdoc_finder.core import runtime
 from localdoc_finder.core.models.benchmark import BenchResult, bench_chat, bench_embed
-from localdoc_finder.core.models.catalog import load_catalog
 from localdoc_finder.core.models.hardware import probe_hardware
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.settings import Settings
@@ -16,6 +15,7 @@ from localdoc_finder.core.setup.flow import SetupEvent, SetupFlow, SlowOffer
 from localdoc_finder.core.setup.ollama_install import OllamaSetup
 from localdoc_finder.core.setup.windows_ollama import WindowsOllamaSystem
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.models.catalog import load_catalog
 
 
 class FlowBuilder(Protocol):

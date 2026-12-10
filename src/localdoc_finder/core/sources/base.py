@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Protocol
 
 from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.registry import Registry, discover_modules
 from localdoc_finder.core.scope import ScopePolicy
+from localdoc_finder.domain.registry import Registry, discover_modules
 
 
 class ContentSource(Protocol):

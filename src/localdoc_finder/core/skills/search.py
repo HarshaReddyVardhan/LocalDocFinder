@@ -17,7 +17,6 @@ from datetime import datetime
 
 from pydantic import Field
 
-from localdoc_finder.core import hooks
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.query_text import is_identifier_query
 from localdoc_finder.core.ranking import (
@@ -37,8 +36,9 @@ from localdoc_finder.core.skills.base import (
     register_skill,
 )
 from localdoc_finder.core.store.lance import CHUNKS, Row, sql_quote
-from localdoc_finder.core.store.search_columns import chunk_body, search_text
+from localdoc_finder.domain import hooks
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.ranking.search_columns import chunk_body, search_text
 
 logger = logging.getLogger(__name__)
 

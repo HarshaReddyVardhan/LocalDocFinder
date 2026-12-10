@@ -18,9 +18,9 @@ from collections.abc import Callable, Iterable
 from enum import StrEnum
 from pathlib import Path
 
-from localdoc_finder.core.file_kinds import FileKind
-from localdoc_finder.core.protection import SystemProtection
 from localdoc_finder.core.settings import ScopeSettings
+from localdoc_finder.domain.file_kinds import FileKind
+from localdoc_finder.domain.scope.protection import SystemProtection
 
 logger = logging.getLogger(__name__)
 

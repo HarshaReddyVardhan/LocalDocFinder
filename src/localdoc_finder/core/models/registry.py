@@ -12,14 +12,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from localdoc_finder.core.models.catalog import (
-    ROLE_CAPTION,
-    ROLE_CHAT,
-    ROLE_CODE_CHAT,
-    ROLE_EMBED,
-    ROLES,
-    Catalog,
-)
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware, probe_hardware
 from localdoc_finder.core.models.residency import (
@@ -37,6 +29,14 @@ from localdoc_finder.core.providers.base import (
 )
 from localdoc_finder.core.settings import embedding_identity
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.models.catalog import (
+    ROLE_CAPTION,
+    ROLE_CHAT,
+    ROLE_CODE_CHAT,
+    ROLE_EMBED,
+    ROLES,
+    Catalog,
+)
 
 logger = logging.getLogger(__name__)
 

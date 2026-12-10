@@ -19,7 +19,6 @@ from typing import Any
 
 from localdoc_finder.core.health import month_start
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, ConsentRequiredError
-from localdoc_finder.core.models.catalog import ROLE_CHAT
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.privacy.policy import Outbound, PrivacyFilter
@@ -35,7 +34,8 @@ from localdoc_finder.core.providers.base import (
 )
 from localdoc_finder.core.settings import CloudSettings
 from localdoc_finder.core.store.sqlite import StateDb
-from localdoc_finder.core.tokens import estimate_tokens
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
+from localdoc_finder.domain.prompts.tokens import estimate_tokens
 
 logger = logging.getLogger(__name__)
 

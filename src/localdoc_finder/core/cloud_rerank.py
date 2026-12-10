@@ -26,14 +26,14 @@ from pydantic import BaseModel, Field, ValidationError
 
 from localdoc_finder.core.cloud import CloudRouter
 from localdoc_finder.core.llm import ChatBlockedError, ConsentRequiredError, LlmGateway
-from localdoc_finder.core.models.catalog import ROLE_RERANKER
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.prompt_safety import fence_for
 from localdoc_finder.core.providers.base import InvalidJsonError, Message, ProviderError
 from localdoc_finder.core.rerank import rerank_with
 from localdoc_finder.core.retrieval import Candidate
 from localdoc_finder.core.runtime import CloudContext
 from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.domain.models.catalog import ROLE_RERANKER
+from localdoc_finder.domain.prompts.prompt_safety import fence_for
 
 logger = logging.getLogger(__name__)
 

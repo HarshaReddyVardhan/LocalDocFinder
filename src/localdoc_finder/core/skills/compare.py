@@ -20,8 +20,21 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from localdoc_finder.core import hooks
-from localdoc_finder.core.compare_plan import (
+from localdoc_finder.core.documents import DocumentError, DocumentLoader
+from localdoc_finder.core.llm import ChatTarget, LlmGateway
+from localdoc_finder.core.providers.base import Message
+from localdoc_finder.core.skills.ask import gateway_of, privacy_of
+from localdoc_finder.core.skills.base import (
+    UI_PANEL,
+    Skill,
+    SkillContext,
+    SkillInput,
+    register_skill,
+)
+from localdoc_finder.domain import hooks
+from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
+from localdoc_finder.domain.prompts.compare_plan import (
     CLOUD_PARALLEL_CALLS,
     LOCAL_PARALLEL_CALLS,
     LabelInput,
@@ -34,21 +47,8 @@ from localdoc_finder.core.compare_plan import (
     split_windows,
     words_for,
 )
-from localdoc_finder.core.documents import DocumentError, DocumentLoader
-from localdoc_finder.core.llm import ChatTarget, LlmGateway
-from localdoc_finder.core.models.catalog import ROLE_CHAT
-from localdoc_finder.core.prompt_safety import fence_for
-from localdoc_finder.core.providers.base import Message
-from localdoc_finder.core.skills.ask import gateway_of, privacy_of
-from localdoc_finder.core.skills.base import (
-    UI_PANEL,
-    Skill,
-    SkillContext,
-    SkillInput,
-    register_skill,
-)
-from localdoc_finder.core.tokens import estimate_tokens, fit_to_budget
-from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.prompts.prompt_safety import fence_for
+from localdoc_finder.domain.prompts.tokens import estimate_tokens, fit_to_budget
 
 logger = logging.getLogger(__name__)
 

@@ -25,7 +25,8 @@ from PySide6.QtWidgets import (
 
 from localdoc_finder.app.theme import secondary_text
 from localdoc_finder.core.drives import fixed_drives
-from localdoc_finder.core.file_kinds import (
+from localdoc_finder.core.settings import ScopeSettings
+from localdoc_finder.domain.file_kinds import (
     KIND_INFO,
     PRESET_CUSTOM,
     PRESET_DOCUMENTS,
@@ -33,8 +34,7 @@ from localdoc_finder.core.file_kinds import (
     PRESET_KINDS,
     FileKind,
 )
-from localdoc_finder.core.protection import SystemProtection
-from localdoc_finder.core.settings import ScopeSettings
+from localdoc_finder.domain.scope.protection import SystemProtection
 
 ADD_FOLDER_TITLE = "Add a folder to index"
 COVERAGE_ENTIRE = "entire_pc"

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.core.models.catalog import ROLE_CHAT
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
 
 POLICY_CHOICES = (
     ("local", "Only when I press Answer better"),

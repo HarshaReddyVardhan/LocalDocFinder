@@ -16,7 +16,6 @@ from pathlib import Path
 
 from pydantic import Field, model_validator
 
-from localdoc_finder.core import hooks
 from localdoc_finder.core.cloud_rerank import (
     RerankPlan,
     cloud_rerank_outcome,
@@ -26,8 +25,6 @@ from localdoc_finder.core.cloud_rerank import (
 )
 from localdoc_finder.core.documents import DocumentError, DocumentLoader, LoadedDocument
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, LlmGateway, NoChatModelError
-from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
-from localdoc_finder.core.prompt_safety import Fence, fence_for
 from localdoc_finder.core.providers.base import Message
 from localdoc_finder.core.query_text import retrieval_text
 from localdoc_finder.core.rag import (
@@ -41,7 +38,6 @@ from localdoc_finder.core.rag import (
     sources_for,
     unpacked_sources,
 )
-from localdoc_finder.core.relevance import keywords, reduce_to_relevant
 from localdoc_finder.core.rerank import rerank_for
 from localdoc_finder.core.retrieval import hybrid_candidates
 from localdoc_finder.core.skills.ask import gateway_of, privacy_of
@@ -54,7 +50,11 @@ from localdoc_finder.core.skills.base import (
 )
 from localdoc_finder.core.store.lance import CHUNKS
 from localdoc_finder.core.store.sqlite import ChatMessage
-from localdoc_finder.core.tokens import estimate_tokens
+from localdoc_finder.domain import hooks
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
+from localdoc_finder.domain.prompts.prompt_safety import Fence, fence_for
+from localdoc_finder.domain.prompts.tokens import estimate_tokens
+from localdoc_finder.domain.ranking.relevance import keywords, reduce_to_relevant
 
 logger = logging.getLogger(__name__)
 

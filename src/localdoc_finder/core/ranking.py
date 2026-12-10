@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from localdoc_finder.core.settings import SearchSettings
-from localdoc_finder.core.store.search_columns import name_words
+from localdoc_finder.domain.ranking.search_columns import name_words
 
 _MIN_TERM_CHARS = 3
 _PLURAL_MIN_CHARS = 4  # "logs" ~ "log" is too loose; "payments" ~ "payment" is not

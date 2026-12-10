@@ -6,10 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeAlias
 
-from localdoc_finder.core.registry import Registry, discover_modules
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.settings import ChunkingSettings, ImageSettings, ScopeSettings
 from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.registry import Registry, discover_modules
 
 if TYPE_CHECKING:
     from PIL import Image

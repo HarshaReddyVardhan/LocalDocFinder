@@ -1,6 +1,6 @@
 import pytest
 
-from localdoc_finder.core.registry import Registry, RegistryError
+from localdoc_finder.domain.registry import Registry, RegistryError
 
 
 def test_register_and_get() -> None:

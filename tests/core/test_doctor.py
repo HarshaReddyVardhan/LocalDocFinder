@@ -5,11 +5,11 @@ from tests.core.conftest import Env
 
 from localdoc_finder.core import doctor
 from localdoc_finder.core.extractors.base import NullOcr
-from localdoc_finder.core.models.catalog import load_catalog
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.base import CAP_COMPLETION, CAP_EMBEDDING, ModelInfo
 from localdoc_finder.core.setup.flow import SETUP_COMPLETED_KEY
+from localdoc_finder.domain.models.catalog import load_catalog
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
 

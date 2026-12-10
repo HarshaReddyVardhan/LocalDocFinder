@@ -16,10 +16,10 @@ from pydantic import BaseModel
 from localdoc_finder.core.models.residency import Placement
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.base import EmbedKind
-from localdoc_finder.core.registry import Registry, discover_modules
 from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.store.lance import LanceStore
 from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
+from localdoc_finder.domain.registry import Registry, discover_modules
 
 UI_LIST = "list"  # a ranked result list
 UI_PANEL = "panel"  # a streaming text panel (answers, chat)

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core.store.search_columns import (
+from localdoc_finder.domain.ranking.search_columns import (
     SQL_COLUMNS,
     chunk_body,
     content_chars,

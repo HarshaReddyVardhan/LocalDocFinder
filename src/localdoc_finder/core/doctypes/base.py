@@ -14,8 +14,8 @@ from typing import ClassVar
 
 import numpy as np
 
-from localdoc_finder.core.registry import Registry, discover_modules
 from localdoc_finder.core.settings import DocTypeRule, DocTypeSettings, ScopeSettings
+from localdoc_finder.domain.registry import Registry, discover_modules
 
 DOC_TYPE_OTHER = "other"
 DOC_TYPE_CODE = "code"
