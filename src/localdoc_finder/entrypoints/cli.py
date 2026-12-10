@@ -18,6 +18,8 @@ from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
 from localdoc_finder.application.doctor import format_checks, run_doctor
+from localdoc_finder.application.evaluation.spec import EvalSpec, EvaluationError, load_spec
+from localdoc_finder.application.evaluation.sweep import format_sweep
 from localdoc_finder.application.features import enabled_features, is_enabled
 from localdoc_finder.application.health import collect_health, format_health
 from localdoc_finder.application.llm.cloud import CloudContext
@@ -46,14 +48,10 @@ from localdoc_finder.entrypoints.cli_cloud import (
 from localdoc_finder.entrypoints.cli_compare import add_compare_parser, run_compare
 from localdoc_finder.entrypoints.cli_setup import add_setup_parser, run_setup
 from localdoc_finder.entrypoints.evaluation import (
-    EvalSpec,
-    EvaluationError,
     Evaluator,
     format_answers,
     format_calibration,
     format_results,
-    format_sweep,
-    load_spec,
 )
 from localdoc_finder.infrastructure.extractors.ocr import WindowsOcr
 from localdoc_finder.infrastructure.logging_setup import configure_logging

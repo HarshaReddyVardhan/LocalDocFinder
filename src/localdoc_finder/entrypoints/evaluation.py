@@ -28,9 +28,23 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
-import yaml
 
 from localdoc_finder.application.doctypes.base import DocTypeClassifierSet
+from localdoc_finder.application.evaluation.judge import (
+    JUDGE_SCHEMA,
+    AnswerRun,
+    AnswerScore,
+    faithfulness_of,
+    judge_messages,
+    score_answers,
+)
+from localdoc_finder.application.evaluation.spec import EvalSpec
+from localdoc_finder.application.evaluation.sweep import (
+    SWEEP_GRID,
+    SweepCombo,
+    SweepRow,
+    sweep_rows,
+)
 from localdoc_finder.application.extraction.base import (
     ExtractContext,
     ExtractorSet,
@@ -39,95 +53,35 @@ from localdoc_finder.application.extraction.base import (
 )
 from localdoc_finder.application.indexing.indexer import Indexer
 from localdoc_finder.application.llm.gateway import ChatBlockedError, LlmGateway, NoChatModelError
-from localdoc_finder.application.llm.rag import Source, format_sources
-from localdoc_finder.application.ports.providers import EmbedKind, Message, ProviderError
+from localdoc_finder.application.llm.rag import Source
+from localdoc_finder.application.ports.providers import EmbedKind, ProviderError
 from localdoc_finder.application.ports.store import CHUNKS, QueueItem, StateStore, VectorStore
 from localdoc_finder.application.power import PowerGate
 from localdoc_finder.application.projects import Projects
 from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.search.rerank import RERANKER_KEY, Reranker
-from localdoc_finder.application.settings import PowerSettings, SearchSettings, Settings
+from localdoc_finder.application.settings import PowerSettings, Settings
 from localdoc_finder.application.skills.ask import AskSkill
 from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.application.skills.search import SearchSkill
-from localdoc_finder.domain.errors import LdfError
+from localdoc_finder.domain.evaluation.metrics import (
+    PERCENTILES,
+    EvalRun,
+    K,
+    LegScore,
+    matches,
+    norm,
+    percentiles,
+    score_leg,
+)
+from localdoc_finder.domain.evaluation.query import EvalQuery
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
-from localdoc_finder.domain.prompts.prompt_safety import fence_for
 from localdoc_finder.infrastructure.store.lance import LanceStore
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 logger = logging.getLogger(__name__)
 
-K = 10  # recall@K and nDCG@K
-TOP = 5  # P@TOP, and the window a negative must stay out of
-PERCENTILES = (10, 25, 50, 75, 90)
 _SAFE = re.compile(r"[^A-Za-z0-9_.-]+")
-
-
-class EvaluationError(LdfError, ValueError):
-    """The evaluation spec is invalid."""
-
-
-@dataclass(frozen=True)
-class EvalQuery:
-    text: str
-    expect: tuple[str, ...] = ()
-    not_expected: tuple[str, ...] = ()
-    expect_none: bool = False  # nothing in the corpus answers it
-    answer_has: tuple[str, ...] = ()  # facts a correct answer contains (``--ask`` only)
-
-    @property
-    def positive(self) -> bool:
-        return bool(self.expect)
-
-    @property
-    def negative(self) -> bool:
-        return self.expect_none or bool(self.not_expected)
-
-
-@dataclass(frozen=True)
-class EvalSpec:
-    corpus: tuple[Path, ...]
-    models: tuple[str, ...]
-    queries: tuple[EvalQuery, ...]
-
-
-@dataclass
-class LegScore:
-    """Quality of one retrieval path. Recall, MRR, nDCG and P@5 are averaged over the queries
-    with ``expect``; the false-positive rate over the queries with a negative constraint.
-    ``strong_recall`` counts only the strong results: a relevant file shown as "less relevant"
-    is found, but not vouched for."""
-
-    recall: float = 0.0
-    strong_recall: float = 0.0
-    mrr: float = 0.0
-    ndcg: float = 0.0
-    p_at_5: float = 0.0
-    fp_rate: float = 0.0
-    missed: list[str] = field(default_factory=list)
-    false_positives: list[str] = field(default_factory=list)
-
-
-@dataclass
-class AnswerScore:
-    """Quality of the generated answers (``--ask``). A metric is ``None`` when no query could
-    measure it (no ``answer_has``, no ``expect_none``, no judge), so "n/a" is not read as 0."""
-
-    queries: int = 0
-    source_recall: float | None = None  # expected file among the sources packed into the prompt
-    fact_hit_rate: float | None = None  # share of ``answer_has`` facts found in the answer
-    citation_validity: float | None = None  # answers citing at least one source, all real
-    not_found_accuracy: float | None = None  # unanswerable questions correctly refused
-    false_refusal_rate: float | None = None  # answerable questions wrongly refused
-    faithfulness: float | None = None  # judge: share of claims the sources support
-    p50_seconds: float = 0.0
-    p90_seconds: float = 0.0
-    no_source: list[str] = field(default_factory=list)
-    missed_facts: list[str] = field(default_factory=list)
-    bad_citations: list[str] = field(default_factory=list)
-    answered_anyway: list[str] = field(default_factory=list)
-    wrongly_refused: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -162,359 +116,6 @@ class EvalEmbedder(Protocol):
 EmbedderFactory = Callable[[str], EvalEmbedder]
 
 
-def _strings(value: object) -> tuple[str, ...]:
-    if value is None:
-        return ()
-    if not isinstance(value, list):
-        raise EvaluationError(f"expected a list, got {value!r}")
-    return tuple(str(v) for v in value)
-
-
-def _query(item: object) -> EvalQuery:
-    if not isinstance(item, dict) or not item.get("q"):
-        raise EvaluationError(f"every query needs 'q': {item!r}")
-    query = EvalQuery(
-        str(item["q"]),
-        _strings(item.get("expect")),
-        _strings(item.get("not")),
-        bool(item.get("expect_none", False)),
-        _strings(item.get("answer_has")),
-    )
-    if query.positive == query.expect_none:
-        raise EvaluationError(f"every query needs either 'expect' or 'expect_none': {item!r}")
-    if query.answer_has and query.expect_none:
-        raise EvaluationError(f"'answer_has' contradicts 'expect_none': {item!r}")
-    return query
-
-
-def load_spec(path: Path) -> EvalSpec:
-    """Read ``queries.yaml``: ``corpus`` directories, ``models`` and ``queries``.
-
-    A query has ``q`` and either ``expect`` (relevant path substrings) or ``expect_none: true``,
-    plus optional ``not`` (path substrings that must not reach the top 5) and ``answer_has``
-    (facts, as case-insensitive substrings, that a correct ``--ask`` answer contains).
-    """
-    try:
-        raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as exc:
-        raise EvaluationError(f"cannot read {path}: {exc}") from exc
-    if not isinstance(raw, dict):
-        raise EvaluationError("the evaluation file must be a mapping")
-    queries = tuple(_query(item) for item in raw.get("queries") or [])
-    if not queries:
-        raise EvaluationError("no queries in the evaluation file")
-    base = path.parent
-    corpus = tuple(
-        (base / str(c)).resolve() if not Path(str(c)).is_absolute() else Path(str(c))
-        for c in raw.get("corpus") or []
-    )
-    if not corpus:
-        raise EvaluationError("no corpus directories in the evaluation file")
-    return EvalSpec(corpus, _strings(raw.get("models")), queries)
-
-
-# ---------------------------------------------------------------------- pure metrics
-def _norm(path: str) -> str:
-    return path.replace("\\", "/").lower()
-
-
-def _matches(path: str, patterns: Sequence[str]) -> bool:
-    normed = _norm(path)
-    return any(_norm(p) in normed for p in patterns)
-
-
-def rank_of(paths: Sequence[str], expect: Sequence[str]) -> int:
-    """1-based rank of the first result matching any expected substring, else 0."""
-    for rank, path in enumerate(paths[:K], 1):
-        if _matches(path, expect):
-            return rank
-    return 0
-
-
-def ndcg_at(paths: Sequence[str], expect: Sequence[str], k: int = K) -> float:
-    """Binary nDCG@k with one ideal hit per expected pattern.
-
-    A pattern counts once, at the first result it matches, so a pattern matching two files
-    cannot push the score above 1.
-    """
-    if not expect:
-        return 0.0
-    unmatched = [_norm(e) for e in expect]
-    dcg = 0.0
-    for rank, path in enumerate(paths[:k], 1):
-        normed = _norm(path)
-        hit = next((p for p in unmatched if p in normed), None)
-        if hit is not None:
-            unmatched.remove(hit)
-            dcg += 1 / np.log2(rank + 1)
-    ideal = sum(1 / np.log2(rank + 1) for rank in range(1, min(len(expect), k) + 1))
-    return float(dcg / ideal)
-
-
-def precision_at(paths: Sequence[str], expect: Sequence[str], k: int = TOP) -> float:
-    """Share of the top ``k`` slots holding a relevant file."""
-    return sum(_matches(p, expect) for p in paths[:k]) / k
-
-
-def is_false_positive(strong: Sequence[str], query: EvalQuery, k: int = TOP) -> bool:
-    """A query the corpus cannot answer got a strong result, or a forbidden path reached the top
-    of the strong results. Weak results ("less relevant") are shown but vouch for nothing."""
-    top = strong[:k]
-    if query.expect_none and top:
-        return True
-    return any(_matches(p, query.not_expected) for p in top)
-
-
-@dataclass(frozen=True)
-class EvalRun:
-    """One query's results: all of them in order, and the strong ones."""
-
-    query: EvalQuery
-    paths: Sequence[str]
-    strong: Sequence[str]
-
-
-def score_leg(runs: Sequence[EvalRun]) -> LegScore:
-    """Aggregate per-query results: ranking metrics over everything returned, false positives
-    over the strong results only."""
-    score = LegScore()
-    positives = [run for run in runs if run.query.positive]
-    for run in positives:
-        query, paths = run.query, run.paths
-        rank = rank_of(paths, query.expect)
-        if rank:
-            score.recall += 1
-            score.mrr += 1 / rank
-        else:
-            score.missed.append(query.text)
-        score.strong_recall += bool(rank_of(run.strong, query.expect))
-        score.ndcg += ndcg_at(paths, query.expect)
-        score.p_at_5 += precision_at(paths, query.expect)
-    if positives:
-        for name in ("recall", "strong_recall", "mrr", "ndcg", "p_at_5"):
-            setattr(score, name, getattr(score, name) / len(positives))
-    judged = [run for run in runs if run.query.negative]
-    for run in judged:
-        if is_false_positive(run.strong, run.query):
-            score.false_positives.append(run.query.text)
-    score.fp_rate = len(score.false_positives) / len(judged) if judged else 0.0
-    return score
-
-
-# ---------------------------------------------------------------------- weight sweep
-SWEEP_VECTOR_WEIGHTS = (0.5, 0.6, 0.7, 0.8)  # keyword weight is 1 - this
-SWEEP_MULTI_HIT_BONUSES = (0.0, 0.15, 0.3)
-SWEEP_FILENAME_WEIGHTS = (0.3, 0.5, 0.8)
-
-
-@dataclass(frozen=True)
-class SweepCombo:
-    """One setting of the ranking weights under test."""
-
-    vector_weight: float
-    multi_hit_bonus: float
-    filename_weight: float
-
-    @classmethod
-    def of(cls, search: SearchSettings) -> "SweepCombo":
-        return cls(search.vector_weight, search.multi_hit_bonus, search.filename_weight)
-
-    def overrides(self) -> dict[str, float]:
-        return {
-            "vector_weight": self.vector_weight,
-            "keyword_weight": round(1 - self.vector_weight, 6),
-            "multi_hit_bonus": self.multi_hit_bonus,
-            "filename_weight": self.filename_weight,
-        }
-
-    def label(self) -> str:
-        return (
-            f"v={self.vector_weight:.1f} k={1 - self.vector_weight:.1f} "
-            f"hit={self.multi_hit_bonus:.2f} name={self.filename_weight:.1f}"
-        )
-
-
-SWEEP_GRID = tuple(
-    SweepCombo(vector, bonus, name)
-    for vector in SWEEP_VECTOR_WEIGHTS
-    for bonus in SWEEP_MULTI_HIT_BONUSES
-    for name in SWEEP_FILENAME_WEIGHTS
-)
-
-
-@dataclass(frozen=True)
-class SweepRow:
-    """A combination's score on all queries and on each half of the positive ones."""
-
-    combo: SweepCombo
-    score: LegScore
-    even: LegScore  # positives at even positions (plus every negative)
-    odd: LegScore
-    is_default: bool = False
-
-
-def split_halves(runs: Sequence[EvalRun]) -> tuple[list[EvalRun], list[EvalRun]]:
-    """Positive queries alternate between the halves (deterministic); negatives join both."""
-    even: list[EvalRun] = []
-    odd: list[EvalRun] = []
-    position = 0
-    for run in runs:
-        if run.query.positive:
-            (even if position % 2 == 0 else odd).append(run)
-            position += 1
-        elif run.query.negative:
-            even.append(run)
-            odd.append(run)
-    return even, odd
-
-
-def sweep_rows(
-    run_all: Callable[[SweepCombo], Sequence[EvalRun]],
-    combos: Sequence[SweepCombo],
-    default: SweepCombo,
-) -> list[SweepRow]:
-    """Score every combination, best first (nDCG@10, then MRR). ``run_all`` searches all queries
-    under a combination; the metrics are the ones ``ldf eval`` uses."""
-    rows: list[SweepRow] = []
-    for combo in combos:
-        runs = run_all(combo)
-        even, odd = split_halves(runs)
-        rows.append(
-            SweepRow(combo, score_leg(runs), score_leg(even), score_leg(odd), combo == default)
-        )
-    return sorted(rows, key=lambda r: (-r.score.ndcg, -r.score.mrr))
-
-
-def format_sweep(rows: Sequence[SweepRow]) -> str:
-    header = (
-        f"{'weights':<36} {'recall@10':>9} {'strong':>6} {'MRR':>6} {'nDCG@10':>7} {'P@5':>5} "
-        f"{'FP':>5} {'nDCG even':>9} {'nDCG odd':>8}"
-    )
-    lines = [header, "-" * len(header)]
-    for row in rows:
-        label = row.combo.label() + (" *" if row.is_default else "")
-        s = row.score
-        lines.append(
-            f"{label:<36} {s.recall:>9.2f} {s.strong_recall:>6.2f} {s.mrr:>6.3f} "
-            f"{s.ndcg:>7.3f} {s.p_at_5:>5.2f} {s.fp_rate:>5.2f} "
-            f"{row.even.ndcg:>9.3f} {row.odd.ndcg:>8.3f}"
-        )
-    lines.append("* = current defaults")
-    return "\n".join(lines)
-
-
-def percentiles(values: Sequence[float]) -> list[float]:
-    if not values:
-        return []
-    return [float(v) for v in np.percentile(np.asarray(values), PERCENTILES)]
-
-
-# ---------------------------------------------------------------------- answer metrics
-@dataclass(frozen=True)
-class AnswerRun:
-    """One query's generated answer and what went into it."""
-
-    query: EvalQuery
-    source_paths: Sequence[str]  # files packed into the prompt
-    answer: str
-    not_found: bool
-    cited: int  # distinct real sources the answer cites
-    invalid: int  # distinct cited numbers that match no source
-    seconds: float
-    faithfulness: float | None = None
-
-
-def _squash(text: str) -> str:
-    return " ".join(text.lower().split())
-
-
-def facts_found(answer: str, facts: Sequence[str]) -> int:
-    """How many of ``facts`` the answer contains (case and whitespace do not matter)."""
-    squashed = _squash(answer)
-    return sum(_squash(fact) in squashed for fact in facts)
-
-
-def _mean(values: Sequence[float]) -> float | None:
-    return sum(values) / len(values) if values else None
-
-
-def score_answers(runs: Sequence[AnswerRun]) -> AnswerScore:
-    """Aggregate per-query answers. Nothing here calls a model."""
-    score = AnswerScore(queries=len(runs))
-    positives = [r for r in runs if r.query.positive]
-    sourced = [1.0 if any(_matches(p, r.query.expect) for p in r.source_paths) else 0.0
-               for r in positives]  # fmt: skip
-    for run, found in zip(positives, sourced, strict=True):
-        if not found:
-            score.no_source.append(run.query.text)
-    score.source_recall = _mean(sourced)
-
-    factual = [r for r in runs if r.query.answer_has]
-    hits = []
-    for run in factual:
-        found = facts_found(run.answer, run.query.answer_has)
-        hits.append(found / len(run.query.answer_has))
-        if found < len(run.query.answer_has):
-            score.missed_facts.append(run.query.text)
-    score.fact_hit_rate = _mean(hits)
-
-    answered = [r for r in runs if not r.not_found]
-    valid = []
-    for run in answered:
-        ok = run.cited > 0 and run.invalid == 0
-        valid.append(1.0 if ok else 0.0)
-        if not ok:
-            score.bad_citations.append(run.query.text)
-    score.citation_validity = _mean(valid)
-
-    unanswerable = [r for r in runs if r.query.expect_none]
-    score.answered_anyway = [r.query.text for r in unanswerable if not r.not_found]
-    score.not_found_accuracy = _mean([1.0 if r.not_found else 0.0 for r in unanswerable])
-    score.wrongly_refused = [r.query.text for r in positives if r.not_found]
-    score.false_refusal_rate = _mean([1.0 if r.not_found else 0.0 for r in positives])
-    score.faithfulness = _mean([r.faithfulness for r in runs if r.faithfulness is not None])
-    if runs:
-        seconds = [r.seconds for r in runs]
-        score.p50_seconds = statistics.median(seconds)
-        score.p90_seconds = float(np.percentile(np.asarray(seconds), 90))
-    return score
-
-
-_JUDGE_PROMPT = (
-    "You check an ANSWER against numbered SOURCES. Count the factual claims the answer makes, "
-    "ignoring citation markers like [1], and how many of them the sources support. A claim the "
-    "sources do not state, or contradict, is unsupported. Reply as JSON."
-)
-_JUDGE_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "total_claims": {"type": "integer", "minimum": 0},
-        "supported_claims": {"type": "integer", "minimum": 0},
-    },
-    "required": ["total_claims", "supported_claims"],
-}
-
-
-def judge_messages(question: str, answer: str, sources: Sequence[Source]) -> list[Message]:
-    fence = fence_for(answer, *(source.text for source in sources))
-    body = (
-        f"Sources:\n\n{format_sources(sources, fence)}\n\nQuestion: {question}\n\n"
-        f"Answer:\n{fence.wrap(answer)}"
-    )
-    return [Message("system", f"{_JUDGE_PROMPT}\n\n{fence.rule}"), Message("user", body)]
-
-
-def faithfulness_of(verdict: object) -> float | None:
-    """Supported share of the claims in a judge verdict; ``None`` when it is unusable or the
-    answer made no claims. The judge is a model: its output is validated, not trusted."""
-    if not isinstance(verdict, dict):
-        return None
-    total, supported = verdict.get("total_claims"), verdict.get("supported_claims")
-    if not isinstance(total, int) or not isinstance(supported, int) or total <= 0 or supported < 0:
-        return None
-    return min(supported, total) / total
-
-
 # ---------------------------------------------------------------------- harness
 GatewayFactory = Callable[[StateStore, PowerGate], LlmGateway]
 RerankerFactory = Callable[[StateStore], Reranker | None]
@@ -547,7 +148,7 @@ class Evaluator:
         self._scope = scope
         self._factory = embedder_factory
         self._workdir = workdir
-        self._exclude = {_norm(str(p)) for p in exclude}  # the answer key must not be indexed
+        self._exclude = {norm(str(p)) for p in exclude}  # the answer key must not be indexed
         self._ocr = ocr or NullOcr()  # scanned pages and photos need it to have any text
 
     def evaluate(self, model: str, spec: EvalSpec, reuse: bool = False) -> ModelResult:
@@ -635,7 +236,7 @@ class Evaluator:
         )
         paths = [
             str(p) for root in spec.corpus for p in projects.iter_files([root])
-            if _norm(str(p)) not in self._exclude
+            if norm(str(p)) not in self._exclude
         ]  # fmt: skip
         started = time.perf_counter()
         batch = settings.chunking.worker_batch_files
@@ -713,7 +314,7 @@ class Evaluator:
         try:
             verdict = gateway.chat_json(
                 judge_messages(query.text, answer, sources),
-                _JUDGE_SCHEMA,
+                JUDGE_SCHEMA,
                 ROLE_CHAT,
                 local_only=True,
             )
@@ -745,7 +346,7 @@ class Evaluator:
         K, and everything returned for a query nothing should answer."""
         for path in run.paths[:K]:
             similarity = run.similarities[path]
-            if query.positive and _matches(path, query.expect):
+            if query.positive and matches(path, query.expect):
                 result.true_similarities.append(similarity)
             else:
                 result.negative_similarities.append(similarity)
