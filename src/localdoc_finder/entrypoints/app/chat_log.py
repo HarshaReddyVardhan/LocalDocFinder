@@ -111,5 +111,10 @@ class ChatTranscript:
         answer = link_citations(turn.answer, turn.sources) if turn.sources else turn.answer
         if not newest:  # an older turn's [n] must not be taken for the newest turn's
             answer = _CITE_LINK.sub(lambda m: f"({CITE_SCHEME}:{index}.{m.group(1)})", answer)
-        question = f"**You:** {turn.question}\n\n" if turn.question else ""
-        return question + answer
+        return _quote(turn.question) + answer
+
+
+def _quote(question: str) -> str:
+    """The user's question as a quiet block quote above its answer (no "You:" label)."""
+    lines = question.strip().splitlines()
+    return "\n".join(f"> {line}" for line in lines) + "\n\n" if lines else ""

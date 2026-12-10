@@ -346,7 +346,7 @@ class TestChat:
         window.submit()
         wait_for(qapp, lambda: window.status.text().startswith("done"))
         assert window.input.text() == ""
-        assert "You: what is missing?" in window.answer.toPlainText()
+        assert "what is missing?" in window.answer.toPlainText()
         window.input.setText("rewrite my bullets")
         window.submit()
         wait_for(qapp, lambda: len([c for c in assistant.calls if c[0] == "chat"]) == 2)
