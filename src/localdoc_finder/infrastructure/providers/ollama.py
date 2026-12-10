@@ -54,6 +54,9 @@ _CONNECT_TIMEOUT_SECONDS = 3.0
 _FULL_CONTEXT_SHARE = 0.95  # a prompt this close to num_ctx was most likely cut by Ollama
 _READ_TIMEOUT_SECONDS = 600.0  # loading a big model or embedding a big batch can take minutes
 _TRANSIENT = (ConnectionError, TimeoutError, httpx.TransportError)
+# A dropped pull is re-run: Ollama resumes the partial blobs, so progress picks up where it was.
+_PULL_RETRY_BACKOFF_SECONDS = (2.0, 5.0, 10.0)
+_PULL_STREAM_ERRORS = (*_TRANSIENT, httpx.HTTPError, ollama.ResponseError, ollama.RequestError)
 
 
 def _check_context(model: str, usage: Usage, options: ChatOptions) -> None:
@@ -396,14 +399,38 @@ class OllamaProvider:
         return 0.0
 
     def pull(self, model: str) -> Iterator[PullProgress]:
-        """Download ``model``, yielding progress for a progress bar."""
-        stream = self._call(lambda: self._client.pull(model, stream=True))
-        for part in stream:
-            yield PullProgress(
-                status=str(part.status or ""),
-                completed=int(part.completed or 0),
-                total=int(part.total or 0),
-            )
+        """Download ``model``, yielding progress for a progress bar.
+
+        A connection that drops mid-download is re-opened up to three times (Ollama resumes the
+        partial files); other failures surface as ``ProviderError`` subclasses.
+        """
+        retries_left = list(_PULL_RETRY_BACKOFF_SECONDS)
+        while True:
+            stream = self._call(lambda: self._client.pull(model, stream=True))
+            try:
+                for part in stream:
+                    yield PullProgress(
+                        status=str(part.status or ""),
+                        completed=int(part.completed or 0),
+                        total=int(part.total or 0),
+                    )
+                return
+            except _PULL_STREAM_ERRORS as exc:
+                failure = self._pull_failure(exc)
+                if not isinstance(failure, ProviderUnavailableError) or not retries_left:
+                    raise failure from exc
+                logger.warning("ollama: pull of %s dropped, resuming: %s", model, exc)
+                self._sleep(retries_left.pop(0))
+
+    @staticmethod
+    def _pull_failure(exc: BaseException) -> ProviderError:
+        if isinstance(exc, ollama.ResponseError) and exc.status_code == 404:
+            return ModelNotFoundError(str(exc))
+        if isinstance(exc, ollama.ResponseError) and exc.status_code < 500:
+            return ProviderError(str(exc))
+        if isinstance(exc, ollama.RequestError):
+            return ProviderError(str(exc))
+        return ProviderUnavailableError(f"ollama unavailable: the download was interrupted ({exc})")
 
     def has_model(self, model: str) -> bool:
         wanted = model if ":" in model else model + ":latest"

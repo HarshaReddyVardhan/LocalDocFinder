@@ -3,20 +3,23 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from localdoc_finder.application.setup.ollama_install import Signature
+from localdoc_finder.application.setup.ollama_install import OllamaSetupError, Signature
 from localdoc_finder.infrastructure.windows import ollama_setup as windows_ollama
 from localdoc_finder.infrastructure.windows.ollama_setup import WindowsOllamaSystem
 
 
-def system_with(transport: httpx.MockTransport | None = None) -> WindowsOllamaSystem:
+def system_with(
+    transport: httpx.MockTransport | None = None, sleeps: list[float] | None = None
+) -> WindowsOllamaSystem:
     client = httpx.Client(transport=transport, follow_redirects=True) if transport else None
-    return WindowsOllamaSystem(client=client)
+    return WindowsOllamaSystem(client=client, sleep=(sleeps if sleeps is not None else []).append)
 
 
 def test_ping_true_on_200_false_on_error() -> None:
@@ -42,12 +45,125 @@ def test_download_writes_file_and_reports_progress(tmp_path: Path) -> None:
     assert [p.name for p in tmp_path.iterdir()] == ["OllamaSetup.exe"]
 
 
-def test_failed_download_leaves_no_partial_file(tmp_path: Path) -> None:
+def test_a_refused_download_is_a_setup_error_and_leaves_no_partial_file(tmp_path: Path) -> None:
     system = system_with(httpx.MockTransport(lambda r: httpx.Response(404)))
     target = tmp_path / "OllamaSetup.exe"
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(OllamaSetupError, match="404"):
         system.download("https://example.test/x", target, lambda d, t: None)
     assert list(tmp_path.iterdir()) == []
+
+
+class DroppingBody(httpx.SyncByteStream):
+    """A body that sends ``data`` and then loses the connection."""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield self._data
+        raise httpx.ReadError("connection reset")
+
+
+def flaky_server(
+    body: bytes, drops: int, honour_range: bool = True
+) -> tuple[httpx.MockTransport, list[str | None]]:
+    """Serves ``body``; the first ``drops`` responses die after 400 bytes."""
+    ranges: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ranges.append(request.headers.get("range"))
+        start = 0
+        header = request.headers.get("range")
+        if header and honour_range:
+            start = int(header.removeprefix("bytes=").rstrip("-"))
+        rest = body[start:]
+        status = 206 if start else 200
+        if len(ranges) <= drops:
+            return httpx.Response(
+                status,
+                headers={"content-length": str(len(rest))},
+                stream=DroppingBody(rest[:400]),
+            )
+        return httpx.Response(status, content=rest)
+
+    return httpx.MockTransport(handler), ranges
+
+
+def test_a_dropped_download_resumes_from_the_partial_file(tmp_path: Path) -> None:
+    body = bytes(range(256)) * 10
+    transport, ranges = flaky_server(body, drops=2)
+    sleeps: list[float] = []
+    seen: list[tuple[int, int | None]] = []
+    target = tmp_path / "OllamaSetup.exe"
+    system_with(transport, sleeps).download(
+        "https://example.test/x", target, lambda d, t: seen.append((d, t))
+    )
+    assert target.read_bytes() == body
+    assert ranges == [None, "bytes=400-", "bytes=800-"]
+    assert sleeps == [2.0, 5.0]
+    assert seen[-1] == (len(body), len(body))  # progress counts the resumed bytes
+    assert [p.name for p in tmp_path.iterdir()] == ["OllamaSetup.exe"]
+
+
+def test_a_server_that_ignores_range_restarts_the_download(tmp_path: Path) -> None:
+    body = b"abcdefghij" * 100
+    transport, ranges = flaky_server(body, drops=1, honour_range=False)
+    target = tmp_path / "OllamaSetup.exe"
+    system_with(transport).download("https://example.test/x", target, lambda d, t: None)
+    assert target.read_bytes() == body  # not the first 400 bytes twice
+    assert ranges == [None, "bytes=400-"]
+
+
+def test_a_416_discards_the_partial_and_starts_over(tmp_path: Path) -> None:
+    target = tmp_path / "OllamaSetup.exe"
+    (tmp_path / "OllamaSetup.exe.part").write_bytes(b"stale-and-too-long")
+    ranges: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ranges.append(request.headers.get("range"))
+        if request.headers.get("range"):
+            return httpx.Response(416)
+        return httpx.Response(200, content=b"fresh")
+
+    system_with(httpx.MockTransport(handler)).download(
+        "https://e.test/x", target, lambda d, t: None
+    )
+    assert target.read_bytes() == b"fresh"
+    assert ranges == ["bytes=18-", None]
+
+
+def test_download_gives_up_after_three_retries_and_keeps_the_partial(tmp_path: Path) -> None:
+    body = b"z" * 1000
+    transport, ranges = flaky_server(body, drops=99)
+    sleeps: list[float] = []
+    target = tmp_path / "OllamaSetup.exe"
+    with pytest.raises(OllamaSetupError, match="network"):
+        system_with(transport, sleeps).download("https://e.test/x", target, lambda d, t: None)
+    assert len(ranges) == 4
+    assert sleeps == [2.0, 5.0, 10.0]
+    assert (tmp_path / "OllamaSetup.exe.part").exists()
+    assert not target.exists()
+
+
+def test_a_connection_error_is_a_setup_error_not_an_httpx_error(tmp_path: Path) -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route")
+
+    sleeps: list[float] = []
+    with pytest.raises(OllamaSetupError):
+        system_with(httpx.MockTransport(refuse), sleeps).download(
+            "https://e.test/x", tmp_path / "x.exe", lambda d, t: None
+        )
+    assert len(sleeps) == 3
+
+
+def test_a_server_error_is_retried(tmp_path: Path) -> None:
+    answers = iter([httpx.Response(503), httpx.Response(200, content=b"ok")])
+    target = tmp_path / "x.exe"
+    system_with(httpx.MockTransport(lambda r: next(answers))).download(
+        "https://e.test/x", target, lambda d, t: None
+    )
+    assert target.read_bytes() == b"ok"
 
 
 def test_find_executable_prefers_path_then_local_programs(

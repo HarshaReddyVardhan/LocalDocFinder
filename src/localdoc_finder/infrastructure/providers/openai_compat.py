@@ -6,7 +6,8 @@ come from the credential store and are scrubbed from every error message.
 
 import json
 import logging
-from collections.abc import Iterator
+import threading
+from collections.abc import Callable, Iterator
 from typing import Any, TypeAlias
 
 import openai
@@ -25,16 +26,44 @@ from localdoc_finder.application.ports.providers import (
     ModelNotFoundError,
     ProviderError,
     ProviderUnavailableError,
+    ProviderUnreachableError,
     Usage,
 )
 from localdoc_finder.application.settings import CloudProviderSettings
 from localdoc_finder.domain.cloud_presets import EMBEDDING_MODEL_ID, ProviderPreset, preset_for
+from localdoc_finder.domain.reachability import ReachabilityBreaker
 from localdoc_finder.infrastructure.secrets import scrub
 
 logger = logging.getLogger(__name__)
 
 ClientLike: TypeAlias = Any  # openai.OpenAI or a test double
 _PER_MILLION = 1_000_000
+
+# A stalled socket (Wi-Fi change, VPN switch) must fail in seconds, not the SDK's ten minutes, so
+# the local fallback can take over. The read timeout is per chunk, so a long answer is fine.
+_CONNECT_TIMEOUT_SECONDS = 5.0
+_READ_TIMEOUT_SECONDS = 45.0
+_WRITE_TIMEOUT_SECONDS = 20.0
+_POOL_TIMEOUT_SECONDS = 5.0
+# A JSON reply is not streamed: the first byte comes only once the whole reply is written.
+_JSON_READ_TIMEOUT_SECONDS = 180.0
+_JSON_TIMEOUT = openai.Timeout(
+    connect=_CONNECT_TIMEOUT_SECONDS,
+    read=_JSON_READ_TIMEOUT_SECONDS,
+    write=_WRITE_TIMEOUT_SECONDS,
+    pool=_POOL_TIMEOUT_SECONDS,
+)
+_MAX_RETRIES = 2  # the SDK's own quick retries of a connection blip or 429/5xx
+_LOST_MID_ANSWER = "the connection was lost mid-answer; the text received so far is kept"
+
+_BREAKERS: dict[str, ReachabilityBreaker] = {}
+_BREAKERS_LOCK = threading.Lock()
+
+
+def _shared_breaker(base_url: str) -> ReachabilityBreaker:
+    """The one breaker for ``base_url``, made on first use."""
+    with _BREAKERS_LOCK:
+        return _BREAKERS.setdefault(base_url.rstrip("/").lower(), ReachabilityBreaker())
 
 
 _RESPONSE_FORMAT_WORDS = ("response_format", "json_schema", "json_object", "structured output")
@@ -56,16 +85,23 @@ class OpenAICompatibleProvider:
         settings: CloudProviderSettings,
         api_key: str,
         client: ClientLike | None = None,
+        *,
+        client_factory: Callable[[], ClientLike] | None = None,
+        breaker: ReachabilityBreaker | None = None,
     ) -> None:
         self.name = name
         self.label = settings.label or name
         self._settings = settings
         self._key = api_key
         self._preset: ProviderPreset = preset_for(settings.preset)
-        self._client: ClientLike = client or OpenAI(
-            base_url=settings.base_url,
-            api_key=api_key,
-            default_headers=self._preset.headers or None,
+        # An injected client cannot be rebuilt; a real one is, after a connection failure.
+        self._client_factory = client_factory or (None if client else self._new_client)
+        self._client: ClientLike = client or self._new_client()
+        self._client_lock = threading.Lock()
+        # Real clients share one breaker per host, so the chat and the embedder learn of an outage
+        # together and a rebuilt context keeps it; a test's injected client gets its own.
+        self._breaker = breaker or (
+            ReachabilityBreaker() if client else _shared_breaker(settings.base_url)
         )
         # (input, output) USD per million tokens; seeded from settings, extended by discovery
         self._pricing: dict[str, tuple[float, float]] = dict(settings.pricing)
@@ -73,8 +109,47 @@ class OpenAICompatibleProvider:
             self._pricing.setdefault(model_id, (per_million, 0.0))  # the user's price wins
 
     # ------------------------------------------------------------------ helpers
+    def _new_client(self) -> OpenAI:
+        return OpenAI(
+            base_url=self._settings.base_url,
+            api_key=self._key,
+            default_headers=self._preset.headers or None,
+            timeout=openai.Timeout(
+                connect=_CONNECT_TIMEOUT_SECONDS,
+                read=_READ_TIMEOUT_SECONDS,
+                write=_WRITE_TIMEOUT_SECONDS,
+                pool=_POOL_TIMEOUT_SECONDS,
+            ),
+            max_retries=_MAX_RETRIES,
+        )
+
+    def _gate(self) -> None:
+        """Fail at once while the provider is known to be down, so the fallback runs now."""
+        wait = self._breaker.retry_in()
+        if wait is not None:
+            raise ProviderUnreachableError(
+                f"{self.label} unreachable, retrying in {max(1, round(wait))}s"
+            )
+
+    def _connection_lost(self) -> None:
+        """Remember the outage and drop pooled sockets, which may belong to a network that is
+        gone (Wi-Fi change, VPN on/off); the next request opens fresh ones."""
+        self._breaker.trip()
+        if self._client_factory is None:
+            return
+        with self._client_lock:
+            old, self._client = self._client, self._client_factory()
+        try:
+            old.close()
+        except (OSError, RuntimeError):
+            logger.debug("openai_compat: closing the old client failed", exc_info=True)
+
     def _translate(self, exc: Exception) -> ProviderError:
         text = scrub(str(exc), self._key)
+        if isinstance(exc, openai.APIConnectionError | OSError):  # timeouts are included
+            self._connection_lost()
+        else:
+            self._breaker.clear()  # an HTTP answer, even an error, proves the route works
         if isinstance(exc, openai.AuthenticationError):
             return ProviderError(f"{self.label}: the API key was rejected")
         if isinstance(exc, openai.NotFoundError):
@@ -117,6 +192,9 @@ class OpenAICompatibleProvider:
         self, messages: list[Message], model: str, options: ChatOptions | None = None
     ) -> Iterator[ChatChunk]:
         opts = options or ChatOptions()
+        self._gate()
+        answered = False
+        stream: Any = None
         try:
             stream = self._create(
                 opts,
@@ -127,8 +205,8 @@ class OpenAICompatibleProvider:
                 stream_options={"include_usage": True},
             )
             usage = Usage()
-            answered = False
             for event in stream:
+                self._breaker.clear()
                 if event.usage is not None:
                     usage = self._usage(event.usage)
                 if event.choices:
@@ -138,7 +216,14 @@ class OpenAICompatibleProvider:
                         yield ChatChunk(text)
             yield ChatChunk("", usage)
         except (openai.OpenAIError, OSError) as exc:
-            raise self._translate(exc) from exc
+            error = self._translate(exc)
+            if answered and isinstance(error, ProviderUnavailableError):
+                raise ProviderUnavailableError(f"{self.label}: {_LOST_MID_ANSWER}") from exc
+            raise error from exc
+        finally:
+            close = getattr(stream, "close", None)  # frees the socket if the reader stops early
+            if close is not None:
+                close()
         if not answered:
             # Reasoning models stream their thinking outside ``content``; if it uses the whole
             # reply cap, nothing is left to show. Say so instead of answering with a blank.
@@ -161,6 +246,7 @@ class OpenAICompatibleProvider:
         ]
         if self._preset.json_mode == "prompt":
             formats = [None]  # the service ignores response_format: the prompt carries the schema
+        self._gate()
         wire = self._wire(messages)
         last: Exception | None = None
         for index, response_format in enumerate(formats):
@@ -177,6 +263,7 @@ class OpenAICompatibleProvider:
                     model=model,
                     messages=payload,
                     temperature=opts.temperature,
+                    timeout=_JSON_TIMEOUT,
                     **extra,
                 )
             except openai.BadRequestError as exc:
@@ -190,15 +277,18 @@ class OpenAICompatibleProvider:
                 data = json.loads(response.choices[0].message.content)
             except (TypeError, json.JSONDecodeError) as exc:
                 raise InvalidJsonError(f"{self.label}: model returned invalid JSON: {exc}") from exc
+            self._breaker.clear()
             return JsonResult(data, self._usage(response.usage))
         raise self._translate(last or RuntimeError("no JSON mode accepted"))
 
     # ------------------------------------------------------------------ discovery and cost
     def list_models(self) -> list[ModelInfo]:
+        self._gate()
         try:
             listing = self._client.models.list()
         except (openai.OpenAIError, OSError) as exc:
             raise self._translate(exc) from exc
+        self._breaker.clear()
         models: list[ModelInfo] = []
         for entry in listing.data:
             model_id = self._clean_id(entry.id)
@@ -221,10 +311,12 @@ class OpenAICompatibleProvider:
         ``/embeddings`` endpoint. The chat listing (``list_models``) is unchanged."""
         if not self._preset.embeddings:
             return []
+        self._gate()
         try:
             listing = self._client.models.list()
         except (openai.OpenAIError, OSError) as exc:
             raise self._translate(exc) from exc
+        self._breaker.clear()
         names = {self._clean_id(entry.id) for entry in listing.data}
         found = {name for name in names if EMBEDDING_MODEL_ID.search(name)}
         found |= set(self._preset.embedding_prices)
@@ -235,10 +327,12 @@ class OpenAICompatibleProvider:
 
     def embed(self, model: str, texts: list[str]) -> EmbeddingBatch:
         """One ``/embeddings`` request. Errors are translated and the key scrubbed from them."""
+        self._gate()
         try:
             response = self._client.embeddings.create(model=model, input=texts)
         except (openai.OpenAIError, OSError) as exc:
             raise self._translate(exc) from exc
+        self._breaker.clear()
         ordered = sorted(response.data, key=lambda item: item.index)
         usage = getattr(response, "usage", None)
         return EmbeddingBatch(

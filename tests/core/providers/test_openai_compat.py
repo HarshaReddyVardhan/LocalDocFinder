@@ -177,6 +177,13 @@ class TestJson:
         assert sent["response_format"]["type"] == "json_schema"
         assert sent["response_format"]["json_schema"]["schema"] == {"type": "object"}
 
+    def test_waits_longer_for_a_whole_json_reply_than_for_a_stream_chunk(
+        self, provider: OpenAICompatibleProvider, client: FakeClient
+    ) -> None:
+        client.completions.json_reply = json.dumps({"a": 1})
+        provider.chat_json(MESSAGES, "m", {"type": "object"})
+        assert client.completions.calls[0]["timeout"].read >= 120
+
     def test_falls_back_to_json_object_mode(
         self, provider: OpenAICompatibleProvider, client: FakeClient
     ) -> None:

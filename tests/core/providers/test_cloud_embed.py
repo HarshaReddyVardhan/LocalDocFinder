@@ -14,6 +14,7 @@ from localdoc_finder.application.ports.providers import (
     Interrupted,
     ProviderError,
     ProviderUnavailableError,
+    ProviderUnreachableError,
     Usage,
 )
 from localdoc_finder.application.privacy.policy import PrivacyFilter
@@ -368,4 +369,57 @@ class TestLocalEmbedderHooks:
     def test_the_cpu_hint_is_ignored(self, state: StateDb) -> None:
         embedder, client = make(state)
         embedder.embed(["x"], cpu=True)
+        assert len(client.embeddings.calls) == 1
+
+
+class TestTransientRetry:
+    def test_a_rate_limit_is_retried_once_after_a_short_backoff(self, state: StateDb) -> None:
+        embedder, client = make(state)
+        sleeps: list[float] = []
+        embedder._sleep = sleeps.append
+        response = httpx.Response(429, request=httpx.Request("POST", "https://example.invalid"))
+        client.embeddings.errors.append(
+            openai.RateLimitError("slow down", response=response, body=None)
+        )
+        vectors = embedder.embed(["x"], kind="doc")
+        assert vectors.shape[0] == 1
+        assert len(client.embeddings.calls) == 2
+        assert sleeps == [0.5]
+
+    def test_a_second_failure_is_raised(self, state: StateDb) -> None:
+        embedder, client = make(state)
+        embedder._sleep = lambda _s: None
+        response = httpx.Response(429, request=httpx.Request("POST", "https://example.invalid"))
+        client.embeddings.errors.extend(
+            openai.RateLimitError("slow down", response=response, body=None) for _ in range(2)
+        )
+        with pytest.raises(ProviderUnavailableError):
+            embedder.embed(["x"], kind="doc")
+        assert len(client.embeddings.calls) == 2
+
+    def test_a_rejected_key_is_not_retried(self, state: StateDb) -> None:
+        embedder, client = make(state)
+        sleeps: list[float] = []
+        embedder._sleep = sleeps.append
+        response = httpx.Response(401, request=httpx.Request("POST", "https://example.invalid"))
+        client.embeddings.errors.append(
+            openai.AuthenticationError("bad key", response=response, body=None)
+        )
+        with pytest.raises(ProviderError):
+            embedder.embed(["x"], kind="doc")
+        assert len(client.embeddings.calls) == 1
+        assert sleeps == []
+
+    def test_a_connection_failure_trips_the_breaker_so_the_retry_fails_fast(
+        self, state: StateDb
+    ) -> None:
+        embedder, client = make(state)
+        embedder._sleep = lambda _s: None
+        request = httpx.Request("POST", "https://example.invalid/v1/embeddings")
+        client.embeddings.errors.append(openai.APIConnectionError(request=request))
+        with pytest.raises(ProviderUnreachableError, match="unreachable"):
+            embedder.embed(["x"], kind="doc")
+        assert len(client.embeddings.calls) == 1  # no second request to a dead network
+        with pytest.raises(ProviderUnreachableError):
+            embedder.embed(["y"], kind="doc")
         assert len(client.embeddings.calls) == 1

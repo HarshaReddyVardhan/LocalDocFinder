@@ -25,6 +25,10 @@ class ProviderUnavailableError(ProviderError):
     """The provider cannot be reached (server down, no key, offline)."""
 
 
+class ProviderUnreachableError(ProviderUnavailableError):
+    """The provider was found unreachable moments ago; the call was not even tried."""
+
+
 class ModelNotFoundError(ProviderError):
     """The requested model is not installed or not offered by the provider."""
 

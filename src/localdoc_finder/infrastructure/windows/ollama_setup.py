@@ -5,17 +5,26 @@ import logging
 import os
 import shutil
 import subprocess
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 
-from localdoc_finder.application.setup.ollama_install import ProgressCallback, Signature
+from localdoc_finder.application.setup.ollama_install import (
+    OllamaSetupError,
+    ProgressCallback,
+    Signature,
+)
 
 logger = logging.getLogger(__name__)
 
 _MB = 1024 * 1024
-_CHUNK_BYTES = 256 * 1024
 _PING_TIMEOUT_SECONDS = 2.0
+# A dropped download keeps its ``.part`` file and resumes (HTTP Range); three more tries.
+_DOWNLOAD_RETRY_BACKOFF_SECONDS = (2.0, 5.0, 10.0)
+_PARTIAL_CONTENT = 206
+_RANGE_NOT_SATISFIABLE = 416
 _TIMEOUT_SECONDS = 60.0  # per read, so a big download is fine as long as bytes keep arriving
 _SIGNATURE_TIMEOUT_SECONDS = 60
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
@@ -52,8 +61,12 @@ def _windows_powershell_env(path: Path) -> dict[str, str]:
 
 class WindowsOllamaSystem:
     def __init__(
-        self, host: str = "http://127.0.0.1:11434", client: httpx.Client | None = None
+        self,
+        host: str = "http://127.0.0.1:11434",
+        client: httpx.Client | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        self._sleep = sleep
         self._host = host.rstrip("/")
         self._client = client or httpx.Client(
             follow_redirects=True, timeout=httpx.Timeout(_TIMEOUT_SECONDS)
@@ -78,21 +91,60 @@ class WindowsOllamaSystem:
         return None
 
     def download(self, url: str, destination: Path, progress: ProgressCallback) -> None:
+        """Fetch ``url`` to ``destination``. A network drop keeps the ``.part`` file and resumes
+        it with a Range request (a full restart when the server ignores Range); after the retries
+        it raises ``OllamaSetupError`` and leaves the partial for the next attempt."""
         partial = destination.with_name(destination.name + ".part")
-        try:
-            with self._client.stream("GET", url) as response:
-                response.raise_for_status()
-                length = response.headers.get("content-length")
-                total = int(length) if length else None
-                done = 0
-                with partial.open("wb") as out:
-                    for chunk in response.iter_bytes(_CHUNK_BYTES):
-                        out.write(chunk)
-                        done += len(chunk)
-                        progress(done, total)
-            partial.replace(destination)
-        finally:
-            partial.unlink(missing_ok=True)
+        retries_left = list(_DOWNLOAD_RETRY_BACKOFF_SECONDS)
+        while True:
+            try:
+                self._download_once(url, partial, progress)
+                break
+            except httpx.HTTPStatusError as exc:
+                status = exc.response.status_code
+                if (
+                    status == _RANGE_NOT_SATISFIABLE and partial.exists()
+                ):  # the partial is not a prefix of the file
+                    partial.unlink(missing_ok=True)
+                    continue
+                if status < httpx.codes.INTERNAL_SERVER_ERROR:  # not a network problem
+                    partial.unlink(missing_ok=True)
+                    raise OllamaSetupError(
+                        f"The Ollama download was refused (HTTP {status})."
+                    ) from exc
+                failure: httpx.HTTPError = exc
+            except httpx.TransportError as exc:
+                failure = exc
+            except httpx.HTTPError as exc:  # redirects, bad URL: retrying cannot help
+                partial.unlink(missing_ok=True)
+                raise OllamaSetupError(f"The Ollama download failed: {exc}") from exc
+            if not retries_left:
+                raise OllamaSetupError(
+                    "The Ollama download was interrupted by a network problem. Check the "
+                    "connection and try again; what was downloaded is kept."
+                ) from failure
+            logger.warning("ollama: installer download dropped, resuming: %s", failure)
+            self._sleep(retries_left.pop(0))
+        partial.replace(destination)
+
+    def _download_once(self, url: str, partial: Path, progress: ProgressCallback) -> None:
+        resume_from = partial.stat().st_size if partial.exists() else 0
+        headers = {"Range": f"bytes={resume_from}-"} if resume_from else {}
+        with self._client.stream("GET", url, headers=headers) as response:
+            if response.status_code == _RANGE_NOT_SATISFIABLE:
+                raise httpx.HTTPStatusError(
+                    "range not satisfiable", request=response.request, response=response
+                )
+            response.raise_for_status()
+            resumed = resume_from > 0 and response.status_code == _PARTIAL_CONTENT
+            done = resume_from if resumed else 0  # a plain 200 resends the whole file
+            length = response.headers.get("content-length")
+            total = done + int(length) if length else None
+            with partial.open("ab" if resumed else "wb") as out:
+                for chunk in response.iter_bytes():  # unbuffered: a drop loses nothing received
+                    out.write(chunk)
+                    done += len(chunk)
+                    progress(done, total)
 
     def signature(self, path: Path) -> Signature:
         powershell = shutil.which("powershell") or "powershell"

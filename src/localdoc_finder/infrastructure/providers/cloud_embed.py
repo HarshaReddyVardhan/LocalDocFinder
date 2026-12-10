@@ -28,6 +28,7 @@ from localdoc_finder.application.ports.providers import (
     Interrupted,
     ProviderError,
     ProviderUnavailableError,
+    ProviderUnreachableError,
     Usage,
     normalise_vectors,
 )
@@ -43,6 +44,7 @@ logger = logging.getLogger(__name__)
 _MAX_BATCH_TEXTS = 64
 _MAX_BATCH_CHARS = 40_000
 _QUERY_CACHE_SIZE = 256  # query vectors kept, so a repeated or re-typed query skips the network
+_RETRY_BACKOFF_SECONDS = 0.5  # one short wait, then one more try, for a transient blip
 _BLANK_TEXT = " "  # services reject an empty input; a text that masks to nothing sends this
 
 
@@ -97,6 +99,7 @@ class CloudEmbedder:
         *,
         dim: int | None = None,
         clock: Callable[[], float] = time.time,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._backend = backend
         self._embedding = embedding
@@ -104,6 +107,7 @@ class CloudEmbedder:
         self._state = state
         self._budget = monthly_budget_usd
         self._clock = clock
+        self._sleep = sleep
         self._dim = dim  # known from the index's recorded dimension, else probed on first use
         self._cache: OrderedDict[tuple[str, str], np.ndarray] = OrderedDict()
         self._cache_lock = threading.Lock()
@@ -191,7 +195,7 @@ class CloudEmbedder:
         model = self._embedding.model
         estimated = sum(estimate_tokens(t) for t in batch)
         self._check_budget(model, estimated)
-        response = self._backend.embed(model, batch)
+        response = self._embed_with_retry(model, batch)
         if len(response.vectors) != len(batch):
             raise ProviderError(
                 f"{self.label}: expected {len(batch)} vectors, got {len(response.vectors)}"
@@ -202,6 +206,18 @@ class CloudEmbedder:
         )
         vectors = np.asarray(response.vectors, dtype=np.float32)
         return normalise_vectors(vectors, self._embedding.dim)
+
+    def _embed_with_retry(self, model: str, batch: list[str]) -> EmbeddingBatch:
+        """One retry after a short backoff when the service is briefly unavailable (rate limit
+        or blip). Not for a key or request error, nor when it was just found unreachable."""
+        try:
+            return self._backend.embed(model, batch)
+        except ProviderUnreachableError:
+            raise
+        except ProviderUnavailableError as exc:
+            logger.info("cloud embed: transient failure, retrying once: %s", exc)
+        self._sleep(_RETRY_BACKOFF_SECONDS)
+        return self._backend.embed(model, batch)
 
     def _check_budget(self, model: str, tokens: int) -> None:
         """Refuse a request the monthly budget cannot cover; same rule as cloud chat."""
