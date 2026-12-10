@@ -403,6 +403,56 @@ class TestSearchColumnsMigration:
         assert store.count() == 2
 
 
+class TestJoinedNumbersMigration:
+    """v2 -> v3: a number typed in one run finds the same number written with separators."""
+
+    PHONE = "D:\\SA\\references.pdf"
+    ROWS: ClassVar[list[dict]] = [
+        chunk(PHONE, f"p > {PHONE} > p.5\nSupervisor Phone: +1 940-843-3367", [1, 0, 0, 0]),
+        chunk("D:\\notes.txt", "p > D:\\notes.txt\nno numbers here", [0, 1, 0, 0]),
+    ]
+
+    def _v2_index(self, tmp_path: Path, state: StateDb, monkeypatch: pytest.MonkeyPatch) -> None:
+        build_v1_index(tmp_path, state, self.ROWS)
+        with monkeypatch.context() as patch:
+            patch.setattr(lc, "LANCE_MIGRATIONS", lc.LANCE_MIGRATIONS[:1])
+            LanceStore(tmp_path, state, "m1", dim=DIM)
+        assert state.get_meta(lc.SCHEMA_VERSION_KEY) == "2"
+
+    def _keyword_texts(self, store: LanceStore) -> dict[str, str]:
+        return {r["path"]: r["search_text"] for r in store.scan(lc.CHUNKS, ["path", "search_text"])}
+
+    def test_a_number_typed_in_one_run_finds_it_after_the_upgrade(
+        self, tmp_path: Path, state: StateDb, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._v2_index(tmp_path, state, monkeypatch)
+        before = LanceStore(tmp_path, state, "m1", dim=None)
+        assert before.fts_search(lc.CHUNKS, "9408433367", ["path"]) == []
+        store = LanceStore(tmp_path, state, "m1", dim=DIM)
+        assert state.get_meta(lc.SCHEMA_VERSION_KEY) == str(lc.LANCE_SCHEMA_VERSION)
+        hits = store.fts_search(lc.CHUNKS, "9408433367", ["path"])
+        assert [h["path"] for h in hits] == [self.PHONE]
+        texts = self._keyword_texts(store)
+        assert texts[self.PHONE].endswith("\n19408433367 9408433367")
+        assert texts["D:\\notes.txt"] == "notes\nno numbers here"
+
+    def test_a_resumed_upgrade_adds_the_numbers_once(
+        self, tmp_path: Path, state: StateDb, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._v2_index(tmp_path, state, monkeypatch)
+        LanceStore(tmp_path, state, "m1", dim=DIM)
+        state.set_meta(lc.SCHEMA_VERSION_KEY, "2")  # as if it stopped before recording v3
+        store = LanceStore(tmp_path, state, "m1", dim=DIM)
+        assert self._keyword_texts(store)[self.PHONE].count("9408433367") == 2  # joined + national
+
+    def test_new_chunks_carry_the_numbers_from_the_start(self, store: LanceStore) -> None:
+        store.replace_rows(
+            ["a.pdf"], [chunk("a.pdf", "p > a.pdf\nCall (940) 843 3367", [1, 0, 0, 0])]
+        )
+        hits = store.fts_search(lc.CHUNKS, "9408433367", ["path"])
+        assert [h["path"] for h in hits] == ["a.pdf"]
+
+
 class TestSchemaVersion:
     def test_new_tables_record_the_current_version(self, store: LanceStore, state: StateDb) -> None:
         assert state.get_meta(lc.SCHEMA_VERSION_KEY) == str(lc.LANCE_SCHEMA_VERSION)

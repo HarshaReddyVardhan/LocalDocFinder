@@ -17,6 +17,7 @@ import numpy as np
 import pyarrow as pa
 
 from localdoc_finder.core.model_names import same_model
+from localdoc_finder.core.number_terms import joined_numbers, with_joined_numbers
 from localdoc_finder.core.store.search_columns import SQL_COLUMNS
 from localdoc_finder.core.store.sqlite import StateDb
 
@@ -149,10 +150,50 @@ def _add_search_columns(store: "LanceStore") -> None:
             table.drop_index(index.name)
 
 
+_REWRITE_BATCH = 2_000  # rows per merge: bounded memory on a large index
+
+
+def _with_numbers_once(keyword_text: str) -> str:
+    """``keyword_text`` ending with its joined numbers, unless its last line already is them."""
+    head, _, last = keyword_text.rpartition("\n")
+    numbers = joined_numbers(head)
+    if head and numbers and last == " ".join(numbers):
+        return keyword_text
+    return with_joined_numbers(keyword_text)
+
+
+def _add_joined_numbers(store: "LanceStore") -> None:
+    """v2 -> v3: ``search_text`` rewritten to end with the digits-only forms of separated numbers
+    (``core.number_terms``), so ``9408433367`` finds ``940-843-3367``. No re-embedding.
+
+    Appended to the stored keyword text, not rebuilt from ``text``: ``text`` is cut at
+    ``stored_text_chars`` and rebuilding would drop the words after the cut. A row that already
+    ends with its numbers (a resumed upgrade) is left alone; only changed rows are written.
+    """
+    table = store.table(CHUNKS)
+    if table is None:
+        return
+    keys = ["path", "chunk_hash"]
+    total = table.count_rows()
+    rows = table.search().select([*keys, "search_text"]).limit(max(total, 1)).to_list()
+    changed = [
+        (row["path"], row["chunk_hash"], wanted)
+        for row in rows
+        if (wanted := _with_numbers_once(row["search_text"])) != row["search_text"]
+    ]
+    for start in range(0, len(changed), _REWRITE_BATCH):
+        paths, hashes, texts = zip(*changed[start : start + _REWRITE_BATCH], strict=True)
+        batch = pa.table({"path": paths, "chunk_hash": hashes, "search_text": texts})
+        table.merge_insert(keys).when_matched_update_all().execute(batch)
+    if changed:
+        store.create_fts(CHUNKS)  # rebuilt over the new keyword text
+    logger.info("lance: joined numbers added to %d of %d chunks", len(changed), total)
+
+
 LanceMigration = Callable[["LanceStore"], None]
 # Index i upgrades the index schema from version i+1 to i+2. Version 1 is the first layout of the
 # chunk and document tables; a change to ``chunk_schema``/``document_schema`` adds a step here.
-LANCE_MIGRATIONS: tuple[LanceMigration, ...] = (_add_search_columns,)
+LANCE_MIGRATIONS: tuple[LanceMigration, ...] = (_add_search_columns, _add_joined_numbers)
 LANCE_SCHEMA_VERSION = 1 + len(LANCE_MIGRATIONS)
 SCHEMA_VERSION_KEY = "lance_schema_version"
 

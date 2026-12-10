@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from localdoc_finder.core.number_terms import joined_numbers
 from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.query_text import keyword_terms
@@ -49,6 +50,12 @@ class _Hits:
 
 def fts_terms(text: str) -> str:
     return " ".join(re.findall(r"\w+", text))
+
+
+def query_keywords(text: str) -> str:
+    """The keyword leg's terms for ``text``: its meaningful words plus the digits-only form of
+    any separated number, so ``940-843-3367`` also matches a chunk that wrote it in one run."""
+    return fts_terms(" ".join([keyword_terms(text), *joined_numbers(text)]))
 
 
 def hybrid_candidates(
@@ -102,7 +109,7 @@ def hybrid_candidates(
             vector_leg()
         except ProviderError:
             logger.info("retrieval: embedding unavailable, using keyword search only")
-    terms = fts_terms(keyword_terms(text))  # the embedder keeps the whole question
+    terms = query_keywords(text)  # the embedder keeps the whole question
     if terms:
         for rank, row in enumerate(store.fts_search(table, terms, columns, where, n), 1):
             found = hit(row)

@@ -6,7 +6,12 @@ from PIL import Image
 from tests.core.conftest import Env, Power
 
 from localdoc_finder.core.providers.base import ProviderError
-from localdoc_finder.core.retrieval import Candidate, fts_terms, hybrid_candidates
+from localdoc_finder.core.retrieval import (
+    Candidate,
+    fts_terms,
+    hybrid_candidates,
+    query_keywords,
+)
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.store.lance import CHUNKS, DOCUMENTS
 
@@ -224,3 +229,16 @@ def test_keyword_only_never_calls_the_embedder(env: Env, skill_ctx: SkillContext
     assert top.similarity is None and top.vector_rank is None
     assert top.keyword_rank == 1
     assert top.score == pytest.approx(skill_ctx.settings.search.keyword_weight)
+
+
+@pytest.mark.parametrize(
+    ("query", "has"),
+    [
+        ("940-843-3367", "9408433367"),
+        ("whose number is (940) 843 3367", "9408433367"),
+        ("+1 940 843 3367", "9408433367"),
+        ("9408433367", "9408433367"),
+    ],
+)
+def test_query_numbers_match_however_they_are_written(query: str, has: str) -> None:
+    assert has in query_keywords(query).split()

@@ -4,13 +4,17 @@
 almost none, such as a scanned page OCR could not read, says nothing about its file.
 ``name``: the lower-case file name, for the filename leg of search.
 ``search_text``: the file-name words plus the body, what BM25 indexes. Directory names are left
-out on purpose: a folder called ``billing`` must not make every file in it match "billing".
+out on purpose: a folder called ``billing`` must not make every file in it match "billing". A body
+with separated numbers ends with their digits-only forms (``core.number_terms``).
 
 Each column has a Python form (the indexer) and a SQL form (the schema migration that backfills
-an existing index). They live together so the two cannot drift apart.
+an existing index). They live together so the two cannot drift apart. The joined numbers have no
+SQL form; a later migration step adds them in Python (``core.store.lance``).
 """
 
 import re
+
+from localdoc_finder.core.number_terms import with_joined_numbers
 
 _SEPARATORS = re.compile(r"[\\/]")
 _EXTENSION = re.compile(r"\.[^.]*$")
@@ -38,7 +42,7 @@ def name_words(path: str) -> str:
 
 
 def search_text(path: str, body: str) -> str:
-    return f"{name_words(path)}\n{body}"
+    return with_joined_numbers(f"{name_words(path)}\n{body}")
 
 
 # The same derivations in DataFusion SQL, over the stored ``text`` and ``path`` columns.
