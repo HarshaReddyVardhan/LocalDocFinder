@@ -48,7 +48,6 @@ from localdoc_finder.infrastructure.providers.cloud_embed import (
 )
 from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.providers.ollama_rerank import LogprobReranker, build_client
-from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStore, KeyStoreError
 from localdoc_finder.infrastructure.store.lance import LanceStore
 from localdoc_finder.infrastructure.windows.hardware import on_ac_power, probe_hardware
@@ -121,6 +120,10 @@ def _cloud_embedder(parts: EmbedderParts) -> Embedder:
         logger.warning("embedder: cannot read the API key for %s", name, exc_info=True)
         key = None
     if key:
+        from localdoc_finder.infrastructure.providers.openai_compat import (
+            OpenAICompatibleProvider,
+        )
+
         backend = OpenAICompatibleProvider(name, provider_settings, key)
     else:
         backend = UnavailableBackend(
@@ -275,6 +278,10 @@ def build_cloud(
             logger.warning("cloud: cannot read the API key for %s", active, exc_info=True)
             key = None
         if key:
+            from localdoc_finder.infrastructure.providers.openai_compat import (
+                OpenAICompatibleProvider,
+            )
+
             inner = OpenAICompatibleProvider(active, settings.cloud.providers[active], key)
             provider = CloudChatProvider(inner, privacy, state, settings.cloud, consent)
         else:

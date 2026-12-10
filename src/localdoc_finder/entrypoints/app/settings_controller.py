@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from localdoc_finder.application.features import FEATURES
 from localdoc_finder.application.llm.pricing import check_monthly_budget, model_label
@@ -22,16 +23,27 @@ from localdoc_finder.entrypoints.lifecycle import (
     schedule_data_deletion,
     stop_everything,
 )
-from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.infrastructure.secrets import KeyStore
 from localdoc_finder.infrastructure.settings_io import load_settings, set_setting, set_settings
 from localdoc_finder.infrastructure.updates import UpdateKind, UpdateOutcome, Updater
+
+if TYPE_CHECKING:
+    from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
 
 PACKAGE_NAME = "localdoc-finder"
 NO_UPDATES = "Updates are not available in this build."
 ROUTED_ROLES = (ROLE_CHAT,)  # what Settings lets the user point at the cloud
 ROUTING_POLICIES = ("local", "auto", "cloud")
-ProviderFactory = Callable[[str, CloudProviderSettings, str], OpenAICompatibleProvider]
+ProviderFactory = Callable[[str, CloudProviderSettings, str], "OpenAICompatibleProvider"]
+
+
+def _default_provider(
+    name: str, cfg: CloudProviderSettings, key: str
+) -> "OpenAICompatibleProvider":
+    """Built on first use: importing the openai SDK takes over a second."""
+    from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
+
+    return OpenAICompatibleProvider(name, cfg, key)
 
 
 @dataclass(frozen=True)
@@ -76,7 +88,7 @@ class SettingsController:
         stop_others: Callable[[], object] = stop_everything,
         schedule_deletion: Callable[[Path], None] = schedule_data_deletion,
         on_changed: Callable[[], None] = lambda: None,
-        make_provider: ProviderFactory = OpenAICompatibleProvider,
+        make_provider: ProviderFactory = _default_provider,
         forget_consent: Callable[[], None] = lambda: None,
     ) -> None:
         self._make_provider = make_provider

@@ -8,6 +8,7 @@ import argparse
 import getpass
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from localdoc_finder.application.health import month_start
 from localdoc_finder.application.ports.providers import ProviderError
@@ -16,13 +17,15 @@ from localdoc_finder.domain.cloud_presets import PRESETS
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLES
 from localdoc_finder.entrypoints.cli_common import EXIT_OK, Command, Console, Printer, add_command
-from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStore
 from localdoc_finder.infrastructure.settings_io import set_setting
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
+if TYPE_CHECKING:
+    from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
+
 POLICIES = ("local", "cloud", "auto")
-ProviderFactory = Callable[[str, Settings, str], OpenAICompatibleProvider]
+ProviderFactory = Callable[[str, Settings, str], "OpenAICompatibleProvider"]
 
 
 class CloudCommandError(LdfError, RuntimeError):
@@ -167,7 +170,9 @@ def _add(args: argparse.Namespace, path: Path, out: Printer) -> None:
     out(f"saved provider {args.name}; store its key with: ldf keys set {args.name}")
 
 
-def _default_provider(name: str, settings: Settings, key: str) -> OpenAICompatibleProvider:
+def _default_provider(name: str, settings: Settings, key: str) -> "OpenAICompatibleProvider":
+    from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
+
     return OpenAICompatibleProvider(name, settings.cloud.providers[name], key)
 
 
