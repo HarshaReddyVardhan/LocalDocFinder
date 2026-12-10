@@ -19,6 +19,7 @@ from pydantic import Field
 
 from localdoc_finder.core import hooks
 from localdoc_finder.core.providers.base import ProviderError
+from localdoc_finder.core.query_text import is_identifier_query
 from localdoc_finder.core.ranking import (
     FileEvidence,
     Ranked,
@@ -64,6 +65,10 @@ class SearchDisabledError(RuntimeError):
     """Search is turned off while on battery (``search_on_battery = false``)."""
 
 
+LESS_RELEVANT = "Less relevant"
+NO_EXACT_MATCH = "No exact match · related results"
+
+
 @dataclass
 class SearchResult:
     path: str
@@ -91,6 +96,12 @@ class SearchResult:
         if self.start_line:
             return f"line {self.start_line}"
         return ""
+
+
+def weak_heading(results: list[SearchResult]) -> str:
+    """The heading above the first weak result: with no strong result at all nothing matched
+    exactly, and the rest is only related."""
+    return LESS_RELEVANT if results and not results[0].weak else NO_EXACT_MATCH
 
 
 @dataclass(frozen=True)
@@ -202,7 +213,7 @@ class SearchSkill(Skill):
         divided = False
         for r in results:
             if r.weak and not divided:
-                lines.append("--- less relevant ---")
+                lines.append(f"--- {weak_heading(results).lower()} ---")
                 divided = True
             where = f" ({r.location})" if r.location else ""
             lines.append(f"{r.relevance:>3}  [{r.kind}] {r.path}{where}  {r.symbol}")
@@ -300,7 +311,8 @@ class SearchSkill(Skill):
             chunk_counts[found.path] = chunk_counts.get(found.path, 0) + 1
         for row in self._filename_rows(parsed, set(files)):
             evidence(row)
-        ranked = rank_files(list(files.values()), cfg, floor)
+        exact_only = is_identifier_query(parsed.text)
+        ranked = rank_files(list(files.values()), cfg, floor, exact_only=exact_only)
         return [
             _to_result(
                 best_rows[r.evidence.path], r, max(0, chunk_counts.get(r.evidence.path, 1) - 1)

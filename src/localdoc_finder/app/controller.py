@@ -13,7 +13,7 @@ from pathlib import Path
 
 from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.skills.search import SearchResult, SearchSkill
+from localdoc_finder.core.skills.search import SearchResult, SearchSkill, weak_heading
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ class ResultRow:
     is_image: bool  # a whole-image hit, drawn with its thumbnail
     relevance: int = 0  # 0-100, drawn as a thin bar
     weak: bool = False  # a less relevant match, drawn greyed
-    divider_above: bool = False  # the first weak row carries the "Less relevant" heading
+    heading: str = ""  # drawn above the row: the first weak row says why it is set apart
 
     @property
     def meta(self) -> str:
@@ -107,15 +107,16 @@ def result_rows(
     *,
     divide_weak: bool = True,
 ) -> list[ResultRow]:
-    """One row per result, the first weak one headed "Less relevant" (results come strong first).
+    """One row per result, the first weak one headed (results come strong first): "Less
+    relevant" below strong results, "No exact match" when there are none.
 
     The heading is drawn inside that row, not as a row of its own, so list rows stay one-to-one
     with results.
     """
     rows = [result_row(result, stat) for result in results]
     first_weak = next((i for i, row in enumerate(rows) if row.weak), None) if divide_weak else None
-    if first_weak:  # not when every result is weak: there is nothing to set them apart from
-        rows[first_weak] = replace(rows[first_weak], divider_above=True)
+    if first_weak is not None:
+        rows[first_weak] = replace(rows[first_weak], heading=weak_heading(results))
     return rows
 
 

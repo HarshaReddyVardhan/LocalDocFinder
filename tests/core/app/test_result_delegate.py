@@ -168,7 +168,7 @@ def test_snippet_line_only_appears_on_the_selected_row(delegate: ResultDelegate)
 
 def test_the_first_weak_row_carries_a_less_relevant_heading(delegate: ResultDelegate) -> None:
     _plain_model, plain = index_for(make_row(weak=True))  # the models must outlive their indexes
-    _headed_model, headed = index_for(make_row(weak=True, divider_above=True))
+    _headed_model, headed = index_for(make_row(weak=True, heading="Less relevant"))
     extra = (
         delegate.sizeHint(option(), headed).height()  # type: ignore[arg-type]
         - delegate.sizeHint(option(), plain).height()  # type: ignore[arg-type]

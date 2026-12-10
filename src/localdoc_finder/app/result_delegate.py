@@ -1,7 +1,7 @@
 """Draws a search hit as a ruled row: file icon, the name, the full path underneath.
 
 The selected row also shows its snippet. A thin bar under the icon shows the result's relevance;
-less relevant results are drawn greyed, and the first of them carries a "Less relevant" heading.
+less relevant results are drawn greyed, and the first of them carries its row's heading.
 Rows without a ``ResultRow`` (the source list in Ask and Chat mode) fall back to the default
 painting.
 """
@@ -51,7 +51,6 @@ PATH_STRENGTH = 0.55  # how much of the text colour the path and file details ke
 SNIPPET_STRENGTH = 0.75
 WEAK_STRENGTH = 0.6  # a less relevant result's name
 WEAK_ICON_OPACITY = 0.5
-DIVIDER_TEXT = "Less relevant"
 DIVIDER_STRENGTH = 0.5
 BAR_HEIGHT = 3
 REVEAL_STROKE = 1.3  # the drawn folder outline, in px
@@ -166,7 +165,7 @@ class ResultDelegate(QStyledItemDelegate):
     def reveal_box(item_rect: QRect, row: ResultRow, font: QFont) -> QRect:
         """The folder button: the right end of the path line. Clicks are hit-tested by the view."""
         bold = ResultDelegate._name_font(font)
-        divider = QFontMetrics(font).height() + 2 * LINE_GAP if row.divider_above else 0
+        divider = QFontMetrics(font).height() + 2 * LINE_GAP if row.heading else 0
         area = item_rect.adjusted(PADDING, PADDING + divider, -PADDING, -PADDING)
         line_top = area.top() + QFontMetrics(bold).height() + LINE_GAP
         top = line_top + (QFontMetrics(font).height() - REVEAL_SIZE) // 2
@@ -191,7 +190,7 @@ class ResultDelegate(QStyledItemDelegate):
 
     @staticmethod
     def _divider_height(option: QStyleOptionViewItem, row: ResultRow) -> int:
-        return QFontMetrics(option.font).height() + 2 * LINE_GAP if row.divider_above else 0
+        return QFontMetrics(option.font).height() + 2 * LINE_GAP if row.heading else 0
 
     @staticmethod
     def _selected(option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex) -> bool:
@@ -214,7 +213,7 @@ class ResultDelegate(QStyledItemDelegate):
             return
         divider = self._divider_height(option, row)
         if divider:
-            self._draw_divider(painter, option, divider)
+            self._draw_divider(painter, option, divider, row.heading)
         background = QStyleOptionViewItem(option)
         self.initStyleOption(background, index)
         background.text = ""
@@ -245,11 +244,13 @@ class ResultDelegate(QStyledItemDelegate):
         painter.restore()
 
     @staticmethod
-    def _draw_divider(painter: QPainter, option: QStyleOptionViewItem, height: int) -> None:
+    def _draw_divider(
+        painter: QPainter, option: QStyleOptionViewItem, height: int, text: str
+    ) -> None:
         painter.save()
         box = QRect(option.rect.left() + PADDING, option.rect.top(), option.rect.width(), height)
         painter.setPen(secondary_text(option.palette, DIVIDER_STRENGTH))
-        painter.drawText(box, Qt.AlignmentFlag.AlignVCenter, DIVIDER_TEXT)
+        painter.drawText(box, Qt.AlignmentFlag.AlignVCenter, text)
         painter.restore()
 
     @staticmethod

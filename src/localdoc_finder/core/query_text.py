@@ -35,6 +35,22 @@ def keyword_terms(text: str) -> str:
     return " ".join(kept or words)
 
 
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.\w+")
+
+
+def is_identifier_query(text: str) -> bool:
+    """Whether ``text`` looks up one exact thing: every word has a digit or is an email.
+
+    "9408433367", "940-843-3367", "INV-2024-0042" and "a@b.com" are lookups; "invoice 2024" is
+    not. For a lookup only an exact match counts: an embedding of a number just means "some
+    number", so a near vector is no evidence.
+    """
+    words = text.split()
+    return bool(words) and all(
+        any(c.isdigit() for c in word) or _EMAIL.fullmatch(word) for word in words
+    )
+
+
 def is_follow_up(message: str) -> bool:
     """A short message, or one that opens with a cue like "and" or "what about"."""
     return len(message.strip()) <= _FOLLOW_UP_CHARS or bool(_FOLLOW_UP_CUE.match(message))

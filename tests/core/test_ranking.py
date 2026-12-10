@@ -111,6 +111,15 @@ class TestFileScore:
 
 
 class TestTiers:
+    def test_a_lookup_is_vouched_for_by_its_words_only(self) -> None:
+        cover = CFG.min_term_coverage
+        near = evidence(similarity=0.9)  # another phone number: near in meaning, not the one
+        assert vouched_for(near, FLOOR, cover)
+        assert not vouched_for(near, FLOOR, cover, exact_only=True)
+        assert vouched_for(evidence(coverage=1.0), FLOOR, cover, exact_only=True)
+        ranked = rank_files([near], CFG, FLOOR, exact_only=True)
+        assert ranked[0].weak
+
     def test_evidence_is_similarity_over_the_floor_or_enough_of_the_query(self) -> None:
         cover = CFG.min_term_coverage
         assert not vouched_for(evidence(similarity=0.49), FLOOR, cover)

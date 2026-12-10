@@ -1,4 +1,11 @@
-from localdoc_finder.core.query_text import is_follow_up, keyword_terms, retrieval_text
+import pytest
+
+from localdoc_finder.core.query_text import (
+    is_follow_up,
+    is_identifier_query,
+    keyword_terms,
+    retrieval_text,
+)
 
 
 def test_question_words_are_dropped() -> None:
@@ -51,3 +58,15 @@ def test_earlier_text_stops_at_the_character_cap() -> None:
 
 def test_no_earlier_messages_means_the_message_alone() -> None:
     assert retrieval_text("and why?", []) == "and why?"
+
+
+@pytest.mark.parametrize(
+    "query", ["9408433367", "940-843-3367", "+1 (940) 843 3367", "INV-2024-0042", "me@site.com"]
+)
+def test_lookups_of_one_exact_thing_are_identifier_queries(query: str) -> None:
+    assert is_identifier_query(query)
+
+
+@pytest.mark.parametrize("query", ["", "invoice 2024", "insurance policy number", "phone of IBM"])
+def test_queries_with_plain_words_are_not(query: str) -> None:
+    assert not is_identifier_query(query)

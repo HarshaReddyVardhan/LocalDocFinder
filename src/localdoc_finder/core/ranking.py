@@ -142,18 +142,28 @@ def file_score(evidence: FileEvidence, cfg: SearchSettings) -> float:
     return score
 
 
-def vouched_for(evidence: FileEvidence, floor: float, min_coverage: float) -> bool:
+def vouched_for(
+    evidence: FileEvidence, floor: float, min_coverage: float, *, exact_only: bool = False
+) -> bool:
     """Some leg found real evidence: similarity at or above the floor, or keywords or file-name
-    words covering enough of the query."""
-    if evidence.similarity is not None and evidence.similarity >= floor:
+    words covering enough of the query. ``exact_only`` (a lookup such as a phone number) leaves
+    similarity out: only the words themselves vouch."""
+    if not exact_only and evidence.similarity is not None and evidence.similarity >= floor:
         return True
     return evidence.coverage >= min_coverage or evidence.name.share >= min_coverage
 
 
-def rank_files(evidence: Sequence[FileEvidence], cfg: SearchSettings, floor: float) -> list[Ranked]:
-    """Strong results by score, then weak ones by score."""
+def rank_files(
+    evidence: Sequence[FileEvidence],
+    cfg: SearchSettings,
+    floor: float,
+    *,
+    exact_only: bool = False,
+) -> list[Ranked]:
+    """Strong results by score, then weak ones by score (``exact_only``: see ``vouched_for``)."""
     scored = [
-        (e, file_score(e, cfg), vouched_for(e, floor, cfg.min_term_coverage)) for e in evidence
+        (e, file_score(e, cfg), vouched_for(e, floor, cfg.min_term_coverage, exact_only=exact_only))
+        for e in evidence
     ]
     top = max((score for _, score, vouched in scored if vouched), default=0.0)
     cutoff = (1.0 - cfg.relative_gap) * top
