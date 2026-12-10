@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -294,11 +294,11 @@ class UpdatesTab(SettingsTab):
         self.notes.setVisible(False)
         layout = QVBoxLayout(self)
         layout.addWidget(self.auto_check)
-        layout.addWidget(self.check_now)
+        layout.addWidget(self.check_now, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.result)
         layout.addWidget(self.download_bar)
         layout.addWidget(self.notes)
-        layout.addWidget(self.restart)
+        layout.addWidget(self.restart, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addStretch(1)
         self.refresh()
         self.auto_check.clicked.connect(

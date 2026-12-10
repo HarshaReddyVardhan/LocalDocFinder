@@ -111,8 +111,9 @@ FONT_BODY = '"Segoe UI Variable Text", "Segoe UI", sans-serif'
 FONT_DISPLAY = '"Sitka Heading", "Sitka", Georgia, serif'
 FONT_READING = '"Sitka Text", "Sitka", Georgia, serif'
 FONT_MONO = '"Cascadia Mono", Consolas, monospace'
-# The type scale (px), ratio 1.125 from the 14 px body.
+# The type scale (px), ratio 1.125 from the 14 px body; a Settings page's name is two steps up.
 TEXT_CAPTION, TEXT_BODY, TEXT_LEAD, TEXT_TITLE, TEXT_HEADING, TEXT_DISPLAY = 12, 14, 16, 18, 20, 22
+TEXT_PAGE = 28
 
 
 def _palette_colours(t: Tokens) -> dict[QPalette.ColorRole, str]:
@@ -222,14 +223,33 @@ QComboBox::down-arrow {{ image:url({chevron}); width:10px; height:10px; }}
 QComboBox QAbstractItemView {{ background:{field}; color:{ink}; border:1px solid {rule_2};
     selection-background-color:{selected}; selection-color:{ink}; outline:0; padding:2px; }}
 
-QTabWidget::pane {{ border:none; border-top:1px solid {rule}; top:-1px; }}
+QTabWidget::pane {{ border:none; padding-top:14px; }}
 QTabBar {{ background:transparent; }}
-QTabBar::tab {{ background:transparent; color:{muted}; border:none;
-    border-bottom:2px solid transparent; padding:8px 2px; margin-right:22px; }}
-QTabBar::tab:hover {{ color:{ink}; }}
-QTabBar::tab:selected {{ color:{ink}; border-bottom-color:{accent}; }}
-QTabBar::tab:focus {{ color:{accent}; }}
+QTabBar::tab {{ background:{field}; color:{ink_2}; border:1px solid {rule_2}; border-left:none;
+    padding:5px 16px; margin:0; }}
+QTabBar::tab:first, QTabBar::tab:only-one {{ border-left:1px solid {rule_2}; }}
+QTabBar::tab:hover {{ background:{paper_3}; color:{ink}; }}
+QTabBar::tab:selected {{ background:{ink}; color:{paper}; border-color:{ink}; }}
+QTabBar::tab:focus {{ border-bottom:2px solid {accent}; }}
 QTabBar::tab:disabled {{ color:{disabled}; }}
+
+QFrame#sideNav {{ background:{paper_2}; border:none; border-right:1px solid {rule}; }}
+QLabel#navWordmark {{ font-family:{display}; font-size:{text_title}px; color:{ink};
+    padding:0 10px; }}
+QLabel#navVersion {{ color:{muted}; font-size:{text_caption}px; padding:2px 10px 0 10px; }}
+QListWidget#navList {{ background:transparent; border:1px solid transparent; outline:0; }}
+QListWidget#navList:focus {{ border-color:{accent}; }}
+QListWidget#navList::item {{ color:{ink_2}; padding:7px 10px; margin:0; border:none;
+    border-left:3px solid transparent; }}
+QListWidget#navList::item:hover {{ background:{paper_3}; color:{ink}; }}
+QListWidget#navList::item:selected {{ background:{field}; color:{ink};
+    border-left:3px solid {accent}; }}
+QListWidget#navList::item:disabled {{ color:{muted}; background:transparent;
+    padding:16px 10px 4px 10px; }}
+QLabel[role="pageHeading"] {{ font-family:{display}; font-size:{text_page}px; font-weight:400;
+    color:{ink}; }}
+QLabel[role="pageBlurb"] {{ color:{muted}; }}
+QFrame#pageRule {{ background:{rule}; border:none; }}
 
 QGroupBox {{ border:none; border-top:1px solid {rule}; margin-top:34px; padding-top:6px;
     font-family:{display}; font-size:{text_title}px; }}
@@ -268,27 +288,31 @@ QMenu::item:disabled {{ color:{disabled}; }}
 QMenu::separator {{ height:1px; background:{rule}; margin:4px 0; }}
 QTextBrowser {{ background:{field}; color:{ink}; border:1px solid {rule}; }}
 #stepRail {{ background:{paper_2}; border-right:1px solid {rule}; }}
-#stepRail QLabel {{ color:{muted}; padding:6px 0 6px 14px; border-left:2px solid transparent; }}
+#stepRail QLabel[step] {{ color:{muted}; padding:7px 10px; border-left:3px solid transparent; }}
 #stepRail QLabel[step="done"] {{ color:{ink_2}; }}
-#stepRail QLabel[step="current"] {{ color:{ink}; border-left-color:{accent}; }}
+#stepRail QLabel[step="current"] {{ color:{ink}; background:{field};
+    border-left-color:{accent}; }}
 #healthView {{ font-family:{mono}; font-size:{text_caption}px; }}
 QLabel#settingsStatus {{ color:{muted}; font-size:{text_caption}px; }}
 """
 
-# The search popup, on top of the app style: the query is the page's headline, the modes are
-# underlined tabs, results and the answer sit on the field with hairlines, key hints are captions.
+# The search popup, on top of the app style: the query owns the top edge as the page's headline;
+# a dock band along the bottom holds the modes (one segmented control), the menus, Settings, the
+# status and the key hints. Results and the answer sit on the field with hairlines.
 _POPUP_STYLE = """
 QFrame#card {{ background:transparent; }}
-QLineEdit#query {{ background:transparent; border:none; border-bottom:2px solid {rule};
-    padding:6px 4px 8px 2px; font-family:{display}; font-size:{text_display}px; color:{ink}; }}
-QLineEdit#query:hover {{ border-bottom-color:{rule_2}; }}
+QLineEdit#query {{ background:transparent; border:none; border-bottom:2px solid transparent;
+    padding:4px 4px 6px 2px; font-family:{display}; font-size:{text_display}px; color:{ink}; }}
+QLineEdit#query:hover {{ border-bottom-color:{rule}; }}
 QLineEdit#query:focus {{ border-bottom-color:{accent}; }}
-QPushButton#modePill {{ background:transparent; border:none; border-bottom:2px solid transparent;
-    border-radius:0; padding:4px 1px; margin-right:16px; color:{muted}; min-height:0; }}
-QPushButton#modePill:hover {{ color:{ink}; background:transparent; }}
-QPushButton#modePill:focus {{ color:{accent}; }}
-QPushButton#modePill:checked {{ color:{ink}; border-bottom-color:{accent}; }}
-QPushButton#modePill:disabled {{ color:{disabled}; }}
+QFrame#dock {{ background:{paper_2}; border:none; border-top:1px solid {rule}; }}
+QPushButton#modePill {{ background:{field}; color:{ink_2}; border:1px solid {rule_2};
+    border-left:none; border-radius:0; padding:3px 14px; min-height:0; }}
+QPushButton#modePill[first="true"] {{ border-left:1px solid {rule_2}; }}
+QPushButton#modePill:hover {{ background:{paper_3}; color:{ink}; }}
+QPushButton#modePill:pressed {{ background:{rule}; }}
+QPushButton#modePill:checked {{ background:{ink}; color:{paper}; border-color:{ink}; }}
+QPushButton#modePill:disabled {{ background:{paper_2}; color:{disabled}; }}
 QPushButton#close, QPushButton#settingsButton {{ background:transparent;
     border:1px solid transparent; color:{muted}; padding:0; min-width:28px; min-height:28px; }}
 QPushButton#settingsButton {{ icon-size:16px; }}
@@ -454,6 +478,7 @@ def _style_values(scheme: Scheme) -> dict[str, object]:
         "text_title": TEXT_TITLE,
         "text_heading": TEXT_HEADING,
         "text_display": TEXT_DISPLAY,
+        "text_page": TEXT_PAGE,
         "chevron": _chevron_image(scheme, t.muted),
         "chevron_up": _chevron_image(scheme, t.muted, up=True),
     }

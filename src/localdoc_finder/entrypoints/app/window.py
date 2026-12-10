@@ -36,7 +36,6 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
-    QHBoxLayout,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -115,8 +114,8 @@ from localdoc_finder.entrypoints.app.popup_menus import (
     pick_session,
 )
 from localdoc_finder.entrypoints.app.popup_parts import (
-    build_footer,
-    build_header,
+    build_dock,
+    build_query_row,
     build_results_pane,
 )
 from localdoc_finder.entrypoints.app.recent_searches import RecentSearches
@@ -135,6 +134,7 @@ logger = logging.getLogger(__name__)
 EXPANDED_HEIGHT = 580  # including the shadow margin
 POPUP_WIDTH = 860
 MIN_WIDTH = 560
+PAGE_MARGINS = (20, 14, 20, 14)  # around the query and the results, above the dock
 DEBOUNCE_MS = 180
 # The keyword-only first page is painted only if the full search is still out after this long:
 # a fast local embedder answers sooner (no flicker), a slow cloud one never leaves a blank list.
@@ -264,13 +264,16 @@ class SearchWindow(CardWindow):
         self.compare_panel = self._build_compare_panel()
         self._card = card = QFrame()
         card.setObjectName("card")
+        page = QVBoxLayout()
+        page.setContentsMargins(*PAGE_MARGINS)
+        page.setSpacing(12)
+        page.addLayout(build_query_row(self.input, self.dismiss))
+        page.addWidget(self.body, 1)
         inner = QVBoxLayout(card)
-        inner.setContentsMargins(22, 14, 22, 10)
-        inner.setSpacing(10)
-        inner.addLayout(self._build_header())
-        inner.addWidget(self.input)
-        inner.addWidget(self.body, 1)
-        inner.addLayout(self._build_bottom_bar())
+        inner.setContentsMargins(1, 1, 1, 1)  # clear of the hairline the window paints
+        inner.setSpacing(0)
+        inner.addLayout(page, 1)
+        inner.addWidget(self._build_dock())
         outer = QVBoxLayout(self)
         outer.setContentsMargins(SHADOW, SHADOW, SHADOW, SHADOW)
         outer.addWidget(card)
@@ -303,17 +306,24 @@ class SearchWindow(CardWindow):
             search_icon(self._scheme), QLineEdit.ActionPosition.LeadingPosition
         )
 
-    def _build_header(self) -> QHBoxLayout:
-        header = build_header(
+    def _build_dock(self) -> QFrame:
+        dock = build_dock(
             self._scheme,
+            self,
             on_mode=self._choose_mode,
             on_settings=self.open_settings,
             on_restart=self.restart_requested.emit,
-            on_close=self.dismiss,
+            on_answer_better=self.answer_better,
+            on_model=self.show_model_menu,
+            on_history=self.show_history,
+            on_recent=self.show_recent,
         )
-        self.mode_bar, self.tab_hint = header.mode_bar, header.tab_hint
-        self.settings_button, self.update_button = header.settings_button, header.update_button
-        return header.layout
+        self.mode_bar, self.tab_hint = dock.mode_bar, dock.tab_hint
+        self.settings_button, self.update_button = dock.settings_button, dock.update_button
+        self.status, self.hints = dock.status, dock.hints
+        self.cloud_button, self.model_button = dock.cloud_button, dock.model_button
+        self.history_button, self.recent_button = dock.history_button, dock.recent_button
+        return dock.frame
 
     def _init_search_stages(self) -> None:
         """Timers and state of the search: debounce, then an instant keyword page, then the full
@@ -353,19 +363,6 @@ class SearchWindow(CardWindow):
         """Hide the popup (it stays on top) and ask the app for the Settings window."""
         self.dismiss()
         self.settings_requested.emit()
-
-    def _build_bottom_bar(self) -> QHBoxLayout:
-        footer = build_footer(
-            self,
-            on_answer_better=self.answer_better,
-            on_model=self.show_model_menu,
-            on_history=self.show_history,
-            on_recent=self.show_recent,
-        )
-        self.status, self.hints = footer.status, footer.hints
-        self.cloud_button, self.model_button = footer.cloud_button, footer.model_button
-        self.history_button, self.recent_button = footer.history_button, footer.recent_button
-        return footer.layout
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)

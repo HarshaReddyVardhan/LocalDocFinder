@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QMenu
 from tests.core.app.test_models_panel import GPU, wait_for
 from tests.core.conftest import Chat, Env
@@ -226,6 +226,24 @@ def test_window_has_the_expected_tabs(window: SettingsWindow) -> None:
         "Advanced",
         "About",
     ]
+
+
+def test_pages_are_listed_in_groups_that_cannot_be_opened(window: SettingsWindow) -> None:
+    rows = [window.tabs.list.item(row) for row in range(window.tabs.list.count())]
+    groups = [item.text() for item in rows if not item.flags() & Qt.ItemFlag.ItemIsSelectable]
+    assert groups == ["Search and files", "Models and cloud", "This app"]
+    current = window.tabs.list.currentItem()
+    assert current is not None and current.text() == "General"
+
+
+def test_the_open_page_is_named_above_it_and_the_old_status_clears(
+    window: SettingsWindow,
+) -> None:
+    window.status.setText("saved")
+    window.tabs.setCurrentIndex(window._pages.index(window.updates))
+    assert window.tabs.heading.text() == "Updates"
+    assert window.tabs.blurb.text()  # one line on what the page holds
+    assert window.status.text() == ""  # "saved" belonged to the page that was left
 
 
 def test_the_models_tab_leads_to_the_cloud_models(window: SettingsWindow) -> None:

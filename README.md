@@ -106,7 +106,7 @@ Narrow a search with filters: `type:pdf`, `type:img`, `type:code`, `ext:docx`, `
 
 Everything else, including folders, file types, models, the hotkey, features, updates and privacy, is in **Settings**: click the gear in the popup, or right-click the tray icon.
 
-**Memory.** Settings → Models → **Memory** says whether the search model (embedder) and the chat model fit in your GPU's memory together (or in RAM without a GPU). When they fit, both stay loaded and answers start right away. When they don't, they swap, and each answer waits a few seconds for a model to load. The tab then suggests a smaller chat model, a cloud model for chat, or embedding searches on the CPU. You can choose **Automatic**, **Keep both loaded**, **Embed searches on the CPU** or **Swap models**. The first answer that has to swap also says so; untick **Tell me when the models have to swap** to stop that. `ldf models` prints the same plan.
+**Memory.** Settings → Models → **Memory** says whether the search model (embedder) and the chat model fit in your GPU's memory together (or in RAM without a GPU). When they fit, both stay loaded and answers start right away. When they don't, they swap, and each answer waits a few seconds for a model to load. The page then suggests a smaller chat model, a cloud model for chat, or embedding searches on the CPU. You can choose **Automatic**, **Keep both loaded**, **Embed searches on the CPU** or **Swap models**. The first answer that has to swap also says so; untick **Tell me when the models have to swap** to stop that. `ldf models` prints the same plan.
 
 ## Compare
 

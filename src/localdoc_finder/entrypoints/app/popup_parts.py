@@ -1,7 +1,9 @@
-"""Widget factories for the popup's header, results pane and footer.
+"""Widget factories for the popup's query row, results pane and dock.
 
-Each returns the widgets it made (and the layout that holds them) so ``SearchWindow`` keeps the
-attributes it talks to; the wiring to window behaviour is passed in as callables.
+The query sits at the top edge, where the eye lands when the hotkey opens the popup; everything
+that is not the query (the modes, the menus, Settings, the status and the key hints) lives in one
+dock along the bottom. Each factory returns the widgets it made (and what holds them) so
+``SearchWindow`` keeps the attributes it talks to; the wiring is passed in as callables.
 """
 
 from collections.abc import Callable
@@ -24,14 +26,7 @@ from localdoc_finder.entrypoints.app.mode_bar import ModeBar
 from localdoc_finder.entrypoints.app.refine_bar import RefineBar
 from localdoc_finder.entrypoints.app.theme import Scheme, settings_icon
 
-
-@dataclass(frozen=True)
-class Header:
-    layout: QHBoxLayout
-    mode_bar: ModeBar
-    tab_hint: QFrame
-    settings_button: QPushButton
-    update_button: QPushButton
+DOCK_MARGINS = (20, 8, 10, 4)
 
 
 @dataclass(frozen=True)
@@ -41,8 +36,12 @@ class ResultsPane:
 
 
 @dataclass(frozen=True)
-class Footer:
-    layout: QHBoxLayout
+class Dock:
+    frame: QFrame
+    mode_bar: ModeBar
+    tab_hint: QFrame
+    settings_button: QPushButton
+    update_button: QPushButton
     status: QLabel
     hints: QLabel
     cloud_button: QPushButton
@@ -51,33 +50,81 @@ class Footer:
     recent_button: QPushButton
 
 
-def build_header(
+def build_query_row(query: QWidget, on_close: Callable[[], None]) -> QHBoxLayout:
+    """The query, as wide as the card, and the close button at its end."""
+    close = _header_button("✕", "close", "Close (Esc)", on_close)
+    row = QHBoxLayout()
+    row.setSpacing(8)
+    row.addWidget(query, 1)
+    row.addWidget(close, 0, Qt.AlignmentFlag.AlignVCenter)
+    return row
+
+
+def build_dock(
     scheme: Scheme,
+    grip_parent: QWidget,
     *,
     on_mode: Callable[[str], None],
     on_settings: Callable[[], None],
     on_restart: Callable[[], None],
-    on_close: Callable[[], None],
-) -> Header:
-    """Mode pills, a Tab key hint, the Settings gear and a close button."""
+    on_answer_better: Callable[[], None],
+    on_model: Callable[[], None],
+    on_history: Callable[[], None],
+    on_recent: Callable[[], None],
+) -> Dock:
+    """The band along the bottom: the modes and the menus over the status and the key hints."""
     mode_bar = ModeBar()
+    mode_bar.setObjectName("modeBar")
     mode_bar.chosen.connect(on_mode)
     tab_hint = _tab_hint()
     settings_button = _header_button("", "settingsButton", "Settings", on_settings)
     settings_button.setIcon(settings_icon(scheme))
     update_button = _header_button("", "updateButton", "", on_restart)  # hidden until downloaded
     update_button.setVisible(False)
-    close = _header_button("✕", "close", "Close (Esc)", on_close)
-    header = QHBoxLayout()
-    header.setSpacing(6)
-    header.addWidget(mode_bar)
-    header.addStretch(1)  # empty header space is where the card is dragged from
-    header.addWidget(update_button)
-    header.addWidget(tab_hint)
-    header.addSpacing(6)
-    header.addWidget(settings_button)
-    header.addWidget(close)
-    return Header(header, mode_bar, tab_hint, settings_button, update_button)
+    menus = _menu_buttons(on_answer_better, on_model, on_history, on_recent)
+    status, hints = _caption("status"), _caption("hints")
+    status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    top = QHBoxLayout()
+    top.setSpacing(6)
+    top.addWidget(mode_bar)
+    top.addSpacing(6)
+    top.addWidget(tab_hint)
+    top.addStretch(1)  # empty dock space is where the card is dragged from
+    for button in (menus.recent, menus.history, menus.model, menus.cloud, update_button):
+        top.addWidget(button)
+    top.addWidget(settings_button)
+    bottom = QHBoxLayout()
+    bottom.setSpacing(8)
+    bottom.addWidget(status, 1)
+    bottom.addWidget(hints)
+    grip = QSizeGrip(grip_parent)
+    bottom.addWidget(grip, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
+    frame = QFrame()
+    frame.setObjectName("dock")
+    column = QVBoxLayout(frame)
+    column.setContentsMargins(*DOCK_MARGINS)
+    column.setSpacing(2)
+    column.addLayout(top)
+    column.addLayout(bottom)
+    return Dock(
+        frame,
+        mode_bar,
+        tab_hint,
+        settings_button,
+        update_button,
+        status,
+        hints,
+        menus.cloud,
+        menus.model,
+        menus.history,
+        menus.recent,
+    )
+
+
+def _caption(name: str) -> QLabel:
+    label = QLabel("")
+    label.setObjectName(name)
+    return label
 
 
 def _tab_hint() -> QFrame:
@@ -120,20 +167,21 @@ def build_results_pane(results: QListWidget, on_refine: Callable[[], None]) -> R
     return ResultsPane(widget, refine_bar)
 
 
-def build_footer(
-    grip_parent: QWidget,
-    *,
+@dataclass(frozen=True)
+class _Menus:
+    cloud: QPushButton
+    model: QPushButton
+    history: QPushButton
+    recent: QPushButton
+
+
+def _menu_buttons(
     on_answer_better: Callable[[], None],
     on_model: Callable[[], None],
     on_history: Callable[[], None],
     on_recent: Callable[[], None],
-) -> Footer:
-    """Status, the chat history and "Answer better" buttons, key hints and a resize grip."""
-    status = QLabel("")
-    status.setObjectName("status")
-    status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-    hints = QLabel("")
-    hints.setObjectName("hints")
+) -> _Menus:
+    """Quiet text buttons, each shown only in the modes it serves."""
     cloud_button = QPushButton("Answer better ☁")
     cloud_button.clicked.connect(on_answer_better)
     model_button = QPushButton("Model ▾")
@@ -147,16 +195,6 @@ def build_footer(
     recent_button.clicked.connect(on_recent)
     for button in (cloud_button, model_button, history_button, recent_button):
         button.setVisible(False)
-        button.setObjectName("footerButton")  # quiet text buttons beside the key hints
+        button.setObjectName("footerButton")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-    bottom = QHBoxLayout()
-    bottom.setSpacing(8)
-    bottom.addWidget(status, 1)
-    bottom.addWidget(recent_button)
-    bottom.addWidget(history_button)
-    bottom.addWidget(model_button)
-    bottom.addWidget(cloud_button)
-    bottom.addWidget(hints)
-    grip = QSizeGrip(grip_parent)
-    bottom.addWidget(grip, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
-    return Footer(bottom, status, hints, cloud_button, model_button, history_button, recent_button)
+    return _Menus(cloud_button, model_button, history_button, recent_button)

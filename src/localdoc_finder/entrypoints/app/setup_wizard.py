@@ -53,8 +53,8 @@ from localdoc_finder.entrypoints.app.setup_controller import SetupController
 from localdoc_finder.entrypoints.app.theme import scheme_in_use, style_check_boxes
 
 WIZARD_TITLE = "Set up LocalDoc Finder"
-WIZARD_SIZE = (860, 540)  # the step rail takes the first STEP_RAIL_WIDTH px
-STEP_RAIL_WIDTH = 180
+WIZARD_SIZE = (900, 560)  # the step rail takes the first STEP_RAIL_WIDTH px
+STEP_RAIL_WIDTH = 208  # as wide as the Settings window's page list
 FRONT_HOLD_MS = 3000
 HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
 SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW = 0x0002, 0x0001, 0x0040
@@ -473,26 +473,38 @@ class DonePage(QWizardPage):
 
 
 class StepRail(QWidget):
-    """The wizard's steps down the left side: where you are and what is left."""
+    """The wizard's steps down the left side, numbered: where you are and what is left.
+
+    Drawn like the Settings window's page list, so setup and Settings read as one app.
+    """
 
     def __init__(self, titles: list[str]) -> None:
         super().__init__()
         self.setObjectName("stepRail")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # paints its own band
         self.setFixedWidth(STEP_RAIL_WIDTH)
+        name = QLabel("LocalDoc Finder")
+        name.setObjectName("navWordmark")
+        self.counter = QLabel("")
+        self.counter.setObjectName("navVersion")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 16, 12, 16)
+        layout.setContentsMargins(10, 16, 10, 16)
         layout.setSpacing(2)
+        layout.addWidget(name)
+        layout.addWidget(self.counter)
+        layout.addSpacing(16)
         self.steps: list[QLabel] = []
-        for title in titles:
-            label = QLabel(title)
+        for number, title in enumerate(titles, start=1):
+            label = QLabel(f"{number}   {title}")
             label.setWordWrap(True)
             label.setProperty("step", "todo")
             layout.addWidget(label)
             self.steps.append(label)
         layout.addStretch(1)
+        self.set_current(0)
 
     def set_current(self, index: int) -> None:
+        self.counter.setText(f"Setup, step {index + 1} of {len(self.steps)}")
         for number, label in enumerate(self.steps):
             state = "done" if number < index else "current" if number == index else "todo"
             if label.property("step") != state:

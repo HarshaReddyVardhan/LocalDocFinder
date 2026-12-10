@@ -1,4 +1,4 @@
-"""The row of mode pills above the search bar: shows where you are, and a click switches.
+"""The modes as one segmented control in the popup's dock: shows where you are, a click switches.
 
 A mode that is switched off keeps its pill, greyed out, so the feature can still be found.
 """
@@ -21,7 +21,7 @@ class ModeBar(QWidget):
         self._pills: dict[str, QPushButton] = {}
         self._layout = QHBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(4)
+        self._layout.setSpacing(0)  # the pills touch: one segmented control
 
     def set_modes(self, modes: list[tuple[str, str, bool]]) -> None:
         """``(value, title, on)`` in Tab order; the same list again keeps the pills."""
@@ -34,9 +34,10 @@ class ModeBar(QWidget):
             pill.setParent(None)
             pill.deleteLater()
         self._pills = {}
-        for value, title, on in modes:
+        for position, (value, title, on) in enumerate(modes):
             pill = QPushButton(title)
             pill.setObjectName("modePill")
+            pill.setProperty("first", position == 0)  # only the first draws the left edge
             pill.setCheckable(True)
             pill.setEnabled(on)
             if not on:
