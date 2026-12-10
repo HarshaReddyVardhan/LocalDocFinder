@@ -578,7 +578,7 @@ class DocTypeSettings(_Section):
 
 
 class ModelSettings(_Section):
-    """Role-based model selection (see ``localdoc_finder.core.models``)."""
+    """Role-based model selection (see ``application.models``)."""
 
     overrides: dict[str, str] = Field(default_factory=dict)  # role -> model name
     refresh_seconds: int = Field(default=3600, gt=0)  # re-discover installed models this often
