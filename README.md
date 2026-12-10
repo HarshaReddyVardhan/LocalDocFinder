@@ -202,10 +202,28 @@ powershell -ExecutionPolicy Bypass -File scripts\cleanup.ps1
 
 ## For developers
 
-LocalDoc Finder is written in Python (PySide6, LanceDB, Ollama) with a strict, fully tested core.
+LocalDoc Finder is written in Python (PySide6, LanceDB, Ollama) with a strict, fully tested engine.
+
+Set up, run and test from a Windows PowerShell prompt (needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com/download)):
+
+```powershell
+git clone https://github.com/HarshaReddyVardhan/LocalDocFinder.git
+cd LocalDocFinder
+uv sync                                          # creates .venv with the pinned dependencies
+ollama pull qwen3-embedding:0.6b                 # the search model
+.venv\Scripts\ldf doctor                         # checks that everything is ready
+.venv\Scripts\python -m localdoc_finder app --show   # run the desktop app from source
+.venv\Scripts\python -m pytest                   # tests (offline, coverage floor 80%)
+.venv\Scripts\ruff check . ; .venv\Scripts\mypy ; .venv\Scripts\lint-imports   # lint, types, layer rules
+```
+
+### Architecture
+
+The code in `src/localdoc_finder/` has four layers, and each may import only from the ones before it: `domain` (pure rules such as scope, privacy masking, ranking and model fit), `application` (indexing, search, chat, setup and the ports they use), `infrastructure` (adapters for SQLite, LanceDB, Ollama, cloud providers, file extractors and Windows APIs) and `entrypoints` (the `ldf` command, the MCP server, the background worker and watcher, and the PySide6 app). The rule is checked by `lint-imports` in CI.
 
 - **[Contributing guide](CONTRIBUTING.md)**: set up the project, the workflow and how to submit changes.
-- **[Developer guide](docs/DEVELOPER_GUIDE.md)**: architecture, running from source, configuration, testing, building the installer and releasing.
+- **[Developer guide](docs/DEVELOPER_GUIDE.md)**: project layout, running from source, configuration, testing, building the installer and releasing.
+- **[Architecture notes](docs/ARCHITECTURE_REWRITE.md)**: the layering design and what it replaced.
 
 ## License
 

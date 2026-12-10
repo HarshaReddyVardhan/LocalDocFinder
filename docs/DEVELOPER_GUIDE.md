@@ -1,6 +1,6 @@
 # LocalDoc Finder developer guide
 
-This guide takes you from a clean Windows machine to a running app, a green test suite and a signed-off installer build. For a shorter introduction to the workflow, start with [CONTRIBUTING.md](../CONTRIBUTING.md).
+This guide takes you from a clean Windows machine to a running app, a green test suite and a signed-off installer build. For a shorter introduction to the workflow, start with [CONTRIBUTING.md](../CONTRIBUTING.md). For the design behind the package layout, see [ARCHITECTURE_REWRITE.md](ARCHITECTURE_REWRITE.md).
 
 ## Contents
 
@@ -43,7 +43,7 @@ LocalDoc Finder is a Windows desktop app that indexes a user's files into a loca
 | Git | | |
 | .NET 8 SDK | Only to build the installer (`vpk`) | End users need nothing |
 
-**Hardware.** Any 64-bit PC with 4 GB of RAM runs search. An NVIDIA GPU is detected through NVML and used automatically; without one, model choice falls back to CPU-friendly models sized to half of system RAM (`core/models/fit.py`). AMD and Intel GPUs are treated as "no GPU", which is always safe.
+**Hardware.** Any 64-bit PC with 4 GB of RAM runs search. An NVIDIA GPU is detected through NVML and used automatically; without one, model choice falls back to CPU-friendly models sized to half of system RAM (`domain/models/fit.py`). AMD and Intel GPUs are treated as "no GPU", which is always safe.
 
 ## 3. Getting the code
 
@@ -105,7 +105,7 @@ What you get:
 .venv\Scripts\ldf autostart on                      # watcher and tray at logon (off removes them)
 ```
 
-`python -m localdoc_finder <app|watcher|worker|setup>` is the single dispatcher; the frozen `LocalDocFinder.exe` takes the same arguments. To start one of our own processes from code, use `core.process.self_command`. From source, the app does not start the watcher for you; run it in a second terminal or index on demand with `ldf index --now`.
+`python -m localdoc_finder <app|watcher|worker|setup|selftest>` is the single dispatcher; the frozen `LocalDocFinder.exe` takes the same arguments. To start one of our own processes from code, use `self_command` in `infrastructure/windows/process.py`. From source, the app does not start the watcher for you; run it in a second terminal or index on demand with `ldf index --now`.
 
 ### 4.4 MCP server
 
@@ -151,28 +151,68 @@ flowchart LR
 
 ### 5.1 Project layout
 
+The package has four layers (see [Layers](#52-layers)). Paths below are under `src/localdoc_finder/`.
+
 ```text
-src/localdoc_finder/
-  __main__.py      dispatcher (app | watcher | worker | setup)
-  cli.py           the ldf command (thin)
-  mcp_server.py    ldf mcp (thin)
-  watcher.py       file events -> SQLite queue
-  worker.py        queue -> extract -> embed -> LanceDB
-  app/             PySide6: popup, Settings window, setup wizard, update scheduler
-  core/            all logic; no UI imports
-    extractors/    one module per format, registered with @register_extractor
-    skills/        search, ask, chat, compare (registered with @register; ask is CLI/MCP only)
-    doctypes/ sources/ providers/ privacy/ models/ setup/ store/
-    settings.py scope.py file_kinds.py power.py secrets.py rag.py retrieval.py rerank.py hooks.py ...
-tests/             mirrors the package; shared fixtures in tests/core/conftest.py and fakes.py
+__main__.py        dispatcher (app | watcher | worker | setup | selftest)
+domain/            pure rules: no I/O, no Qt, no third-party SDKs
+  errors.py          LdfError, the base of every error the app raises
+  scope/             path normalising, protected-folder and secrets rules
+  privacy/           detectors and masking of government and financial IDs
+  ranking/           query terms, number terms, relevance cuts, search columns
+  prompts/           token budget, prompt-injection fences, compare plan
+  models/            catalog (models_catalog.toml), fit, residency, starter picks, hardware values
+  doctypes/ evaluation/   version grouping; retrieval metrics
+  registry.py hooks.py cloud_presets.py file_kinds.py model_names.py
+application/       use cases; talk to the outside only through ports
+  ports/             store.py (StateStore, VectorStore), providers.py (chat, embed, rerank), settings.py (SettingsWriter)
+  settings.py        pydantic settings schema and migrations; settings_schema.py builds the Advanced tab
+  scope.py           ScopePolicy: is this file in scope?
+  indexing/          indexer, reconcile, indexing control
+  search/            retrieval, ranking, rerank, query text, result view
+  llm/               gateway (local or cloud routing), cloud, cloud_rerank, rag, citations, pricing
+  skills/            search, ask, chat, compare (registered with @register_skill; ask is CLI/MCP only)
+  models/            registry, manager, benchmark, report
+  setup/             resumable SetupFlow, plan, ollama_install
+  extraction/        Extractor contract, chunking, thumbnails
+  doctypes/ privacy/ evaluation/
+  sources.py projects.py documents.py health.py doctor.py power.py idle.py features.py ...
+infrastructure/    adapters that implement the ports
+  store/             sqlite.py (queue, manifest), lance.py (vectors, full text)
+  providers/         ollama, openai_compat, cloud_embed, ollama_rerank, ollama_http, ollama_service
+  extractors/        one module per format, registered with @register_extractor
+  sources/           filesystem.py
+  windows/           hardware, activity, process, autostart, drives, scope_roots, ollama_setup
+  secrets.py settings_io.py data_migration.py updates.py logging_setup.py
+entrypoints/       composition roots and front-ends; thin
+  cli.py             the ldf command; cli_common, cli_cloud, cli_compare, cli_setup hold the rest
+  mcp_server.py      ldf mcp
+  watcher.py         file events -> SQLite queue
+  worker.py          queue -> extract -> embed -> LanceDB
+  runtime.py wiring.py setup_wiring.py   build the object graph
+  lifecycle.py selftest.py evaluation.py
+  app/               PySide6: popup, Settings window, setup wizard, update scheduler
+tests/             tests/core holds most tests (shared fixtures in tests/core/conftest.py and fakes.py);
+                   tests/domain and tests/application hold the moved ones; the tree is not yet fully mirrored
 eval/              queries for ldf eval (comparing embedding models)
 packaging/         PyInstaller spec, entry points, icon generator
 scripts/           build.ps1, install.ps1, install_task.ps1, sandbox/
 ```
 
-### 5.2 What gets indexed
+### 5.2 Layers
 
-Scope is decided in `core/scope.py` (`ScopePolicy.is_valid_file`), cheapest check first, and the secrets denylist always runs first. Users choose **where** (the whole PC or chosen folders) and **which kinds of file**:
+Dependencies point one way: `domain` < `application` < `infrastructure` < `entrypoints`. A layer may import from the layers to its left and never from those to its right.
+
+- `domain` has no side effects and imports no UI toolkit, database or SDK (`lancedb`, `ollama`, `openai`, `keyring`, `psutil`).
+- `application` sees the outside world only through the ports in `application/ports/`. It never imports `infrastructure`.
+- `infrastructure` implements those ports against SQLite, LanceDB, Ollama, the OpenAI-compatible HTTP API, Windows and the file system.
+- `entrypoints` build the object graph (`runtime.py`, `wiring.py`, `setup_wiring.py`) and hold the front-ends. Only `entrypoints/app` may import PySide6.
+
+`lint-imports` enforces this from the contracts in `pyproject.toml` (`[tool.importlinter]`). CI and pre-commit run it. Every error the app raises derives from `domain.errors.LdfError`, and a blind `except Exception` is allowed only at a worker or UI boundary with `# noqa: BLE001  # reason`. The design and the reasons for the layout are in [ARCHITECTURE_REWRITE.md](ARCHITECTURE_REWRITE.md).
+
+### 5.3 What gets indexed
+
+Scope is decided in `application/scope.py` (`ScopePolicy.is_valid_file`, built on the pure rules in `domain/scope/`), cheapest check first, and the secrets denylist always runs first. Users choose **where** (the whole PC or chosen folders) and **which kinds of file**:
 
 | Kind (`FileKind`) | Extensions (`ScopeSettings.kind_exts`) | Extractor |
 | --- | --- | --- |
@@ -182,13 +222,13 @@ Scope is decided in `core/scope.py` (`ScopePolicy.is_valid_file`), cheapest chec
 | `code` | 40+ languages, plus `Dockerfile`, `Makefile` and similar names | `code` (tree-sitter), `notebook`, `text` |
 | `data` | `.json .yaml .yml .toml .xml .ini .cfg .sql .csv .tsv` | `text` |
 
-`scope.file_types` is a preset (`documents`, `everything`) or `custom`, in which case `scope.custom_kinds` lists the kinds. Presets are defined once in `core/file_kinds.py`. A test checks that every offered extension has an extractor.
+`scope.file_types` is a preset (`documents`, `everything`) or `custom`, in which case `scope.custom_kinds` lists the kinds. Presets are defined once in `domain/file_kinds.py`. A test checks that every offered extension has an extractor.
 
 **Scanned material.** PDF pages with almost no text but a picture (inline images included) are rendered at 200 DPI and read with Windows OCR, up to `images.max_scanned_pages` pages per document. Multi-page TIFF scans are read page by page. Pictures inside PDF, Word, PowerPoint and RTF files are OCR'd up to `images.max_per_doc` per document, each distinct picture once.
 
-### 5.3 Hardware and model selection
+### 5.4 Hardware and model selection
 
-`core/models/hardware.py` probes the GPU, RAM and power source; every probe degrades gracefully. `core/models/fit.py` sets the memory budget (VRAM with a GPU, half of RAM without) and admits only catalog models flagged `cpu_ok` on CPU-only machines. `core/models/starter.py` picks the first preferred model per role that fits:
+`infrastructure/windows/hardware.py` probes the GPU, RAM and power source and returns the plain values defined in `domain/models/hardware.py`; every probe degrades gracefully. `domain/models/fit.py` sets the memory budget (VRAM with a GPU, half of RAM without) and admits only catalog models flagged `cpu_ok` on CPU-only machines. `domain/models/starter.py` picks the first preferred model per role that fits:
 
 | Machine | Search model | Chat model (optional features) |
 | --- | --- | --- |
@@ -197,16 +237,16 @@ Scope is decided in `core/scope.py` (`ScopePolicy.is_valid_file`), cheapest chec
 | NVIDIA, 4 GB VRAM | `qwen3-embedding:0.6b` | `llama3.2` |
 | NVIDIA, 8 GB+ VRAM | `qwen3-embedding:0.6b` | `qwen3.5:9b` |
 
-The catalog lives in `core/models/models_catalog.toml`.
+The catalog lives in `domain/models/models_catalog.toml`.
 
-**Reranking** (`core/rerank.py`, off by default): with `search.rerank = true` and a model for the `reranker` role (`llama3.2` first), a local yes/no judge re-reads the top `rerank_top_n` hybrid candidates and its score is blended (`rerank_blend`) into Ask and Chat ranking (`ldf ask`, MCP `ask`, Chat with nothing pinned), and into Search only when `search.rerank_search` is also on (one LLM call per candidate, so not for type-as-you-go). It runs before any chat model loads, frees its model afterwards, and never goes to a cloud provider.
+**Reranking** (`application/search/rerank.py`, off by default): with `search.rerank = true` and a model for the `reranker` role (`llama3.2` first), a local yes/no judge re-reads the top `rerank_top_n` hybrid candidates and its score is blended (`rerank_blend`) into Ask and Chat ranking (`ldf ask`, MCP `ask`, Chat with nothing pinned), and into Search only when `search.rerank_search` is also on (one LLM call per candidate, so not for type-as-you-go). It runs before any chat model loads, frees its model afterwards, and never goes to a cloud provider.
 
-**Cloud reranking** (`core/cloud_rerank.py`, on by default via `search.cloud_rerank`, independent of `search.rerank`): when an Ask or Chat request will be answered by the cloud model (`LlmGateway.will_use_cloud`), the cloud model first rates the top passages 0-10 in one JSON request (fenced, each passage cut to 1200 characters, through `CloudChatProvider` so masking, budget and spend tracking apply) and the ratings go through the same blend. Never-send files are not put in the request, a missing consent never prompts: in the GUI the rerank is planned instead (`RerankPlan`; the consent preview lists every passage it will send plus one line saying the cloud model ranks them first), runs once the user agrees on exactly those passages, and the answer uses only previewed passages (the note after it reads "N passages ranked, M used"; with session consent or `--cloud-ok` it runs while preparing), any failure keeps the retrieval order, and Search never uses it. The model is the provider's `reranker` model if set, else its chat model.
+**Cloud reranking** (`application/llm/cloud_rerank.py`, on by default via `search.cloud_rerank`, independent of `search.rerank`): when an Ask or Chat request will be answered by the cloud model (`LlmGateway.will_use_cloud`), the cloud model first rates the top passages 0-10 in one JSON request (fenced, each passage cut to 1200 characters, through `CloudChatProvider` so masking, budget and spend tracking apply) and the ratings go through the same blend. Never-send files are not put in the request, a missing consent never prompts: in the GUI the rerank is planned instead (`RerankPlan`; the consent preview lists every passage it will send plus one line saying the cloud model ranks them first), runs once the user agrees on exactly those passages, and the answer uses only previewed passages (the note after it reads "N passages ranked, M used"; with session consent or `--cloud-ok` it runs while preparing), any failure keeps the retrieval order, and Search never uses it. The model is the provider's `reranker` model if set, else its chat model.
 
 ## 6. Configuration
 
-- **Data folder:** `%LOCALAPPDATA%\LocalDocFinderData` holds the index, the SQLite queue, logs and `settings.toml`. The install folder (`%LOCALAPPDATA%\LocalDocFinder`) is separate, so uninstalling keeps user data. Data from releases named Vector Embed is moved here on first start (`core/data_migration.py`).
-- **`settings.toml`** is validated at startup with pydantic-settings, and invalid settings stop the app with a clear message. Files carry a `schema_version` and are migrated forward (`MIGRATIONS` in `core/settings.py`).
+- **Data folder:** `%LOCALAPPDATA%\LocalDocFinderData` holds the index, the SQLite queue, logs and `settings.toml`. The install folder (`%LOCALAPPDATA%\LocalDocFinder`) is separate, so uninstalling keeps user data. Data from releases named Vector Embed is moved here on first start (`infrastructure/data_migration.py`).
+- **`settings.toml`** is validated at startup with pydantic-settings, and invalid settings stop the app with a clear message. Files carry a `schema_version` and are migrated forward (`MIGRATIONS` in `application/settings.py`; file reading and writing is in `infrastructure/settings_io.py`).
 - **Environment variables** override the file. They use the prefix `LDF_`, with nested keys joined by `__`. Copy [.env.example](../.env.example) to `.env` **in the data folder** to set them locally; a `.env` anywhere else is ignored.
 
 | Variable | Meaning |
@@ -218,7 +258,7 @@ The catalog lives in `core/models/models_catalog.toml`.
 | `LDF_UPDATES__AUTO_CHECK`, `LDF_UPDATES__REPO_URL` | Update checks and their source |
 | `LDF_APP__START_WITH_WINDOWS` | Start at logon |
 
-API keys for cloud providers are stored in Windows Credential Manager through `keyring`, never in files. Manage them in Settings → Cloud & Privacy, or with `ldf keys` and `ldf cloud`. Every service goes through one `OpenAICompatibleProvider`; what differs between services (address, model filter, JSON mode, headers) is data in `core/providers/presets.py`, so adding a service is adding a `ProviderPreset` entry.
+API keys for cloud providers are stored in Windows Credential Manager through `keyring`, never in files. Manage them in Settings → Cloud & Privacy, or with `ldf keys` and `ldf cloud`. Every service goes through one `OpenAICompatibleProvider`; what differs between services (address, model filter, JSON mode, headers) is data in `domain/cloud_presets.py`, so adding a service is adding a `ProviderPreset` entry.
 
 ## 7. Design principles
 
@@ -227,9 +267,9 @@ These invariants come from the product's promises to users. Changes that break t
 | Invariant | Why |
 | --- | --- |
 | Indexing never runs on battery; models are unloaded after work | The app must be invisible on a laptop |
-| The embedder and the chat model share the GPU only when both fit within 85% of VRAM (`core/models/residency.py`) | Fits 4–8 GB cards without out-of-memory errors; bigger cards skip the swap |
+| The embedder and the chat model share the GPU only when both fit within 85% of VRAM (`domain/models/residency.py`) | Fits 4–8 GB cards without out-of-memory errors; bigger cards skip the swap |
 | Secrets are never indexed or sent to a cloud provider; government and financial IDs are always masked before any cloud call | Privacy cannot depend on configuration |
-| `core/` has no UI imports; front-ends are thin | One tested engine serves the app, CLI and MCP |
+| Layers depend one way (`domain` < `application` < `infrastructure` < `entrypoints`); only `entrypoints/app` imports Qt; front-ends are thin | One tested engine serves the app, CLI and MCP; `lint-imports` checks it |
 | Extend through registries (`@register`), not core switch statements | New formats, providers and skills are a single new file |
 
 The full rules are in [.claude/rules/design-principles.md](../.claude/rules/design-principles.md) and [.claude/rules/python-standards.md](../.claude/rules/python-standards.md).
@@ -241,11 +281,12 @@ The full rules are in [.claude/rules/design-principles.md](../.claude/rules/desi
 ```powershell
 .venv\Scripts\ruff format . ; .venv\Scripts\ruff check . --fix
 .venv\Scripts\mypy                                          # strict, on src/
+.venv\Scripts\lint-imports                                 # layer rules from pyproject.toml
 .venv\Scripts\python -m pytest                              # tests with coverage (floor 80%)
 .venv\Scripts\pre-commit run --all-files
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks plus `pip-audit` on every push to `main` and every pull request.
+CI (`.github/workflows/ci.yml`) runs the same checks (including `lint-imports`) plus `pip-audit` on every push to `main` and every pull request.
 
 ### 8.2 Testing conventions
 
@@ -256,11 +297,17 @@ CI (`.github/workflows/ci.yml`) runs the same checks plus `pip-audit` on every p
 
 ### 8.3 Extending the app
 
-**A new file format:** add `src/localdoc_finder/core/extractors/<format>.py` with an `Extractor` subclass decorated with `@register_extractor`. Add the extension to the right kind in `ScopeSettings.kind_exts` and to the routing set (`doc_exts`, `text_exts` or `image_exts`), then add tests under `tests/core/extractors/`.
+**A new file format:** add `src/localdoc_finder/infrastructure/extractors/<format>.py` with an `Extractor` subclass (the contract is in `application/extraction/base.py`) decorated with `@register_extractor`. Add the extension to the right kind in `ScopeSettings.kind_exts` and to the routing set (`doc_exts`, `text_exts` or `image_exts`) in `application/settings.py`, then add tests under `tests/core/extractors/`.
 
-**A new skill:** add `src/localdoc_finder/core/skills/<name>.py` deriving from the skill base, with a pydantic `Input`, a `name` and a `description`, decorated with `@register`. It appears in `ldf <name>` automatically, and a panel skill with a text input also gets a window mode (set `window_mode = False` when an existing mode covers it, as Chat covers `ask`: with nothing pinned it answers from the index with Ask's numbered sources, checked `[n]` citations and the "Not found" answer that skips the model). Depend on the `ChatProvider` and `EmbedProvider` protocols, never on `ollama` or `openai` directly. Test it with `FakeEmbedder` and `skill_ctx`.
+**A new skill:** add `src/localdoc_finder/application/skills/<name>.py` deriving from `Skill` in `application/skills/base.py`, with a pydantic `Input`, a `name` and a `description`, decorated with `@register_skill("<name>")`. It appears in `ldf <name>` automatically, and a panel skill with a text input also gets a window mode (set `window_mode = False` when an existing mode covers it, as Chat covers `ask`: with nothing pinned it answers from the index with Ask's numbered sources, checked `[n]` citations and the "Not found" answer that skips the model). Depend on the `ChatProvider` and `EmbedProvider` protocols, never on `ollama` or `openai` directly. Test it with `FakeEmbedder` and `skill_ctx` (`tests/core/conftest.py`, `tests/core/fakes.py`).
 
-Document types, model providers and sources follow the same pattern.
+**A new document type:** subclass `DocTypeClassifier` (or `RuleBasedClassifier`) from `application/doctypes/base.py` and register it with `@register_doctype` in a new module next to `builtin.py` (pure version-grouping rules go in `domain/doctypes/`).
+
+**A new cloud service:** add a `ProviderPreset` entry to `PRESETS` in `domain/cloud_presets.py`. It needs no new class.
+
+**A new content source:** implement the contract in `application/sources.py` and register it with `@SOURCES.register`; the file-system source in `infrastructure/sources/filesystem.py` is the example.
+
+Put new code in the lowest layer that can hold it, and run `lint-imports` before you commit.
 
 ## 9. Evaluating embedding models
 

@@ -17,7 +17,7 @@ Thank you for your interest in improving LocalDoc Finder. This page covers what 
 
 - **Report a bug** with the steps to reproduce it, what you expected, and the output of `ldf doctor`.
 - **Suggest a feature** by opening an issue that describes the problem first, then your idea.
-- **Add support for a file format, model provider or skill.** These are plug-ins: a new file with a `@register` decorator, with no edits to core code.
+- **Add support for a file format, model provider or skill.** These are plug-ins: a new file with a `@register` decorator, with no edits to existing switch statements.
 - **Improve the docs**, including this page.
 
 ## Set up in five minutes
@@ -45,11 +45,12 @@ The last command starts the desktop app from source. See [Running from source](d
 
 ## Quality bar
 
-All four must pass before a change is ready for review:
+All of these must pass before a change is ready for review:
 
 ```powershell
 .venv\Scripts\ruff format . ; .venv\Scripts\ruff check . --fix   # formatting and lint
 .venv\Scripts\mypy                                                # strict typing on src/
+.venv\Scripts\lint-imports                                       # layer rules (domain < application < infrastructure < entrypoints)
 .venv\Scripts\python -m pytest                                    # tests, coverage floor 80%
 .venv\Scripts\pre-commit run --all-files                          # all of the above, plus whitespace fixers
 ```
@@ -76,9 +77,9 @@ Small, focused pull requests are reviewed fastest.
 These protect users' privacy and their PCs; a change that breaks one is not merged.
 
 - Indexing never runs on battery, and models are unloaded after work.
-- The embedding model and the chat model share the GPU only when both fit with headroom (`core/models/residency.py`); otherwise they swap.
+- The embedding model and the chat model share the GPU only when both fit with headroom (`domain/models/residency.py`); otherwise they swap.
 - Secrets are never indexed or sent to a cloud provider. Government and financial ID numbers are always masked before any cloud call.
-- `core/` has no UI imports; the app, CLI and MCP server stay thin.
+- Layers depend one way: `domain` < `application` < `infrastructure` < `entrypoints`, checked by `lint-imports`. Only `entrypoints/app` imports Qt; the app, CLI and MCP server stay thin.
 - New behaviour is added through registries (`@register`), not by editing core switch statements.
 
 The reasoning behind each is in the [Developer guide](docs/DEVELOPER_GUIDE.md#7-design-principles).

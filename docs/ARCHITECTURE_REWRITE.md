@@ -1,7 +1,6 @@
 # Architecture rewrite: parity inventory and target design
 
-Status: Phase 1 (discovery and parity spec). Branch `rewrite/enterprise-v2`, cut from `main` at `422a192` (v0.6.0 plus one fix).
-Work on `main` that was uncommitted when this branch was cut (search, ranking and result-row changes) is **not** in this branch; rebase onto `main` before Phase 2 starts.
+Status: Phases 1-3 are complete on branch `rewrite/enterprise-v2` (cut from `main` at `422a192`, v0.6.0 plus one fix). The layout in section 2 is implemented, with these differences: the ports live in `application/ports/` (`store.py`, `providers.py`, `settings.py`) rather than one `ports.py`; the settings schema is `application/settings.py` (with `application/settings_schema.py` for the Advanced tab) rather than a `settings/` package; the composition roots are `runtime.py`, `wiring.py` and `setup_wiring.py` in `entrypoints/`; and the tests are not yet mirrored to the new tree (most are still under `tests/core/`, with `tests/domain/` and `tests/application/` started).
 
 ## 0. Recommendation first
 
