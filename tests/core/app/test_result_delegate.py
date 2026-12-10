@@ -149,7 +149,7 @@ def text_bands(image: QImage) -> int:
     for y in range(image.height()):
         background = image.pixelColor(46, y).lightness()  # the gap between icon and text
         marked = any(
-            abs(image.pixelColor(x, y).lightness() - background) > 40 for x in range(50, 500)
+            abs(image.pixelColor(x, y).lightness() - background) > 40 for x in range(50, 330)
         )
         bands += marked and not inside
         inside = marked
@@ -285,3 +285,54 @@ def test_the_icon_caches_are_bounded() -> None:
     cache.put("k10", 10)
     assert cache.get("k7") == 7
     assert cache.get("k8") is None
+
+
+def test_action_boxes_sit_at_the_right_end_centred_and_apart(delegate: ResultDelegate) -> None:
+    from PySide6.QtCore import QRect
+
+    rect, font = QRect(0, 0, 700, 80), QApplication.font()
+    copy_box, reveal_box = ResultDelegate.action_boxes(rect, make_row(), font)
+    assert copy_box.right() < reveal_box.left()
+    assert reveal_box.right() == 700 - 8 - 1
+    assert abs(copy_box.center().y() - 40) <= 1 and copy_box.top() == reveal_box.top()
+    assert ResultDelegate.reveal_box(rect, make_row(), font) == reveal_box
+    assert ResultDelegate.copy_box(rect, make_row(), font) == copy_box
+
+
+def test_action_boxes_lose_their_labels_on_a_narrow_row(delegate: ResultDelegate) -> None:
+    from PySide6.QtCore import QRect
+
+    font = QApplication.font()
+    wide = ResultDelegate.action_boxes(QRect(0, 0, 700, 80), make_row(), font)
+    narrow = ResultDelegate.action_boxes(QRect(0, 0, 400, 80), make_row(), font)
+    assert narrow[0].width() < wide[0].width() and narrow[1].width() < wide[1].width()
+
+
+def test_the_buttons_are_painted_only_on_hover_or_selection(delegate: ResultDelegate) -> None:
+    from PySide6.QtCore import QRect
+
+    row = make_row()
+    box = ResultDelegate.reveal_box(QRect(0, 0, 700, 80), row, QApplication.font())
+
+    def button_pixels(image: QImage) -> int:
+        background = image.pixelColor(box.left() + 1, box.top() - 4)
+        return sum(
+            image.pixelColor(x, y) != background
+            for x in range(box.left(), box.right())
+            for y in range(box.top(), box.bottom())
+        )
+
+    assert button_pixels(painted(delegate, row, selected=False)) == 0
+    assert button_pixels(painted(delegate, row, selected=True)) > 0
+
+
+def test_long_paths_show_their_last_folders_and_never_reach_the_buttons(
+    delegate: ResultDelegate,
+) -> None:
+    from PySide6.QtCore import QRect
+
+    row = make_row(name="x" * 200, path="D:\\a-folder\\" + "b" * 200 + "\\Assignment 2b\\f.pdf")
+    copy_box, _ = ResultDelegate.action_boxes(QRect(0, 0, 700, 80), row, QApplication.font())
+    image = painted(delegate, row, selected=True)
+    for y in range(8, 60):  # nothing but the buttons is drawn at their left edge or beyond
+        assert image.pixelColor(copy_box.left() - 4, y) == image.pixelColor(46, y)

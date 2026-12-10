@@ -335,9 +335,27 @@ QPushButton#footerButton:hover {{ background:{paper_3}; color:{ink}; }}
 QPushButton#footerButton:pressed {{ background:{rule}; }}
 QPushButton#footerButton:focus {{ border-color:{accent}; }}
 QPushButton#starterChip {{ background:transparent; border:1px solid {rule_2}; color:{ink_2};
-    padding:2px 8px; min-height:0; font-size:{text_caption}px; }}
+    border-radius:12px; padding:3px 12px; min-height:0; font-size:{text_caption}px; }}
 QPushButton#starterChip:hover {{ background:{paper_3}; color:{ink}; }}
+QPushButton#starterChip:pressed {{ background:{rule}; }}
 QPushButton#starterChip:focus {{ border-color:{accent}; }}
+QPushButton#starterChip:disabled {{ color:{disabled}; border-color:{rule}; }}
+QPushButton#docAction {{ background:{field}; border:1px solid {rule_2}; color:{ink};
+    border-radius:4px; padding:3px 10px; min-height:0; font-size:{text_caption}px; }}
+QPushButton#docAction:hover {{ background:{paper_3}; }}
+QPushButton#docAction:pressed {{ background:{rule}; }}
+QPushButton#docAction:focus {{ border-color:{accent}; }}
+QPushButton#docAction:disabled {{ background:{paper_2}; color:{disabled}; border-color:{rule}; }}
+QPushButton#compareButton {{ background:{accent}; color:{accent_ink}; border:1px solid {accent};
+    padding:5px 22px; font-weight:600; }}
+QPushButton#compareButton:hover {{ background:{accent_hover}; border-color:{accent_hover}; }}
+QPushButton#compareButton:focus {{ border-color:{ink}; }}
+QPushButton#compareButton:disabled {{ background:{paper_2}; color:{disabled};
+    border-color:{rule}; }}
+QListWidget#docList {{ background:{field}; border:1px solid {rule_2}; border-radius:4px; }}
+QListWidget#docList[empty="true"] {{ background:{paper_2}; border:1px dashed {rule_2}; }}
+QListWidget#docList[dragging="true"] {{ background:{paper_3}; border:2px dashed {accent}; }}
+QLabel#dropHint {{ background:transparent; color:{muted}; font-size:{text_caption}px; }}
 QPlainTextEdit#instruction {{ background:{field}; border:1px solid {rule}; padding:6px 10px;
     font-family:{reading}; font-size:{text_lead}px; }}
 QPlainTextEdit#instruction:focus {{ border-color:{accent}; }}

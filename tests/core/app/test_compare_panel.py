@@ -632,3 +632,61 @@ def test_leaving_compare_mode_stops_a_running_comparison(
     win.set_mode(Mode.SEARCH)
     backend.gate.set()
     assert backend.run.stopped and not win.compare_panel._busy
+
+
+class TestLayout:
+    def test_file_actions_follow_what_there_is_to_act_on(
+        self, stack: tuple[ComparePanel, CompareController], dialogs: Dialogs, env: Env
+    ) -> None:
+        panel, _ = stack
+        assert not panel.buttons["remove"].isEnabled() and not panel.buttons["clear"].isEnabled()
+        dialogs.files = [write(env, "a.txt", OFFER_A)]
+        panel.buttons["add_files"].click()
+        assert panel.buttons["clear"].isEnabled()
+        assert not panel.buttons["remove"].isEnabled()  # nothing selected
+
+    def test_remove_and_clear_say_what_they_did(
+        self, stack: tuple[ComparePanel, CompareController], dialogs: Dialogs, env: Env
+    ) -> None:
+        panel, _ = stack
+        said: list[str] = []
+        panel.status_changed.connect(said.append)
+        dialogs.files = [write(env, f"d{i}.txt", OFFER_A) for i in range(3)]
+        panel.buttons["add_files"].click()
+        panel.documents.item(0).setSelected(True)
+        panel.buttons["remove"].click()
+        assert said[-1] == "removed 1 document"
+        panel.buttons["clear"].click()
+        assert said[-1] == "cleared 2 documents"
+        panel.clear_all()
+        assert said[-1] == "the list is already empty"
+        panel.remove_selected()
+        assert "select" in said[-1]
+
+    def test_the_empty_list_is_a_drop_zone_and_a_full_one_is_not(
+        self, stack: tuple[ComparePanel, CompareController], dialogs: Dialogs, env: Env
+    ) -> None:
+        panel, _ = stack
+        assert panel.documents.property("empty") is True
+        assert "Drop files here" in panel.hint.text()
+        dialogs.files = [write(env, "a.txt", OFFER_A)]
+        panel.buttons["add_files"].click()
+        assert panel.documents.property("empty") is False
+
+    def test_the_answer_goes_under_the_documents_when_narrow(
+        self, stack: tuple[ComparePanel, CompareController]
+    ) -> None:
+        panel, _ = stack
+        panel.resize(900, 600)
+        panel.show()
+        assert panel.split.orientation() == Qt.Orientation.Horizontal
+        panel.resize(500, 600)
+        assert panel.split.orientation() == Qt.Orientation.Vertical
+        panel.resize(900, 600)
+        assert panel.split.orientation() == Qt.Orientation.Horizontal
+
+    def test_compare_is_the_primary_button(
+        self, stack: tuple[ComparePanel, CompareController]
+    ) -> None:
+        panel, _ = stack
+        assert panel.compare_button.objectName() == "compareButton"

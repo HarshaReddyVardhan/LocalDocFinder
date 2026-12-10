@@ -17,6 +17,7 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     QPointF,
     QRect,
+    QRectF,
     QSize,
     Qt,
 )
@@ -32,6 +33,11 @@ from PySide6.QtWidgets import (
 )
 
 from localdoc_finder.entrypoints.app.controller import ResultRow
+from localdoc_finder.entrypoints.app.result_layout import (
+    compact_actions,
+    place_line,
+    stack_right,
+)
 from localdoc_finder.entrypoints.app.theme import secondary_text
 from localdoc_finder.infrastructure.extractors.image import thumbnail_path
 
@@ -44,8 +50,22 @@ ICON_SIZE = 32
 PADDING = 8
 LINE_GAP = 2
 GAP = 10
-REVEAL_SIZE = 20  # the "show in folder" button at the end of the path line
+ACTION_HEIGHT = 24  # the two boxed buttons at the right end of the row
+ACTION_PAD = 8  # inside a button, left and right
+ACTION_ICON = 14
+ACTION_ICON_GAP = 5  # between a button's icon and its label
+ACTION_GAP = 6  # between the two buttons
+ACTION_ICON_ONLY_WIDTH = 30
+ACTION_RADIUS = 4.0
+COPY_LABEL = "Copy path"
+REVEAL_LABEL = "Show in folder"
+COPY_TIP = "Copy path (Ctrl+Shift+C)"
 REVEAL_TIP = "Show in folder (Ctrl+Enter)"
+COPY_KIND = "copy"
+REVEAL_KIND = "reveal"
+EDGE_ALPHA = 90  # button outline, out of 255
+EDGE_ALPHA_HOT = 170
+FILL_ALPHA_HOT = 40
 META_MAX_WIDTH = 170
 PATH_STRENGTH = 0.55  # how much of the text colour the path and file details keep
 SNIPPET_STRENGTH = 0.75
@@ -95,6 +115,13 @@ class ResultDelegate(QStyledItemDelegate):
         self._cache: _BoundedCache[QIcon] = _BoundedCache(_ICON_CACHE_SIZE)
         self._thumbs: _BoundedCache[QIcon] = _BoundedCache(_THUMB_CACHE_SIZE)
         self._missing: _BoundedCache[float] = _BoundedCache(_THUMB_CACHE_SIZE)  # path -> when
+        self._hot: tuple[int, str] | None = None  # (row, button kind) under the mouse
+
+    def set_hot_button(self, hot: tuple[int, str] | None) -> bool:
+        """The button under the mouse (set by the view's event filter); True when it changed."""
+        changed = hot != self._hot
+        self._hot = hot
+        return changed
 
     # ------------------------------------------------------------------ icons
     def icon_for(self, row: ResultRow) -> QIcon:
@@ -131,16 +158,34 @@ class ResultDelegate(QStyledItemDelegate):
         return icon
 
     @staticmethod
-    def _draw_reveal(painter: QPainter, box: QRect, colour: QColor) -> None:
-        """An outlined folder in the path's colour (the stock icon is a glossy blue picture)."""
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    def _outline_pen(colour: QColor) -> QPen:
         pen = QPen(colour, REVEAL_STROKE)
         pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
-        painter.setPen(pen)
+        return pen
+
+    @staticmethod
+    def _draw_copy_icon(painter: QPainter, box: QRect, colour: QColor) -> None:
+        """Two overlapping sheets, outlined in the button's colour."""
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(ResultDelegate._outline_pen(colour))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        left, right = box.left() + 2.5, box.right() - 1.5
-        top, bottom = box.top() + 4.5, box.bottom() - 3.5
+        size = box.width() * 0.62
+        back = QRectF(box.left() + 1.5, box.top() + 1.0, size, size)
+        front = QRectF(box.left() + box.width() - size - 1.5, box.bottom() - size, size, size)
+        painter.drawRect(back)
+        painter.drawRect(front)
+        painter.restore()
+
+    @staticmethod
+    def _draw_reveal(painter: QPainter, box: QRect, colour: QColor) -> None:
+        """An outlined folder in the button's colour (the stock icon is a glossy blue picture)."""
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(ResultDelegate._outline_pen(colour))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        left, right = box.left() + 1.0, box.right() - 0.5
+        top, bottom = box.top() + 2.5, box.bottom() - 1.5
         tab = left + (right - left) * 0.4
         folder = QPainterPath(QPointF(left, bottom))
         for x, y in (
@@ -162,14 +207,37 @@ class ResultDelegate(QStyledItemDelegate):
         return name
 
     @staticmethod
-    def reveal_box(item_rect: QRect, row: ResultRow, font: QFont) -> QRect:
-        """The folder button: the right end of the path line. Clicks are hit-tested by the view."""
-        bold = ResultDelegate._name_font(font)
-        divider = QFontMetrics(font).height() + 2 * LINE_GAP if row.heading else 0
+    def action_boxes(item_rect: QRect, row: ResultRow, font: QFont) -> tuple[QRect, QRect]:
+        """The "copy path" and "show in folder" buttons: right end of the row, centred vertically.
+
+        Their width never depends on hover or selection, so the text beside them does not jump.
+        Clicks are hit-tested by the view's event filter.
+        """
+        metrics = QFontMetrics(font)
+        compact = compact_actions(item_rect.width())
+        widths = [
+            ACTION_ICON_ONLY_WIDTH
+            if compact
+            else 2 * ACTION_PAD + ACTION_ICON + ACTION_ICON_GAP + metrics.horizontalAdvance(label)
+            for label in (COPY_LABEL, REVEAL_LABEL)
+        ]
+        divider = metrics.height() + 2 * LINE_GAP if row.heading else 0
         area = item_rect.adjusted(PADDING, PADDING + divider, -PADDING, -PADDING)
-        line_top = area.top() + QFontMetrics(bold).height() + LINE_GAP
-        top = line_top + (QFontMetrics(font).height() - REVEAL_SIZE) // 2
-        return QRect(area.right() - REVEAL_SIZE, top, REVEAL_SIZE, REVEAL_SIZE)
+        top = area.top() + (area.height() - ACTION_HEIGHT) // 2
+        lefts = stack_right(area.right() + 1, widths, ACTION_GAP)
+        copy_box, reveal_box = (
+            QRect(left, top, width, ACTION_HEIGHT)
+            for left, width in zip(lefts, widths, strict=True)
+        )
+        return copy_box, reveal_box
+
+    @staticmethod
+    def reveal_box(item_rect: QRect, row: ResultRow, font: QFont) -> QRect:
+        return ResultDelegate.action_boxes(item_rect, row, font)[1]
+
+    @staticmethod
+    def copy_box(item_rect: QRect, row: ResultRow, font: QFont) -> QRect:
+        return ResultDelegate.action_boxes(item_rect, row, font)[0]
 
     # ------------------------------------------------------------------ layout
     @staticmethod
@@ -230,7 +298,10 @@ class ResultDelegate(QStyledItemDelegate):
         self.icon_for(row).paint(painter, icon_box)
         painter.setOpacity(1.0)
         self._draw_relevance(painter, option, row, icon_box)
-        self._draw_text(painter, option, row, area, self._selected(option, index))
+        selected = self._selected(option, index)
+        self._draw_text(painter, option, row, area, selected)
+        if selected or option.state & QStyle.StateFlag.State_MouseOver:
+            self._draw_actions(painter, option, row, index.row())
         painter.restore()
         self._draw_rule(painter, option)
 
@@ -278,11 +349,13 @@ class ResultDelegate(QStyledItemDelegate):
         selected: bool,
     ) -> None:
         left = area.left() + ICON_SIZE + GAP
+        copy_box, _ = self.action_boxes(option.rect, row, option.font)
+        right = copy_box.left() - GAP  # text elides before it reaches the buttons
         bold = self._name_font(option.font)
         bold_metrics, metrics = QFontMetrics(bold), QFontMetrics(option.font)
         meta_width = min(META_MAX_WIDTH, metrics.horizontalAdvance(row.meta)) if row.meta else 0
         first = QRect(
-            left, area.top(), area.right() - left - meta_width - GAP, bold_metrics.height()
+            left, area.top(), max(0, right - left - meta_width - GAP), bold_metrics.height()
         )
 
         painter.setFont(bold)
@@ -297,30 +370,25 @@ class ResultDelegate(QStyledItemDelegate):
 
         painter.setFont(option.font)
         if row.meta:
-            meta_box = QRect(area.right() - meta_width, area.top(), meta_width, first.height())
+            meta_box = QRect(right - meta_width, area.top(), meta_width, first.height())
             painter.setPen(secondary_text(option.palette, PATH_STRENGTH))
             painter.drawText(
                 meta_box, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, row.meta
             )
 
-        second = QRect(
-            left,
-            first.bottom() + LINE_GAP,
-            area.right() - left - REVEAL_SIZE - GAP,
-            metrics.height(),
-        )
-        path_colour = secondary_text(option.palette, PATH_STRENGTH)
-        self._draw_reveal(painter, self.reveal_box(option.rect, row, option.font), path_colour)
-        painter.setPen(path_colour)
-        place = f"{row.project}  {row.path}" if row.project else row.path
+        second = QRect(left, first.bottom() + LINE_GAP, max(0, right - left), metrics.height())
+        painter.setPen(secondary_text(option.palette, PATH_STRENGTH))
         painter.drawText(
             second,
             Qt.AlignmentFlag.AlignVCenter,
-            metrics.elidedText(place, Qt.TextElideMode.ElideMiddle, second.width()),
+            # Left elision keeps the innermost folders: the tail says where the file is.
+            metrics.elidedText(
+                place_line(row.path, row.project), Qt.TextElideMode.ElideLeft, second.width()
+            ),
         )
 
         if selected and row.snippet:
-            third = QRect(left, second.bottom() + LINE_GAP, area.right() - left, metrics.height())
+            third = QRect(left, second.bottom() + LINE_GAP, max(0, right - left), metrics.height())
             painter.setPen(secondary_text(option.palette, SNIPPET_STRENGTH))
             painter.drawText(
                 third,
@@ -328,4 +396,64 @@ class ResultDelegate(QStyledItemDelegate):
                 metrics.elidedText(
                     row.snippet.replace("\n", " "), Qt.TextElideMode.ElideRight, third.width()
                 ),
+            )
+
+    def _draw_actions(
+        self, painter: QPainter, option: QStyleOptionViewItem, row: ResultRow, row_number: int
+    ) -> None:
+        """The two boxed buttons; the one under the mouse is outlined harder and tinted."""
+        painter.setFont(option.font)
+        compact = compact_actions(option.rect.width())
+        boxes = self.action_boxes(option.rect, row, option.font)
+        for box, kind, label in zip(
+            boxes, (COPY_KIND, REVEAL_KIND), (COPY_LABEL, REVEAL_LABEL), strict=True
+        ):
+            self._draw_action(
+                painter,
+                option,
+                box,
+                kind,
+                label="" if compact else label,
+                hot=(row_number, kind) == self._hot,
+            )
+
+    def _draw_action(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        box: QRect,
+        kind: str,
+        *,
+        label: str,
+        hot: bool,
+    ) -> None:
+        ink = option.palette.color(option.palette.ColorRole.Text)
+        edge, fill = QColor(ink), QColor(ink)
+        edge.setAlpha(EDGE_ALPHA_HOT if hot else EDGE_ALPHA)
+        fill.setAlpha(FILL_ALPHA_HOT if hot else 0)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(edge, 1))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(
+            QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5), ACTION_RADIUS, ACTION_RADIUS
+        )
+        painter.restore()
+
+        colour = ink if hot else secondary_text(option.palette, PATH_STRENGTH)
+        icon_left = (
+            box.left() + (box.width() - ACTION_ICON) // 2 if not label else box.left() + ACTION_PAD
+        )
+        icon_box = QRect(icon_left, box.center().y() - ACTION_ICON // 2, ACTION_ICON, ACTION_ICON)
+        if kind == COPY_KIND:
+            self._draw_copy_icon(painter, icon_box, colour)
+        else:
+            self._draw_reveal(painter, icon_box, colour)
+        if label:
+            text_left = icon_box.right() + 1 + ACTION_ICON_GAP
+            painter.setPen(colour)
+            painter.drawText(
+                QRect(text_left, box.top(), box.right() - ACTION_PAD - text_left + 1, box.height()),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                label,
             )

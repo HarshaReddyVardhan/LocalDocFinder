@@ -12,13 +12,20 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from PySide6.QtCore import QMimeData, QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
-from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QKeySequence,
+    QResizeEvent,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -54,19 +61,25 @@ from localdoc_finder.entrypoints.app.compare_controller import (
     link_labels,
     starter_selection,
 )
+from localdoc_finder.entrypoints.app.flow_layout import FlowBar, is_stacked
 
 logger = logging.getLogger(__name__)
 
 RENDER_MS = 80  # streamed text is re-rendered at most this often
-CHIP_COLUMNS = 3
-BUTTON_COLUMNS = 2  # the document buttons, narrow enough to leave room for the answer
+MIN_LIST_HEIGHT = 96  # px: room for the drop box when the panel is stacked
+SIDE_SIZES = [300, 560]  # documents | answer, side by side
+STACKED_SIZES = [200, 400]  # documents / answer, one above the other
 INSTRUCTION_MAX_HEIGHT = 84  # px: about three lines, then it scrolls
 STOP_WAIT_SECONDS = 10.0  # how long closing the panel waits for the model to stop
 INSTRUCTION_PLACEHOLDER = (
     "What do you want to know? For example: Which offer is better for me? (Ctrl+Enter to compare)"
 )
-DROP_HINT = "Drop files here, or use the buttons below. Any number of documents."
+DROP_HINT = "Drop files here, or Add files…"
 _KNOWN_ERRORS = (RuntimeError, ProviderError, DocumentError, OSError)
+
+
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}" + ("" if number == 1 else "s")
 
 
 def local_files(mime: QMimeData) -> list[str]:
@@ -126,17 +139,43 @@ class DocumentList(QListWidget):
 
     def __init__(self) -> None:
         super().__init__()
+        self.setObjectName("docList")
         self.setAcceptDrops(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.DropOnly)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setWordWrap(True)
+        self.setMinimumHeight(MIN_LIST_HEIGHT)
+        # The empty state: a dashed box (the list's border, see the theme) with this text inside.
+        self.hint = QLabel(DROP_HINT, self.viewport())
+        self.hint.setObjectName("dropHint")
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint.setWordWrap(True)
+        self.hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        inside = QVBoxLayout(self.viewport())
+        inside.setContentsMargins(12, 12, 12, 12)
+        inside.addWidget(self.hint)
+        self.set_flag("empty", True)
+
+    def set_flag(self, name: str, value: bool) -> None:
+        """A style flag (``empty``, ``dragging``) the theme's rules look at."""
+        self.setProperty(name, value)
+        if name == "empty":
+            self.hint.setVisible(value)
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
         if local_files(event.mimeData()):
             event.acceptProposedAction()
+            self.set_flag("dragging", True)
         else:
             event.ignore()
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:  # noqa: N802
+        self.set_flag("dragging", False)
+        super().dragLeaveEvent(event)
 
     def dragMoveEvent(self, event: QDragMoveEvent) -> None:  # noqa: N802
         if local_files(event.mimeData()):
@@ -145,6 +184,7 @@ class DocumentList(QListWidget):
             event.ignore()
 
     def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
+        self.set_flag("dragging", False)
         paths = local_files(event.mimeData())
         if not paths:
             event.ignore()
@@ -257,7 +297,7 @@ class ComparePanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         layout.addWidget(self.instruction)
-        layout.addLayout(chips)
+        layout.addWidget(chips)
         layout.addWidget(split, 1)
         layout.addLayout(bottom)
 
@@ -272,10 +312,9 @@ class ComparePanel(QWidget):
             self.start_compare
         )
 
-    def _build_chips(self) -> QGridLayout:
-        """One chip per starter prompt, in rows of three."""
-        chips = QGridLayout()
-        chips.setSpacing(6)
+    def _build_chips(self) -> FlowBar:
+        """One pill per starter prompt, each as wide as its text, wrapping onto new rows."""
+        bar = FlowBar(elide=True)
         self.chips: list[QPushButton] = []
         for index, (label, _text) in enumerate(STARTER_PROMPTS):
             chip = QPushButton(label)
@@ -283,18 +322,12 @@ class ComparePanel(QWidget):
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
             chip.clicked.connect(lambda _checked=False, i=index: self.use_starter(i))
             self.chips.append(chip)
-            chips.addWidget(chip, index // CHIP_COLUMNS, index % CHIP_COLUMNS)
-        chips.setColumnStretch(CHIP_COLUMNS, 1)
-        return chips
+            bar.add(chip)
+        return bar
 
-    def _build_body(self) -> QSplitter:
-        """The documents with their buttons on the left, the answer on the right."""
-        self.hint = QLabel(DROP_HINT)
-        self.hint.setObjectName("hints")
-        self.hint.setWordWrap(True)
-        self.documents = DocumentList()
-        self.documents.files_dropped.connect(self.add_files)
-        self.documents.itemSelectionChanged.connect(self._sync)
+    def _build_toolbar(self) -> FlowBar:
+        """The file actions as boxed buttons in a wrapping row."""
+        bar = FlowBar()
         self.buttons = {
             name: QPushButton(label)
             for name, label in {
@@ -306,23 +339,28 @@ class ComparePanel(QWidget):
             }.items()
         }
         for button in self.buttons.values():
-            button.setObjectName("footerButton")
+            button.setObjectName("docAction")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+            bar.add(button)
         self.buttons["add_files"].clicked.connect(self.pick_and_add)
         self.buttons["add_path"].clicked.connect(self.add_path)
         self.buttons["paste"].clicked.connect(self.paste_text)
         self.buttons["remove"].clicked.connect(self.remove_selected)
         self.buttons["clear"].clicked.connect(self.clear_all)
-        buttons = QGridLayout()
-        buttons.setSpacing(4)
-        for position, button in enumerate(self.buttons.values()):
-            buttons.addWidget(button, position // BUTTON_COLUMNS, position % BUTTON_COLUMNS)
+        return bar
+
+    def _build_body(self) -> QSplitter:
+        """The documents with their buttons on the left, the answer on the right."""
+        self.documents = DocumentList()
+        self.hint = self.documents.hint
+        self.documents.files_dropped.connect(self.add_files)
+        self.documents.itemSelectionChanged.connect(self._sync)
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(self.hint)
+        left_layout.setSpacing(6)
+        left_layout.addWidget(self._build_toolbar())
         left_layout.addWidget(self.documents, 1)
-        left_layout.addLayout(buttons)
 
         self.answer = QTextBrowser()
         self.answer.setOpenLinks(False)  # a citation opens its file here, never navigates
@@ -332,13 +370,24 @@ class ComparePanel(QWidget):
         split.setHandleWidth(10)
         split.addWidget(left)
         split.addWidget(self.answer)
-        split.setSizes([300, 560])
+        split.setSizes(SIDE_SIZES)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 2)
+        self.split = split
         return split
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        """Narrow: documents above the answer. Wide: side by side."""
+        super().resizeEvent(event)
+        stacked = is_stacked(event.size().width())
+        wanted = Qt.Orientation.Vertical if stacked else Qt.Orientation.Horizontal
+        if self.split.orientation() != wanted:
+            self.split.setOrientation(wanted)
+            self.split.setSizes(STACKED_SIZES if stacked else SIDE_SIZES)
 
     def _build_bottom(self) -> QHBoxLayout:
         self.compare_button = QPushButton("Compare")
+        self.compare_button.setObjectName("compareButton")
         self.compare_button.clicked.connect(self.start_compare)
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(self.stop)
@@ -407,15 +456,23 @@ class ComparePanel(QWidget):
     def remove_selected(self) -> None:
         if self._busy:
             return
-        self._controller.remove(
-            [self.documents.row(item) for item in self.documents.selectedItems()]
-        )
+        rows = [self.documents.row(item) for item in self.documents.selectedItems()]
+        if not rows:
+            self._say("select the documents to remove first")
+            return
+        self._controller.remove(rows)
+        self._say(f"removed {_count(len(rows), 'document')}")
         self._changed()
 
     def clear_all(self) -> None:
         if self._busy:
             return
+        count = self.documents.count()
+        if not count:
+            self._say("the list is already empty")
+            return
         self._controller.clear()
+        self._say(f"cleared {_count(count, 'document')}")
         self._changed()
 
     def _changed(self) -> None:
@@ -443,15 +500,16 @@ class ComparePanel(QWidget):
                 tip = f"{row.warning}\n{tip}"
             item.setToolTip(tip)
             self.documents.addItem(item)
-        self.hint.setVisible(self.documents.count() == 0)
+        self.documents.set_flag("empty", self.documents.count() == 0)
         self.footer.setText(self._controller.footer())
 
     def _sync(self) -> None:
         idle = not self._busy
         self.compare_button.setEnabled(idle and self._controller.can_compare)
         self.stop_button.setVisible(self._busy)
-        for name in ("add_files", "add_path", "paste", "clear"):
+        for name in ("add_files", "add_path", "paste"):
             self.buttons[name].setEnabled(idle)
+        self.buttons["clear"].setEnabled(idle and self.documents.count() > 0)
         self.buttons["remove"].setEnabled(idle and bool(self.documents.selectedItems()))
         self.instruction.setReadOnly(self._busy)
         for chip in self.chips:
