@@ -1282,7 +1282,7 @@ wheels = [
 
 [[package]]
 name = "localdoc-finder"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "keyring" },
