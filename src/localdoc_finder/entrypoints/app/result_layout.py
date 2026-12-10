@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from pathlib import PureWindowsPath
 
 HINT_SEPARATOR = " \u203a "  # a single right-pointing angle quote, spaced
-COMPACT_BELOW = 520  # px: a narrower row shows the action buttons as icons only
 _HOME_PARENTS = frozenset({"users"})  # C:\Users\<name>\... is the same prefix for every file
 
 
@@ -33,11 +32,6 @@ def place_line(path: str, project: str) -> str:
     if project and project.lower() not in hint.lower():
         return f"{project}  {hint}" if hint else project
     return hint
-
-
-def compact_actions(row_width: int) -> bool:
-    """True when the row is too narrow for the buttons to carry their labels."""
-    return row_width < COMPACT_BELOW
 
 
 def stack_right(right: int, widths: Sequence[int], gap: int) -> list[int]:

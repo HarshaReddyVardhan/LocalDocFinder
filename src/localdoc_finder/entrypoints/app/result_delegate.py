@@ -33,11 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from localdoc_finder.entrypoints.app.controller import ResultRow
-from localdoc_finder.entrypoints.app.result_layout import (
-    compact_actions,
-    place_line,
-    stack_right,
-)
+from localdoc_finder.entrypoints.app.result_layout import place_line, stack_right
 from localdoc_finder.entrypoints.app.theme import secondary_text
 from localdoc_finder.infrastructure.extractors.image import thumbnail_path
 
@@ -50,15 +46,10 @@ ICON_SIZE = 32
 PADDING = 8
 LINE_GAP = 2
 GAP = 10
-ACTION_HEIGHT = 24  # the two boxed buttons at the right end of the row
-ACTION_PAD = 8  # inside a button, left and right
-ACTION_ICON = 14
-ACTION_ICON_GAP = 5  # between a button's icon and its label
+ACTION_ICON = 18
 ACTION_GAP = 6  # between the two buttons
-ACTION_ICON_ONLY_WIDTH = 30
+ACTION_WIDTH = 34  # icon-only buttons as tall as the row's content
 ACTION_RADIUS = 4.0
-COPY_LABEL = "Copy path"
-REVEAL_LABEL = "Show in folder"
 COPY_TIP = "Copy path (Ctrl+Shift+C)"
 REVEAL_TIP = "Show in folder (Ctrl+Enter)"
 COPY_KIND = "copy"
@@ -208,26 +199,16 @@ class ResultDelegate(QStyledItemDelegate):
 
     @staticmethod
     def action_boxes(item_rect: QRect, row: ResultRow, font: QFont) -> tuple[QRect, QRect]:
-        """The "copy path" and "show in folder" buttons: right end of the row, centred vertically.
+        """The "copy path" and "show in folder" icon buttons: right end, as tall as the row.
 
-        Their width never depends on hover or selection, so the text beside them does not jump.
+        Their size never depends on hover or selection, so the text beside them does not jump.
         Clicks are hit-tested by the view's event filter.
         """
-        metrics = QFontMetrics(font)
-        compact = compact_actions(item_rect.width())
-        widths = [
-            ACTION_ICON_ONLY_WIDTH
-            if compact
-            else 2 * ACTION_PAD + ACTION_ICON + ACTION_ICON_GAP + metrics.horizontalAdvance(label)
-            for label in (COPY_LABEL, REVEAL_LABEL)
-        ]
-        divider = metrics.height() + 2 * LINE_GAP if row.heading else 0
+        divider = QFontMetrics(font).height() + 2 * LINE_GAP if row.heading else 0
         area = item_rect.adjusted(PADDING, PADDING + divider, -PADDING, -PADDING)
-        top = area.top() + (area.height() - ACTION_HEIGHT) // 2
-        lefts = stack_right(area.right() + 1, widths, ACTION_GAP)
+        lefts = stack_right(area.right() + 1, [ACTION_WIDTH, ACTION_WIDTH], ACTION_GAP)
         copy_box, reveal_box = (
-            QRect(left, top, width, ACTION_HEIGHT)
-            for left, width in zip(lefts, widths, strict=True)
+            QRect(left, area.top(), ACTION_WIDTH, area.height()) for left in lefts
         )
         return copy_box, reveal_box
 
@@ -401,31 +382,13 @@ class ResultDelegate(QStyledItemDelegate):
     def _draw_actions(
         self, painter: QPainter, option: QStyleOptionViewItem, row: ResultRow, row_number: int
     ) -> None:
-        """The two boxed buttons; the one under the mouse is outlined harder and tinted."""
-        painter.setFont(option.font)
-        compact = compact_actions(option.rect.width())
+        """The two icon buttons; the one under the mouse is outlined harder and tinted."""
         boxes = self.action_boxes(option.rect, row, option.font)
-        for box, kind, label in zip(
-            boxes, (COPY_KIND, REVEAL_KIND), (COPY_LABEL, REVEAL_LABEL), strict=True
-        ):
-            self._draw_action(
-                painter,
-                option,
-                box,
-                kind,
-                label="" if compact else label,
-                hot=(row_number, kind) == self._hot,
-            )
+        for box, kind in zip(boxes, (COPY_KIND, REVEAL_KIND), strict=True):
+            self._draw_action(painter, option, box, kind, hot=(row_number, kind) == self._hot)
 
     def _draw_action(
-        self,
-        painter: QPainter,
-        option: QStyleOptionViewItem,
-        box: QRect,
-        kind: str,
-        *,
-        label: str,
-        hot: bool,
+        self, painter: QPainter, option: QStyleOptionViewItem, box: QRect, kind: str, *, hot: bool
     ) -> None:
         ink = option.palette.color(option.palette.ColorRole.Text)
         edge, fill = QColor(ink), QColor(ink)
@@ -441,19 +404,9 @@ class ResultDelegate(QStyledItemDelegate):
         painter.restore()
 
         colour = ink if hot else secondary_text(option.palette, PATH_STRENGTH)
-        icon_left = (
-            box.left() + (box.width() - ACTION_ICON) // 2 if not label else box.left() + ACTION_PAD
-        )
-        icon_box = QRect(icon_left, box.center().y() - ACTION_ICON // 2, ACTION_ICON, ACTION_ICON)
+        icon_box = QRect(0, 0, ACTION_ICON, ACTION_ICON)
+        icon_box.moveCenter(box.center())
         if kind == COPY_KIND:
             self._draw_copy_icon(painter, icon_box, colour)
         else:
             self._draw_reveal(painter, icon_box, colour)
-        if label:
-            text_left = icon_box.right() + 1 + ACTION_ICON_GAP
-            painter.setPen(colour)
-            painter.drawText(
-                QRect(text_left, box.top(), box.right() - ACTION_PAD - text_left + 1, box.height()),
-                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                label,
-            )

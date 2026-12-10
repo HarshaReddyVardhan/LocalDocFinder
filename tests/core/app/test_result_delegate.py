@@ -299,13 +299,14 @@ def test_action_boxes_sit_at_the_right_end_centred_and_apart(delegate: ResultDel
     assert ResultDelegate.copy_box(rect, make_row(), font) == copy_box
 
 
-def test_action_boxes_lose_their_labels_on_a_narrow_row(delegate: ResultDelegate) -> None:
+def test_action_boxes_span_the_height_of_the_row_content(delegate: ResultDelegate) -> None:
     from PySide6.QtCore import QRect
 
-    font = QApplication.font()
-    wide = ResultDelegate.action_boxes(QRect(0, 0, 700, 80), make_row(), font)
-    narrow = ResultDelegate.action_boxes(QRect(0, 0, 400, 80), make_row(), font)
-    assert narrow[0].width() < wide[0].width() and narrow[1].width() < wide[1].width()
+    copy_box, reveal_box = ResultDelegate.action_boxes(
+        QRect(0, 0, 700, 80), make_row(), QApplication.font()
+    )
+    assert copy_box.top() == reveal_box.top() == 8
+    assert copy_box.height() == reveal_box.height() == 80 - 2 * 8
 
 
 def test_the_buttons_are_painted_only_on_hover_or_selection(delegate: ResultDelegate) -> None:

@@ -1,7 +1,5 @@
 from localdoc_finder.entrypoints.app.result_layout import (
-    COMPACT_BELOW,
     HINT_SEPARATOR,
-    compact_actions,
     folder_hint,
     place_line,
     stack_right,
@@ -38,11 +36,6 @@ def test_the_project_leads_unless_the_folders_already_name_it() -> None:
     assert place_line(path, "acme") == folder_hint(path)
     assert place_line(r"D:\a.md", "Beta") == "Beta  D:"
     assert place_line("a.md", "Beta") == "Beta"
-
-
-def test_actions_go_icon_only_below_the_threshold() -> None:
-    assert compact_actions(COMPACT_BELOW - 1)
-    assert not compact_actions(COMPACT_BELOW)
 
 
 def test_boxes_stack_from_the_right_edge() -> None:
