@@ -2,7 +2,7 @@
 
 The selected row also shows its snippet. A thin bar under the icon shows the result's relevance;
 less relevant results are drawn greyed, and the first of them carries its row's heading.
-Rows without a ``ResultRow`` (the source list in Ask and Chat mode) fall back to the default
+Rows without a ``ResultRow`` (the source list in Chat mode) fall back to the default
 painting.
 """
 

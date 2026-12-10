@@ -26,7 +26,7 @@ from localdoc_finder.core.model_names import model_family, same_model
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.core.providers.presets import PRESETS
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 APP_DIR_NAME = "LocalDocFinder"  # the Velopack install folder; uninstall deletes all of it
 DATA_DIR_NAME = "LocalDocFinderData"  # a sibling, so uninstalling never takes the index with it
 # Names from before the app was called LocalDoc Finder; their data is moved on first start.
@@ -40,7 +40,7 @@ Migration = Callable[[RawSettings], RawSettings]
 
 def _keep_optional_features_on(raw: RawSettings) -> RawSettings:
     """v1 -> v2: installs from before features were optional got a chat model, so keep them on."""
-    features = dict.fromkeys(FeatureSettings.model_fields, True)
+    features = dict.fromkeys(("ask", "chat"), True)  # the optional features of that time
     return {**raw, "features": {**features, **raw.get("features", {})}}
 
 
@@ -121,6 +121,16 @@ def _provider_without_retired_role(entry: object) -> object:
     return entry
 
 
+def _fold_ask_into_chat(raw: RawSettings) -> RawSettings:
+    """v7 -> v8: Ask is part of Chat. Whoever had either on keeps Chat on; ``ask`` is dropped."""
+    features = raw.get("features")
+    if not isinstance(features, dict) or "ask" not in features:
+        return raw
+    chat = bool(features.get("chat")) or bool(features["ask"])
+    kept = {k: v for k, v in features.items() if k != "ask"}
+    return {**raw, "features": {**kept, "chat": chat}}
+
+
 # Maps "from version" -> function producing the next version's layout.
 MIGRATIONS: dict[int, Migration] = {
     1: _keep_optional_features_on,
@@ -129,6 +139,7 @@ MIGRATIONS: dict[int, Migration] = {
     4: _drop_rank_fusion_keys,
     5: _drop_match,
     6: _drop_match_role,
+    7: _fold_ask_into_chat,
 }
 
 
@@ -581,12 +592,11 @@ class ModelSettings(_Section):
 class FeatureSettings(_Section):
     """The optional features. Search is always on; these need a chat model, so they start off."""
 
-    ask: bool = False  # one-shot answers with citations
-    chat: bool = False  # multi-turn chat about files
+    chat: bool = False  # answers from your files with citations, and chat about pinned files
 
 
 class ChatSettings(_Section):
-    """Chat / Ask / Compare. The chat model is loaded on demand and unloaded afterwards."""
+    """Chat / Compare / ``ldf ask``. The chat model is loaded on demand and unloaded afterwards."""
 
     num_ctx: int = Field(default=8192, gt=0)  # what fits next to the embedder-free VRAM budget
     keep_alive: str = "10m"  # how long the model stays loaded between follow-up questions

@@ -265,7 +265,7 @@ def test_v5_match_settings_are_dropped_silently(tmp_path: Path) -> None:
         "[match]\nrecall_k = 20\nmust_weight = 3.0\n",
     )
     cfg = s.load_settings(path)
-    assert cfg.features.ask
+    assert cfg.features.chat  # Ask was on; it is part of Chat now
     assert not hasattr(cfg, "match")
     assert "match" not in s.FeatureSettings.model_fields
     migrated = s.migrate({"schema_version": 5, "features": {"match": True}, "match": {}})

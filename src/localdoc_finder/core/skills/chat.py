@@ -3,7 +3,9 @@
 Pinned context goes first in every prompt (providers that cache a repeated prompt start then
 charge less for follow-ups). A pasted job description or similar is a *scratch document*: it is
 kept in the chat session row, never written to the search index. With nothing pinned, the chat
-falls back to retrieving context from the index for each message.
+falls back to retrieving context from the index for each message and answers the way Ask does:
+from numbered sources, with checked ``[n]`` citations, and "Not found" without calling the model
+when nothing relevant was found.
 """
 
 import logging
@@ -29,10 +31,13 @@ from localdoc_finder.core.prompt_safety import Fence, fence_for
 from localdoc_finder.core.providers.base import Message
 from localdoc_finder.core.query_text import retrieval_text
 from localdoc_finder.core.rag import (
+    NOT_FOUND,
     SOURCE_COLUMNS,
     Source,
-    format_sources,
+    build_messages,
+    cited_sources,
     is_code_heavy,
+    sources_footer,
     sources_for,
     unpacked_sources,
 )
@@ -106,6 +111,16 @@ class ChatTurn:
     notice: str = ""  # the cloud failed and the local model answered
     ranked: int = 0  # passages the cloud model was asked to rate before answering
     used: int = 0  # passages the answer was written from
+    sources: list[Source] = field(default_factory=list)  # retrieved for this turn (none if pinned)
+    cited: list[Source] = field(default_factory=list)
+    invalid_citations: set[int] = field(default_factory=set)
+    not_found: bool = False
+
+    def footer(self) -> str:
+        """The sources a retrieved answer cited, as Ask lists them; ``""`` for pinned chats."""
+        if not self.sources or self.not_found:
+            return ""
+        return sources_footer(self.cited, self.invalid_citations, self.sources)
 
     def notes(self) -> list[str]:
         """Parenthesised notes for after the reply."""
@@ -129,6 +144,8 @@ class PreparedTurn:
     role: str = ROLE_CHAT
     ranked: int = 0
     used: int = 0
+    sources: list[Source] = field(default_factory=list)  # the numbered passages being sent
+    retrieved: bool = False  # nothing pinned: the context was found in the index
     # A cloud rerank that waits for the user's yes: ``messages`` then hold every passage the
     # preview shows, and the send reranks first and narrows them (``ChatSkill._finish_rerank``).
     rerank: "_Rerank | None" = None
@@ -146,6 +163,11 @@ class _TurnContext:
     sources: list[Source]
     ranked: int = 0
     rerank: RerankPlan | None = None  # waits for the user's consent; ``sources`` are a superset
+
+    @property
+    def retrieved(self) -> bool:
+        """Nothing is pinned: the reply is written from passages found in the index."""
+        return not self.docs and not self.scratch.strip()
 
 
 @dataclass(frozen=True)
@@ -205,7 +227,10 @@ def trim_history(history: list[ChatMessage], budget_tokens: int) -> list[Message
 class ChatSkill(Skill):
     name = "chat"
     title = "Chat"
-    description = "Chat about pinned documents or pasted text; follow-ups keep the context."
+    description = (
+        "Chat with your files: answers from the index with citations, or about pinned documents "
+        "or pasted text; follow-ups keep the context."
+    )
     Input = ChatInput
     roles = (ROLE_CHAT, ROLE_CODE_CHAT)
     ui_hint = UI_PANEL
@@ -264,7 +289,8 @@ class ChatSkill(Skill):
         context = self._context(session_id, message)
         role = self.role_for(context)
         cloud = self._gateway.will_use_cloud(role) if target is None else not target.local
-        return self._prompt(session_id, message, context, cloud)
+        messages, cut, _ = self._prompt(session_id, message, context, cloud)
+        return messages, cut
 
     def _context(self, session_id: int, message: str) -> "_TurnContext":
         """What the reply is about: the pinned documents, else passages found for the message."""
@@ -286,7 +312,8 @@ class ChatSkill(Skill):
 
     def _prompt(
         self, session_id: int, message: str, context: "_TurnContext", cloud: bool
-    ) -> tuple[list[Message], list[str]]:
+    ) -> tuple[list[Message], list[str], list[Source]]:
+        """The messages, the pinned titles that were cut, and the numbered sources sent."""
         cfg = self.ctx.settings.chat
         docs, scratch, sources = context.docs, context.scratch, context.sources
         privacy = privacy_of(self.ctx)
@@ -299,16 +326,14 @@ class ChatSkill(Skill):
                     "switch to the local model or unpin it"
                 )
             sources = _renumbered([s for s in sources if not privacy.is_never_send(s.path)])
-        fence = fence_for(*(d.text for d in docs), scratch, *(s.text for s in sources))
-        if docs or scratch.strip():
-            block, cut = _pinned_block(docs, scratch, cfg.context_token_budget, fence, message)
-        else:
-            block, cut = format_sources(sources, fence), []
-        system = SYSTEM_PROMPT
-        if block:
-            system += f"\n\n{fence.rule}\n\nDocuments:\n\n{block}"
         history = trim_history(self.ctx.state.messages(session_id), cfg.history_token_budget)
-        return [Message("system", system), *history, Message("user", message)], cut
+        if context.retrieved:  # Ask's prompt: numbered sources and the citation rules
+            system_message, question = build_messages(message, sources)
+            return [system_message, *history, question], [], sources
+        fence = fence_for(*(d.text for d in docs), scratch)
+        block, cut = _pinned_block(docs, scratch, cfg.context_token_budget, fence, message)
+        system = f"{SYSTEM_PROMPT}\n\n{fence.rule}\n\nDocuments:\n\n{block}"
+        return [Message("system", system), *history, Message("user", message)], cut, []
 
     def _retrieved_context(self, message: str, session_id: int) -> _TurnContext:
         ctx = self.ctx
@@ -351,7 +376,7 @@ class ChatSkill(Skill):
         role = self.role_for(context)
         target = self._target(role)
         cloud = self._gateway.will_use_cloud(role) if target is None else not target.local
-        messages, cut = self._prompt(session_id, params.message, context, cloud)
+        messages, cut, sources = self._prompt(session_id, params.message, context, cloud)
         pending = _Rerank(context.rerank, context) if context.rerank else None
         return PreparedTurn(
             session_id,
@@ -362,6 +387,8 @@ class ChatSkill(Skill):
             role,
             ranked=context.ranked,
             used=len(context.sources),
+            sources=sources,
+            retrieved=context.retrieved,
             rerank=pending,
         )
 
@@ -395,7 +422,7 @@ class ChatSkill(Skill):
         outcome = run_cloud_rerank(self.ctx, pending.plan)
         sources = sources_for(outcome.candidates, self.ctx.settings.chat)
         context = replace(pending.context, sources=sources, rerank=None)
-        prepared.messages, prepared.cut = self._prompt(
+        prepared.messages, prepared.cut, prepared.sources = self._prompt(
             prepared.session_id, prepared.user_text, context, True
         )
         prepared.ranked, prepared.used = outcome.ranked, len(sources)
@@ -403,7 +430,12 @@ class ChatSkill(Skill):
     def _generate(self, turn: ChatTurn, prepared: "PreparedTurn", keep: bool) -> Iterator[str]:
         self._finish_rerank(prepared)
         turn.truncated, turn.ranked, turn.used = prepared.cut, prepared.ranked, prepared.used
-        user_text = prepared.user_text
+        turn.sources = prepared.sources
+        if prepared.retrieved and not prepared.sources:  # as in Ask: no model call, no cost
+            turn.reply, turn.not_found = NOT_FOUND, True
+            self._keep(turn, prepared.user_text)
+            yield NOT_FOUND
+            return
         stream = self._gateway.stream(
             prepared.messages, prepared.role, session=keep, target=prepared.target
         )
@@ -417,11 +449,19 @@ class ChatSkill(Skill):
                     yield chunk.text
         finally:
             turn.reply = "".join(parts).strip()
+            if turn.sources:
+                turn.not_found = turn.reply.startswith(NOT_FOUND)
+                turn.cited, turn.invalid_citations = cited_sources(turn.reply, turn.sources)
             if turn.reply:  # a cut-off reply is still kept so the conversation stays coherent
-                state = self.ctx.state
-                state.add_message(turn.session_id, "user", user_text)
-                state.add_message(turn.session_id, "assistant", turn.reply)
-                hooks.emit(hooks.Answered("chat", user_text, turn.reply))
+                self._keep(turn, prepared.user_text)
+
+    def _keep(self, turn: ChatTurn, user_text: str) -> None:
+        """Store the exchange in the session and tell the hooks."""
+        state = self.ctx.state
+        state.add_message(turn.session_id, "user", user_text)
+        state.add_message(turn.session_id, "assistant", turn.reply)
+        cited = tuple(dict.fromkeys(source.path for source in turn.cited))
+        hooks.emit(hooks.Answered("chat", user_text, turn.reply, cited))
 
     def recent_sessions(self, limit: int = _RECENT_SESSIONS) -> list[SessionSummary]:
         """The newest conversations first, with how many messages each holds."""
@@ -438,7 +478,7 @@ class ChatSkill(Skill):
             return
         turn, deltas = self.turn(params)
         yield from deltas
-        yield "\n\n" + " ".join([*turn.notes(), f"[session {turn.session_id}]"])
+        yield turn.footer() + "\n\n" + " ".join([*turn.notes(), f"[session {turn.session_id}]"])
 
     def run(self, params: SkillInput) -> ChatTurn | list[SessionSummary]:
         assert isinstance(params, ChatInput)

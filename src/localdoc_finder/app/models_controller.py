@@ -141,7 +141,7 @@ class ModelsController:
         return format_health(self.health())
 
     def missing_chat_model(self) -> StarterPick | None:
-        """The chat model Ask and Chat need, if none is installed and one fits."""
+        """The chat model Chat needs, if none is installed and one fits."""
         report = self.report()
         if report.resolutions[ROLE_CHAT].model is not None:
             return None

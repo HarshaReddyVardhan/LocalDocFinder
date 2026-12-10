@@ -223,9 +223,9 @@ class ModelsPage(QWizardPage):
         for name, box in self.features.items():
             box.setChecked(name in initial_features)
         self.features_note = _label(
-            "Search is always included. Ask and Chat answer with a chat model, which is "
-            "a larger download, so it is only fetched if you pick one of them. You can turn "
-            "them on later in Settings."
+            "Search is always included. Chat answers with a chat model, which is "
+            "a larger download, so it is only fetched if you pick it. You can turn it on "
+            "later in Settings."
         )
         self.chat_label = QLabel("Chat model (answers questions)")
         self.extras = {

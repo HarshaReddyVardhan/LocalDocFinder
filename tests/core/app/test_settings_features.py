@@ -72,8 +72,8 @@ def test_switching_a_feature_on_offers_the_missing_chat_model(
     tab = FeaturesTab(controller, models)
     messages: list[str] = []
     tab.message.connect(messages.append)
-    tab.boxes["ask"].click()
-    assert enabled_features(controller.settings()) == {"ask"}
+    tab.boxes["chat"].click()
+    assert enabled_features(controller.settings()) == {"chat"}
     wait_for(qapp, lambda: not tab.download_row.isHidden())
     assert "qwen3.5:9b" in tab.model_note.text()
     assert "6.0 GB" in tab.model_note.text()
@@ -113,7 +113,7 @@ def test_a_failed_download_can_be_retried(
     tab = FeaturesTab(controller, models)
     messages: list[str] = []
     tab.message.connect(messages.append)
-    tab.boxes["ask"].click()
+    tab.boxes["chat"].click()
     wait_for(qapp, lambda: not tab.download_row.isHidden())
     tab.download.click()
     wait_for(qapp, lambda: "network down" in messages)

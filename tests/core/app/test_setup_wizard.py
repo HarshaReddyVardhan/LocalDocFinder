@@ -228,7 +228,7 @@ def test_models_page_defaults_to_search_only(qapp: QApplication, harness: Harnes
     assert page.chat.isHidden()
     assert page.choices() == SetupChoices("qwen3-embedding:0.6b", None, (), ())
     assert "To download: 640 MB" in page.disk.text()
-    page.features["ask"].setChecked(True)  # the chat model is offered once a feature needs it
+    page.features["chat"].setChecked(True)  # the chat model is offered once a feature needs it
     assert not page.chat.isHidden()
     assert page.choices().chat == "qwen3.5:9b"
     assert "To download: 6740 MB" in page.disk.text()
@@ -245,7 +245,7 @@ def test_search_only_wizard_downloads_just_the_embedder(
         wizard.next()
     wait_for(qapp, wizard.speed.isComplete)
     assert harness.host.pulled == ["qwen3-embedding:0.6b"]
-    assert harness.saved()["features"] == {"ask": False, "chat": False}
+    assert harness.saved()["features"] == {"chat": False}
 
 
 def test_models_page_lists_every_catalog_model_and_flags_misfits(

@@ -27,7 +27,7 @@ LocalDoc Finder is a Windows desktop app that indexes a user's files into a loca
 | --- | --- |
 | Desktop UI | PySide6 (Qt 6): tray app, hotkey popup, Settings window, setup wizard |
 | Index | LanceDB (vectors and full text), SQLite (work queue, manifest, metadata) |
-| Models | Ollama: an embedding model for search, an optional chat model for Ask, Chat and Compare |
+| Models | Ollama: an embedding model for search, an optional chat model for Chat and Compare (and `ldf ask`) |
 | Extraction | PyMuPDF, python-docx, python-pptx, tree-sitter, a built-in RTF reader, Windows OCR (`Windows.Media.Ocr`) |
 | Packaging | PyInstaller (one-folder build) and Velopack (installer, delta updates) |
 | Tooling | uv, ruff, mypy (strict), pytest, pre-commit, GitHub Actions |
@@ -53,7 +53,7 @@ cd LocalDocFinder
 uv sync                                  # creates .venv from uv.lock (runtime + dev groups)
 .venv\Scripts\pre-commit install
 ollama pull qwen3-embedding:0.6b         # search model (required for indexing and search)
-ollama pull llama3.2                     # chat model, only for Ask, Chat and Compare
+ollama pull llama3.2                     # chat model, only for Chat, Compare and ldf ask
 .venv\Scripts\ldf doctor                 # checks Python, Ollama, models, OCR, extractors, settings
 ```
 
@@ -93,7 +93,7 @@ What you get:
 
 - **Tray icon** (magnifier on a blue tile). Left-click opens the popup. The right-click menu has Search, Settings, Run setup again, Restart to update and Quit.
 - **Ctrl+Alt+Space** opens the popup from anywhere. If another app owns that key, the tray tooltip says the hotkey is unavailable; change it in Settings.
-- **Popup keys:** type to search. Enter opens the file, Ctrl+Enter reveals it in Explorer, Shift+Enter opens it in VS Code, Tab switches mode, Esc hides it.
+- **Popup keys:** type to search. Enter opens the file, Ctrl+Enter reveals it in Explorer, Shift+Enter opens it in VS Code, Tab switches mode (Search, Chat, Compare), a leading `?` asks the text in Chat, Esc hides it.
 - **Settings window:** General (folders and file types, hotkey, theme), Indexing (progress, pause and resume), Features, Models & Health, Cloud & Privacy, Updates, Advanced (generated from the settings schema) and About.
 - **First launch** runs the setup wizard automatically when no completed setup is recorded in the data folder.
 
@@ -113,7 +113,7 @@ What you get:
 claude mcp add localdoc-finder -- D:\Projects\LocalDocFinder\.venv\Scripts\ldf.exe mcp
 ```
 
-`ldf mcp` serves read-only `search` and `ask` tools over stdio. Results are treated as outbound: secrets are left out, government and financial IDs are masked, and `ask` only uses local models.
+`ldf mcp` serves read-only `search` and `ask` tools over stdio (`ask` only when the Chat feature is on). Results are treated as outbound: secrets are left out, government and financial IDs are masked, and `ask` only uses local models.
 
 ### 4.5 Tips for a smooth dev loop
 
@@ -161,7 +161,7 @@ src/localdoc_finder/
   app/             PySide6: popup, Settings window, setup wizard, update scheduler
   core/            all logic; no UI imports
     extractors/    one module per format, registered with @register_extractor
-    skills/        search, ask, chat, compare (registered with @register)
+    skills/        search, ask, chat, compare (registered with @register; ask is CLI/MCP only)
     doctypes/ sources/ providers/ privacy/ models/ setup/ store/
     settings.py scope.py file_kinds.py power.py secrets.py rag.py retrieval.py rerank.py hooks.py ...
 tests/             mirrors the package; shared fixtures in tests/core/conftest.py and fakes.py
@@ -199,7 +199,7 @@ Scope is decided in `core/scope.py` (`ScopePolicy.is_valid_file`), cheapest chec
 
 The catalog lives in `core/models/models_catalog.toml`.
 
-**Reranking** (`core/rerank.py`, off by default): with `search.rerank = true` and a model for the `reranker` role (`llama3.2` first), a local yes/no judge re-reads the top `rerank_top_n` hybrid candidates and its score is blended (`rerank_blend`) into Ask and Chat ranking, and into Search only when `search.rerank_search` is also on (one LLM call per candidate, so not for type-as-you-go). It runs before any chat model loads, frees its model afterwards, and never goes to a cloud provider.
+**Reranking** (`core/rerank.py`, off by default): with `search.rerank = true` and a model for the `reranker` role (`llama3.2` first), a local yes/no judge re-reads the top `rerank_top_n` hybrid candidates and its score is blended (`rerank_blend`) into Ask and Chat ranking (`ldf ask`, MCP `ask`, Chat with nothing pinned), and into Search only when `search.rerank_search` is also on (one LLM call per candidate, so not for type-as-you-go). It runs before any chat model loads, frees its model afterwards, and never goes to a cloud provider.
 
 **Cloud reranking** (`core/cloud_rerank.py`, on by default via `search.cloud_rerank`, independent of `search.rerank`): when an Ask or Chat request will be answered by the cloud model (`LlmGateway.will_use_cloud`), the cloud model first rates the top passages 0-10 in one JSON request (fenced, each passage cut to 1200 characters, through `CloudChatProvider` so masking, budget and spend tracking apply) and the ratings go through the same blend. Never-send files are not put in the request, a missing consent never prompts: in the GUI the rerank is planned instead (`RerankPlan`; the consent preview lists every passage it will send plus one line saying the cloud model ranks them first), runs once the user agrees on exactly those passages, and the answer uses only previewed passages (the note after it reads "N passages ranked, M used"; with session consent or `--cloud-ok` it runs while preparing), any failure keeps the retrieval order, and Search never uses it. The model is the provider's `reranker` model if set, else its chat model.
 
@@ -258,7 +258,7 @@ CI (`.github/workflows/ci.yml`) runs the same checks plus `pip-audit` on every p
 
 **A new file format:** add `src/localdoc_finder/core/extractors/<format>.py` with an `Extractor` subclass decorated with `@register_extractor`. Add the extension to the right kind in `ScopeSettings.kind_exts` and to the routing set (`doc_exts`, `text_exts` or `image_exts`), then add tests under `tests/core/extractors/`.
 
-**A new skill:** add `src/localdoc_finder/core/skills/<name>.py` deriving from the skill base, with a pydantic `Input`, a `name` and a `description`, decorated with `@register`. It appears in `ldf <name>` automatically. Depend on the `ChatProvider` and `EmbedProvider` protocols, never on `ollama` or `openai` directly. Test it with `FakeEmbedder` and `skill_ctx`.
+**A new skill:** add `src/localdoc_finder/core/skills/<name>.py` deriving from the skill base, with a pydantic `Input`, a `name` and a `description`, decorated with `@register`. It appears in `ldf <name>` automatically, and a panel skill with a text input also gets a window mode (set `window_mode = False` when an existing mode covers it, as Chat covers `ask`: with nothing pinned it answers from the index with Ask's numbered sources, checked `[n]` citations and the "Not found" answer that skips the model). Depend on the `ChatProvider` and `EmbedProvider` protocols, never on `ollama` or `openai` directly. Test it with `FakeEmbedder` and `skill_ctx`.
 
 Document types, model providers and sources follow the same pattern.
 

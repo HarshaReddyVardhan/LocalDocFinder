@@ -3,6 +3,9 @@
 Flow: hybrid retrieval (about 20 chunks) -> merge neighbours and group by file -> pack about
 5k tokens -> the LLM answers only from those sources. A question with no hits is answered
 "Not found" without calling the model at all.
+
+This is the one-shot form for ``ldf ask`` and the MCP ``ask`` tool. The window has no Ask mode:
+Chat with nothing pinned answers the same way, with follow-ups.
 """
 
 from collections.abc import Callable, Iterator
@@ -27,8 +30,8 @@ from localdoc_finder.core.rag import (
     Source,
     build_messages,
     cited_sources,
-    format_citations,
     is_code_heavy,
+    sources_footer,
     sources_for,
     unpacked_sources,
 )
@@ -166,17 +169,7 @@ class AskRun:
             withheld = f"\n({result.notice})" + withheld
         if result.not_found:
             return withheld
-        if result.cited:
-            note = ""
-            if result.invalid_citations:
-                numbers = ", ".join(f"[{n}]" for n in sorted(result.invalid_citations))
-                note = f"\n(ignored citations to sources that do not exist: {numbers})"
-            return "\n\nSources:\n" + format_citations(result.cited) + note + withheld
-        return (
-            "\n\n(The answer cited no sources; treat it with caution.)\nSearched:\n"
-            + format_citations(result.sources[:5])
-            + withheld
-        )
+        return sources_footer(result.cited, result.invalid_citations, result.sources) + withheld
 
 
 @register_skill("ask")
@@ -188,6 +181,7 @@ class AskSkill(Skill):
     roles = (ROLE_CHAT, ROLE_CODE_CHAT)
     ui_hint = UI_PANEL
     cli_positional = "question"
+    window_mode = False  # the window's Chat answers like this when nothing is pinned
 
     def prepare(
         self,

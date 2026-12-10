@@ -41,20 +41,14 @@ class CloudAssistant(FakeAssistant):
         self.calls.append(("needs_consent", None))
         return self.consent_needed
 
-    def cloud_preview_ask(self, question: str, *, escalate: bool = True) -> CloudPreview | None:
-        self.calls.append(
-            ("preview_ask", question) if escalate else ("preview_ask_routed", question)
-        )
-        if self.preview_error:
-            raise self.preview_error
-        return self.preview
-
     def cloud_preview_chat(
         self, message: str, state: ChatState, *, escalate: bool = True
     ) -> CloudPreview | None:
         self.calls.append(
             ("preview_chat", message) if escalate else ("preview_chat_routed", message)
         )
+        if self.preview_error:
+            raise self.preview_error
         return self.preview
 
     def escalated(self, events: Iterator[Event], remember: bool = False) -> Iterator[Event]:
@@ -62,18 +56,10 @@ class CloudAssistant(FakeAssistant):
         self.remembered.append(remember)
         yield from events
 
-    def ask_escalated(self, question: str, remember: bool = False) -> Iterator[Event]:
-        yield from self.escalated(self.ask(question), remember)
-
     def chat_escalated(
         self, message: str, state: ChatState, remember: bool = False
     ) -> Iterator[Event]:
         yield from self.escalated(self.chat(message, state), remember)
-
-    def ask_routed(self, question: str, remember: bool = False) -> Iterator[Event]:
-        self.calls.append(("ask_routed", question))
-        self.remembered.append(remember)
-        yield from self.events
 
     def chat_routed(
         self, message: str, state: ChatState, remember: bool = False
@@ -113,27 +99,24 @@ def parts(
 
 
 def ask(window: SearchWindow, text: str = "how do retries work") -> None:
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     window.input.setText(text)
     window.submit()
 
 
-def test_the_button_only_appears_in_ask_and_chat_when_a_cloud_is_configured(
+def test_the_button_only_appears_in_chat_when_a_cloud_is_configured(
     qapp: QApplication, parts: tuple[SearchWindow, CloudAssistant, list[CloudPreview]]
 ) -> None:
     window, assistant, _ = parts
     window.show()
     assert not window.cloud_button.isVisible()  # search mode
-    window.set_mode(Mode.ASK)
-    wait_for(qapp, window.cloud_button.isVisible)  # found out in the background
-    assert window.cloud_button.isVisible()
     window.set_mode(Mode.CHAT)
-    wait_for(qapp, window.cloud_button.isVisible)
+    wait_for(qapp, window.cloud_button.isVisible)  # found out in the background
     assert window.cloud_button.isVisible()
     window.set_mode(Mode.SEARCH)
     assert not window.cloud_button.isVisible()
     assistant.available = False
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     wait_for(qapp, lambda: False, timeout=0.3)
     assert not window.cloud_button.isVisible()
 
@@ -147,7 +130,7 @@ def test_a_failing_availability_check_just_hides_the_button(
         raise RuntimeError("no index yet")
 
     monkeypatch.setattr(assistant, "cloud_available", boom)
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     assert not window.cloud_button.isVisible()
 
 
@@ -162,7 +145,7 @@ def test_answer_better_shows_the_preview_and_asks_the_cloud_after_consent(
     assert shown == [PREVIEW]
     wait_for(qapp, lambda: assistant.escalations == 1)
     assert assistant.escalations == 1
-    assert ("preview_ask", "how do retries work") in assistant.calls
+    assert ("preview_chat", "how do retries work") in assistant.calls
     assert (
         "asking OpenRouter / vendor/chat" in window.status.text() or window.status.text() == "done"
     )
@@ -217,7 +200,7 @@ def test_answer_better_needs_a_previous_question_and_the_right_mode(
 ) -> None:
     window, assistant, _ = parts
     window.answer_better()  # search mode, nothing asked
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     window.answer_better()  # nothing asked yet
     assert assistant.escalations == 0
     assert not any(kind.startswith("preview") for kind, _ in assistant.calls)
@@ -242,13 +225,13 @@ def test_the_preview_is_built_off_the_ui_thread(
 
     window, assistant, _ = parts
     threads: list[str] = []
-    original = assistant.cloud_preview_ask
+    original = assistant.cloud_preview_chat
 
-    def spy(question: str, **kwargs: bool) -> CloudPreview | None:
+    def spy(question: str, state: ChatState, **kwargs: bool) -> CloudPreview | None:
         threads.append(threading.current_thread().name)
-        return original(question, **kwargs)
+        return original(question, state, **kwargs)
 
-    assistant.cloud_preview_ask = spy  # type: ignore[method-assign]
+    assistant.cloud_preview_chat = spy  # type: ignore[method-assign]
     ask(window)
     wait_for(qapp, lambda: window.status.text() == "done")
     window.answer_better()
@@ -269,15 +252,15 @@ def test_a_request_routed_to_the_cloud_is_previewed_and_sent_after_consent(
 ) -> None:
     window, assistant, shown = parts
     assistant.consent_needed = True
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     wait_ready(qapp, window)
     window.input.setText("what changed")
     window.submit()
-    wait_for(qapp, lambda: ("ask_routed", "what changed") in assistant.calls)
+    wait_for(qapp, lambda: ("chat_routed", "what changed") in assistant.calls)
     assert shown == [PREVIEW]
-    assert ("preview_ask_routed", "what changed") in assistant.calls  # not an escalated preview
+    assert ("preview_chat_routed", "what changed") in assistant.calls  # not an escalated preview
     assert assistant.escalations == 0  # the route stays a routed one
-    assert not any(kind == "ask" for kind, _ in assistant.calls)  # not the plain local path
+    assert not any(kind == "chat" for kind, _ in assistant.calls)  # not the plain local path
     assert assistant.remembered == [False]
 
 
@@ -301,13 +284,13 @@ def test_declining_a_routed_request_sends_nothing(
     window, assistant, _ = parts
     assistant.consent_needed = True
     window.cloud_confirm = lambda _preview: CloudAnswer(False)
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     wait_ready(qapp, window)
     window.input.setText("what changed")
     window.submit()
     wait_for(qapp, lambda: window.status.text() == "cancelled: nothing was sent")
     assert window.status.text() == "cancelled: nothing was sent"
-    assert not any(kind in ("ask", "ask_routed") for kind, _ in assistant.calls)
+    assert not any(kind in ("chat", "chat_routed") for kind, _ in assistant.calls)
     assert assistant.escalations == 0
 
 
@@ -317,7 +300,7 @@ def test_dont_ask_again_is_passed_on_with_the_request(
     window, assistant, _ = parts
     assistant.consent_needed = True
     window.cloud_confirm = lambda _preview: CloudAnswer(True, remember=True)
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     wait_ready(qapp, window)
     window.input.setText("what changed")
     window.submit()
@@ -341,14 +324,14 @@ def test_no_dialog_when_the_request_needs_no_consent(
     qapp: QApplication, parts: tuple[SearchWindow, CloudAssistant, list[CloudPreview]]
 ) -> None:
     window, assistant, shown = parts
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     wait_ready(qapp, window)
     window.input.setText("what changed")
     window.submit()
     wait_for(qapp, lambda: window.status.text() == "done")
     assert shown == []
     assert ("needs_consent", None) in assistant.calls
-    assert ("ask", "what changed") in assistant.calls
+    assert ("chat", ("what changed", None, [], "")) in assistant.calls
 
 
 def test_a_newer_question_cancels_the_pending_routed_preview(
@@ -356,7 +339,7 @@ def test_a_newer_question_cancels_the_pending_routed_preview(
 ) -> None:
     window, assistant, shown = parts
     assistant.consent_needed = True
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     wait_ready(qapp, window)
     window._generation += 1  # the user asked something else meanwhile
     window._on_consent_checked(window._generation - 1, True)
@@ -403,7 +386,7 @@ def test_the_model_button_shows_with_the_cloud_button_and_names_the_destination(
     window, _, _ = parts
     window.show()
     assert not window.model_button.isVisible()  # search mode
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     wait_for(qapp, window.model_button.isVisible)
     assert window.model_button.isVisible()
     assert "OpenRouter / vendor/chat" in window.cloud_button.toolTip()
@@ -416,7 +399,7 @@ def test_without_a_switcher_there_is_no_model_button(
 ) -> None:
     window, _, _ = parts
     window.show()
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     wait_for(qapp, window.cloud_button.isVisible)
     assert window.cloud_button.isVisible()
     assert not window.model_button.isVisible()

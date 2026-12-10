@@ -98,7 +98,7 @@ def test_a_swap_explains_itself_and_what_would_help() -> None:
     )
     assert plan.advice() == (
         "Pick a chat model under 4.1 GB to keep both loaded.",
-        "Send Ask & Chat to a cloud provider: the embedder then stays loaded.",
+        "Send Chat to a cloud provider: the embedder then stays loaded.",
         "Or embed searches on the CPU, so the chat model keeps the GPU.",
     )
 

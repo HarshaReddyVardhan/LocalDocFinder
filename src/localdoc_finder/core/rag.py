@@ -288,3 +288,17 @@ def cited_sources(answer: str, sources: Sequence[Source]) -> tuple[list[Source],
 
 def format_citations(cited: Sequence[Source]) -> str:
     return "\n".join(f"[{s.n}] {s.reference()}" for s in cited)
+
+
+def sources_footer(cited: Sequence[Source], invalid: set[int], searched: Sequence[Source]) -> str:
+    """Text after an answer: the sources it cited, or a caution and what was searched."""
+    if cited:
+        note = ""
+        if invalid:
+            numbers = ", ".join(f"[{n}]" for n in sorted(invalid))
+            note = f"\n(ignored citations to sources that do not exist: {numbers})"
+        return "\n\nSources:\n" + format_citations(cited) + note
+    return (
+        "\n\n(The answer cited no sources; treat it with caution.)\nSearched:\n"
+        + format_citations(searched[:5])
+    )

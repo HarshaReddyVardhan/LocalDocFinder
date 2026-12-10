@@ -125,7 +125,7 @@ class TestRendering:
         assert widget.roles.rowCount() == 6
         chat_row = role_row(widget, "chat")
         assert widget.roles.item(chat_row, ROLE_COLUMN).text() == "Answers"
-        assert "Ask" in widget.roles.item(chat_row, ROLE_COLUMN).toolTip()  # where it is used
+        assert "Chat" in widget.roles.item(chat_row, ROLE_COLUMN).toolTip()  # where it is used
         # The model shows once, in the choice itself, instead of in a column of its own.
         assert choice(widget, "chat").currentText() == "Automatic (qwen3.5:9b)"
         assert widget.roles.item(chat_row, NOTE_COLUMN).text() == "best fit for this PC"
@@ -376,7 +376,7 @@ def test_models_live_in_settings_not_in_the_popup(qapp: QApplication, tmp_path: 
         FakeAssistant(),  # type: ignore[arg-type]
     )
     assert "models" not in {mode.value for mode in Mode}
-    assert window.available_modes() == [Mode.SEARCH, Mode.ASK, Mode.CHAT]
+    assert window.available_modes() == [Mode.SEARCH, Mode.CHAT]
 
 
 def test_the_mouse_wheel_never_changes_a_role_choice(

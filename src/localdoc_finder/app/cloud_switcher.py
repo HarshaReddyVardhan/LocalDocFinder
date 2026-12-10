@@ -2,7 +2,7 @@
 
 Qt-free, so the choices are testable. A choice is the local model, or a model of a provider that
 has a key: the provider's current chat model and the models the user starred. Picking a cloud
-model sends Ask and Chat to it; picking the local model brings them back to this PC.
+model sends Chat to it; picking the local model brings it back to this PC.
 """
 
 from dataclasses import dataclass
@@ -16,7 +16,7 @@ class CloudChoice:
     provider: str
     provider_label: str
     model: str
-    current: bool = False  # where Ask and Chat go right now
+    current: bool = False  # where Chat goes right now
     local: bool = False  # the local model, not a provider's
 
     @property
@@ -55,7 +55,7 @@ class CloudSwitcher:
         return [local, *choices]
 
     def choose(self, choice: CloudChoice) -> None:
-        """Send Ask and Chat to ``choice``: the local model, or that cloud model (made the active
+        """Send Chat to ``choice``: the local model, or that cloud model (made the active
         provider's chat model). The consent preview still runs before anything is sent."""
         if choice.local:
             self._controller.set_cloud_routing(ROLE_CHAT, "local")
