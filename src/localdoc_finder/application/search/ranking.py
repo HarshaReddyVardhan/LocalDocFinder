@@ -23,7 +23,10 @@ from localdoc_finder.application.settings import SearchSettings
 from localdoc_finder.domain.ranking.search_columns import name_words
 
 _MIN_TERM_CHARS = 3
-_PLURAL_MIN_CHARS = 4  # "logs" ~ "log" is too loose; "payments" ~ "payment" is not
+# The singular must have at least this many letters for "x" and "xs" to count as one word:
+# "logs" ~ "log" is too loose; "payments" ~ "payment" is not. Search ranking and the SQL LIKE
+# fragment (``skills/search.py``) share it so both agree on what a plural is.
+PLURAL_MIN_CHARS = 4
 # Function words, prepositions included: they say nothing about what a query is looking for.
 STOP_WORDS = frozenset({
     "a", "about", "above", "across", "after", "against", "all", "along", "among", "an", "and",
@@ -68,7 +71,7 @@ def _same_word(first: str, second: str) -> bool:
     if first == second:
         return True
     shortest = min(len(first), len(second))
-    return shortest >= _PLURAL_MIN_CHARS and first.removesuffix("s") == second.removesuffix("s")
+    return shortest >= PLURAL_MIN_CHARS and first.removesuffix("s") == second.removesuffix("s")
 
 
 @dataclass(frozen=True)

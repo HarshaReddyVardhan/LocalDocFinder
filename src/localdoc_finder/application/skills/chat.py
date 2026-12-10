@@ -19,8 +19,7 @@ from pydantic import Field, model_validator
 from localdoc_finder.application.documents import DocumentError, DocumentLoader, LoadedDocument
 from localdoc_finder.application.llm.cloud_rerank import (
     RerankPlan,
-    cloud_rerank_outcome,
-    plan_cloud_rerank,
+    prepare_for_cloud,
     ranking_note,
     run_cloud_rerank,
 )
@@ -36,7 +35,7 @@ from localdoc_finder.application.llm.rag import (
     Source,
     build_messages,
     cited_sources,
-    is_code_heavy,
+    role_for_sources,
     sources_footer,
     sources_for,
     unpacked_sources,
@@ -46,7 +45,7 @@ from localdoc_finder.application.ports.store import CHUNKS, ChatMessage
 from localdoc_finder.application.search.query_text import retrieval_text
 from localdoc_finder.application.search.rerank import rerank_for
 from localdoc_finder.application.search.retrieval import hybrid_candidates
-from localdoc_finder.application.skills.ask import gateway_of, privacy_of
+from localdoc_finder.application.skills.ask import gateway_of
 from localdoc_finder.application.skills.base import (
     UI_PANEL,
     Skill,
@@ -54,6 +53,7 @@ from localdoc_finder.application.skills.base import (
     SkillInput,
     register_skill,
 )
+from localdoc_finder.application.skills.never_send import is_never_send, privacy_of
 from localdoc_finder.domain import hooks
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.domain.prompts.prompt_safety import Fence, fence_for
@@ -312,7 +312,7 @@ class ChatSkill(Skill):
             code_exts = self.ctx.settings.scope.code_exts
             code = sum(Path(d.path).suffix.lower() in code_exts for d in context.docs)
             return ROLE_CODE_CHAT if code * 2 > len(context.docs) else ROLE_CHAT
-        return ROLE_CODE_CHAT if is_code_heavy(context.sources) else ROLE_CHAT
+        return role_for_sources(context.sources, code_routing=True)
 
     def _prompt(
         self, session_id: int, message: str, context: "_TurnContext", cloud: bool
@@ -320,16 +320,15 @@ class ChatSkill(Skill):
         """The messages, the pinned titles that were cut, and the numbered sources sent."""
         cfg = self.ctx.settings.chat
         docs, scratch, sources = context.docs, context.scratch, context.sources
-        privacy = privacy_of(self.ctx)
-        if cloud and privacy is not None:
-            private = [d.path for d in docs if privacy.is_never_send(d.path, d.doc_type or None)]
+        if cloud and privacy_of(self.ctx) is not None:
+            private = [d.path for d in docs if is_never_send(self.ctx, d.path, d.doc_type or None)]
             if private:
                 names = ", ".join(Path(p).name for p in private)
                 raise ChatBlockedError(
                     f"{names} is private and cannot be sent to a cloud model; "
                     "switch to the local model or unpin it"
                 )
-            sources = _renumbered([s for s in sources if not privacy.is_never_send(s.path)])
+            sources = _renumbered([s for s in sources if not is_never_send(self.ctx, s.path)])
         history = trim_history(self.ctx.state.messages(session_id), cfg.history_token_budget)
         if context.retrieved:  # Ask's prompt: numbered sources and the citation rules
             system_message, question = build_messages(message, sources)
@@ -360,17 +359,15 @@ class ChatSkill(Skill):
         sources = sources_for(candidates, cfg)
         # Which model answers depends on what was found (code-heavy goes to ``code_chat``), so
         # ask the route of the role these passages would get before sending any of them out.
-        role = ROLE_CODE_CHAT if cfg.code_routing and is_code_heavy(sources) else ROLE_CHAT
+        role = role_for_sources(sources, code_routing=cfg.code_routing)
         if not self._gateway.will_use_cloud(role):
             return _TurnContext([], "", sources)
-        privacy = privacy_of(ctx)
-        if privacy is not None:
-            candidates = [c for c in candidates if not privacy.is_never_send(c.row["path"])]
-        plan = plan_cloud_rerank(ctx, text, candidates)
-        if plan is not None:  # waits for the user's yes: the preview shows every passage
-            return _TurnContext([], "", unpacked_sources(plan.passages), rerank=plan)
-        outcome = cloud_rerank_outcome(ctx, text, candidates)
-        return _TurnContext([], "", sources_for(outcome.candidates, cfg), outcome.ranked)
+        prepared = prepare_for_cloud(ctx, text, candidates)
+        if prepared.plan is not None:  # waits for the user's yes: the preview shows every passage
+            return _TurnContext(
+                [], "", unpacked_sources(prepared.plan.passages), rerank=prepared.plan
+            )
+        return _TurnContext([], "", sources_for(prepared.candidates, cfg), prepared.ranked)
 
     # ------------------------------------------------------------------ turns
     def prepare_turn(self, params: ChatInput) -> "PreparedTurn":

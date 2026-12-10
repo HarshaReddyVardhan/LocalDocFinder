@@ -15,12 +15,11 @@ from pathlib import Path
 
 from localdoc_finder.application.scope import is_reparse_point
 from localdoc_finder.application.settings import ScopeSettings
-from localdoc_finder.domain.scope.protection import SystemProtection
+from localdoc_finder.domain.scope.paths import dir_prefix, path_key
+from localdoc_finder.domain.scope.protection import PROFILES_DIR_NAME, SystemProtection
 from localdoc_finder.infrastructure.windows.drives import fixed_drives
 
 logger = logging.getLogger(__name__)
-
-_PROFILES_DIR = "users"
 
 
 def _top_level_dirs(drive_root: str) -> list[str]:
@@ -43,7 +42,7 @@ def expand_system_drive(
     for folder in list_dirs(drive_root):
         name = Path(folder).name.lower()
         if (
-            name == _PROFILES_DIR
+            name == PROFILES_DIR_NAME
             or name in scope.blocked_dirs
             or name.startswith((".", "$"))
             or protection.is_protected(folder)
@@ -79,10 +78,10 @@ def resolve_roots(
 
 def _without_nested(roots: list[str]) -> tuple[str, ...]:
     """Drop duplicates and folders that lie inside another root (they would be scanned twice)."""
-    keyed = {os.path.normcase(os.path.normpath(root)): root for root in roots}
+    keyed = {path_key(root): root for root in roots}
     kept = [
         original
         for key, original in keyed.items()
-        if not any(key.startswith(other.rstrip(os.sep) + os.sep) for other in keyed if other != key)
+        if not any(key.startswith(dir_prefix(other)) for other in keyed if other != key)
     ]
     return tuple(kept)

@@ -9,14 +9,12 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
+from localdoc_finder.domain.scope.paths import dir_prefix, is_under, path_key
+
 # A directory with one of these names is skipped wherever it is, on any drive.
 PROTECTED_NAMES = frozenset({"$recycle.bin", "system volume information", "windows.old"})
 _ENV_DIRS = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData")
-_PROFILES_DIR = "users"
-
-
-def _key(path: str | Path) -> str:
-    return os.path.normcase(os.path.normpath(str(path)))
+PROFILES_DIR_NAME = "users"  # lower case: compared with case-folded names
 
 
 class SystemProtection:
@@ -24,22 +22,22 @@ class SystemProtection:
 
     def __init__(self, environ: Mapping[str, str] | None = None, home: Path | None = None) -> None:
         env = os.environ if environ is None else environ
-        self._dirs = tuple(_key(env[name]) for name in _ENV_DIRS if env.get(name))
+        self._dirs = tuple(path_key(env[name]) for name in _ENV_DIRS if env.get(name))
         self.system_drive = (env.get("SystemDrive") or "C:").rstrip(r"\/").lower()
-        self._home = _key(home if home is not None else Path.home())
-        self._profiles = _key(self.system_drive + os.sep + _PROFILES_DIR)
+        self._home = path_key(home if home is not None else Path.home())
+        self._profiles = path_key(self.system_drive + os.sep + PROFILES_DIR_NAME)
 
     def reason(self, path: str | Path) -> str | None:
         """Why ``path`` is never indexed, or ``None`` if it may be."""
-        candidate = _key(path)
+        candidate = path_key(path)
         parts = set(Path(candidate).parts)
         if parts & PROTECTED_NAMES:
             return "a recycle bin or system restore folder"
         for directory in self._dirs:
-            if candidate == directory or candidate.startswith(directory + os.sep):
+            if is_under(candidate, directory):
                 return "a Windows or program folder"
-        if candidate.startswith(self._profiles + os.sep):
-            if candidate == self._home or candidate.startswith(self._home + os.sep):
+        if candidate.startswith(dir_prefix(self._profiles)):
+            if is_under(candidate, self._home):
                 return None
             return "another user's profile"
         return None
@@ -48,4 +46,4 @@ class SystemProtection:
         return self.reason(path) is not None
 
     def is_system_drive_root(self, path: str | Path) -> bool:
-        return _key(path).rstrip(r"\/") == self.system_drive
+        return path_key(path).rstrip(r"\/") == self.system_drive

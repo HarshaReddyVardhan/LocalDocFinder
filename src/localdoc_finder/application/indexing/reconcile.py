@@ -13,6 +13,7 @@ from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.projects import Projects
 from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.sources import ContentSource, content_sources
+from localdoc_finder.domain.scope.paths import dir_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -84,11 +85,7 @@ def _queue_orphans(
     A folder removed from the settings (or a file type no longer wanted) must stop showing up in
     search; only a full scan may decide this, as a scan of one folder says nothing of the rest.
     """
-    prefixes = tuple(
-        os.path.normcase(os.path.normpath(root)).rstrip("\\/") + os.sep
-        for source in sources
-        for root in source.roots
-    )
+    prefixes = tuple(dir_prefix(root) for source in sources for root in source.roots)
     orphans = [
         (path, "delete", _DELETE_PRIORITY)
         for path in manifest
@@ -135,10 +132,7 @@ def _queue_deletes(
     seen: set[str],
 ) -> int:
     """Queue deletes for the source's indexed files that are gone or no longer in scope."""
-    prefixes = tuple(
-        os.path.normcase(os.path.normpath(r)).rstrip("\\/") + os.sep
-        for r in (scan_roots or [str(r) for r in source.roots])
-    )
+    prefixes = tuple(dir_prefix(r) for r in (scan_roots or [str(r) for r in source.roots]))
     gone = [
         (path, "delete", _DELETE_PRIORITY)
         for path in manifest

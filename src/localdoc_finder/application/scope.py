@@ -20,6 +20,7 @@ from pathlib import Path
 
 from localdoc_finder.application.settings import ScopeSettings
 from localdoc_finder.domain.file_kinds import FileKind
+from localdoc_finder.domain.scope.paths import path_key
 from localdoc_finder.domain.scope.protection import SystemProtection
 
 logger = logging.getLogger(__name__)
@@ -64,7 +65,7 @@ def glob_to_regex(pattern: str) -> re.Pattern[str]:
 
 
 def _normalised(path: str | Path) -> str:
-    return os.path.normcase(os.path.normpath(Path(path).absolute()))
+    return path_key(Path(path).absolute())
 
 
 def _lower_parts(path: str | Path) -> tuple[str, ...]:

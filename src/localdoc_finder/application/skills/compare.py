@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from localdoc_finder.application.documents import DocumentError, DocumentLoader
 from localdoc_finder.application.llm.gateway import ChatTarget, LlmGateway
 from localdoc_finder.application.ports.providers import Message
-from localdoc_finder.application.skills.ask import gateway_of, privacy_of
+from localdoc_finder.application.skills.ask import gateway_of
 from localdoc_finder.application.skills.base import (
     UI_PANEL,
     Skill,
@@ -31,6 +31,7 @@ from localdoc_finder.application.skills.base import (
     SkillInput,
     register_skill,
 )
+from localdoc_finder.application.skills.never_send import is_never_send
 from localdoc_finder.domain import hooks
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
@@ -415,8 +416,7 @@ class CompareSkill(Skill):
         if source.path is None:
             return SourceInfo()
         problem = self._loader.refusal(source.path) or ""
-        privacy = privacy_of(self.ctx)
-        never_send = privacy is not None and privacy.is_never_send(source.path)
+        never_send = is_never_send(self.ctx, source.path)
         return SourceInfo(problem, never_send)
 
     def _load(self, sources: list[CompareSource], labels: list[str]) -> list[_Source]:
@@ -440,13 +440,10 @@ class CompareSkill(Skill):
         return loaded
 
     def _refuse_private(self, sources: list[CompareSource]) -> None:
-        privacy = privacy_of(self.ctx)
-        if privacy is None:
-            return
         private = [
             Path(s.path).name
             for s in sources
-            if s.path is not None and privacy.is_never_send(s.path)
+            if s.path is not None and is_never_send(self.ctx, s.path)
         ]
         if private:
             names = ", ".join(private)

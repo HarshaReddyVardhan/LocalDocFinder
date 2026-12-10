@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from localdoc_finder.application.extraction.base import ExtractError, ExtractorSet
+from localdoc_finder.application.extraction.text import document_text, document_title
 from localdoc_finder.application.ports.store import DOCUMENTS, VectorStore, sql_quote
 from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.domain.errors import LdfError
@@ -103,6 +104,5 @@ class DocumentLoader:
             chunks = self._extractors().extract(target)
         except ExtractError as exc:
             raise DocumentError(f"cannot read {target.name}: {exc}") from exc
-        text = "\n".join(c.text for c in chunks if c.kind != "outline")
-        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-        return LoadedDocument(str(target), first[:120] or target.name, text, doc_type, False)
+        text = document_text(chunks)
+        return LoadedDocument(str(target), document_title(text, target), text, doc_type, False)

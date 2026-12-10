@@ -10,6 +10,7 @@ from localdoc_finder.application.extraction.base import KIND_OUTLINE
 from localdoc_finder.application.ports.providers import Message
 from localdoc_finder.application.search.retrieval import Candidate
 from localdoc_finder.application.settings import ChatSettings
+from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.domain.prompts.prompt_safety import Fence, fence_for
 from localdoc_finder.domain.prompts.tokens import estimate_tokens, fit_to_budget
 
@@ -230,6 +231,11 @@ def unpacked_sources(candidates: Sequence[Candidate]) -> list[Source]:
 
 def is_code_heavy(sources: Sequence[Source]) -> bool:
     return bool(sources) and sum(s.kind in CODE_KINDS for s in sources) * 2 > len(sources)
+
+
+def role_for_sources(sources: Sequence[Source], *, code_routing: bool) -> str:
+    """``code_chat`` for code-heavy context when routing is on, else ``chat``."""
+    return ROLE_CODE_CHAT if code_routing and is_code_heavy(sources) else ROLE_CHAT
 
 
 def format_sources(sources: Sequence[Source], fence: Fence) -> str:

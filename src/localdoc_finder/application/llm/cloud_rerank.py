@@ -31,10 +31,10 @@ from localdoc_finder.application.llm.gateway import (
     LlmGateway,
 )
 from localdoc_finder.application.ports.providers import InvalidJsonError, Message, ProviderError
-from localdoc_finder.application.privacy.policy import PrivacyFilter
 from localdoc_finder.application.search.rerank import rerank_with
 from localdoc_finder.application.search.retrieval import Candidate
 from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.application.skills.never_send import is_never_send, without_never_send
 from localdoc_finder.domain.models.catalog import ROLE_RERANKER
 from localdoc_finder.domain.prompts.prompt_safety import fence_for
 
@@ -168,8 +168,7 @@ def ranking_note(ranked: int, used: int) -> str:
 
 
 def _is_private(ctx: SkillContext, candidate: Candidate) -> bool:
-    privacy = ctx.extras.get("privacy")
-    return isinstance(privacy, PrivacyFilter) and privacy.is_never_send(str(candidate.row["path"]))
+    return is_never_send(ctx, str(candidate.row["path"]))
 
 
 def plan_cloud_rerank(
@@ -230,3 +229,32 @@ def cloud_rerank_outcome(
 def cloud_rerank_for(ctx: SkillContext, query: str, candidates: list[Candidate]) -> list[Candidate]:
     """``cloud_rerank_outcome`` without the count."""
     return cloud_rerank_outcome(ctx, query, candidates).candidates
+
+
+@dataclass(frozen=True)
+class CloudCandidates:
+    """Candidates readied for a cloud request: what may be sent, and what the rerank decided."""
+
+    candidates: list[Candidate]  # never-send files removed, reordered when a rerank ran
+    withheld: int = 0  # distinct never-send files kept out
+    plan: RerankPlan | None = None  # a rerank still waiting for the user's yes
+    ranked: int = 0  # passages the cloud model rated (0: none were sent)
+
+
+def prepare_for_cloud(
+    ctx: SkillContext, query: str, candidates: list[Candidate], *, rerank: bool = True
+) -> CloudCandidates:
+    """Drop never-send files, then plan or run the cloud rerank, in that order.
+
+    ``rerank=False`` is for a request that goes out through another route (an outbound-only
+    check): the privacy filter applies, the rerank does not. With a plan, ``candidates`` keeps the
+    retrieval order: the consent preview and the later rerank use ``plan.passages``.
+    """
+    kept, withheld = without_never_send(ctx, candidates)
+    if not rerank:
+        return CloudCandidates(kept, withheld)
+    plan = plan_cloud_rerank(ctx, query, kept)
+    if plan is not None:  # waits for the user's yes: the preview shows every passage
+        return CloudCandidates(kept, withheld, plan)
+    outcome = cloud_rerank_outcome(ctx, query, kept)
+    return CloudCandidates(outcome.candidates, withheld, ranked=outcome.ranked)

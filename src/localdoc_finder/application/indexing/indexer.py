@@ -18,6 +18,7 @@ import xxhash
 
 from localdoc_finder.application.doctypes.base import DocInfo, DocTypeClassifierSet
 from localdoc_finder.application.extraction.base import Chunk, ExtractError, ExtractorSet
+from localdoc_finder.application.extraction.text import document_text, document_title
 from localdoc_finder.application.extraction.thumbnails import remove_thumbnail
 from localdoc_finder.application.ports.providers import EmbedKind
 from localdoc_finder.application.ports.store import (
@@ -42,7 +43,6 @@ SHARING_VIOLATIONS = frozenset({32, 33})  # Windows sharing and lock violations:
 LOCKED_RETRY_SECONDS = 300.0  # same back-off as a failed attempt, without counting one
 
 _HASH_BLOCK = 1 << 20
-_TITLE_CHARS = 120
 _DOC_SCAN_LIMIT = 100_000
 _WITHHELD_SALT = "withheld"  # keeps a never-send chunk's hash apart from the same text elsewhere
 _NOT_STORED = frozenset({"embed_text", "withheld"})  # chunk-meta keys that are not columns
@@ -60,12 +60,6 @@ class BatchEmbedder(Protocol):
         cpu: bool = False,
         stop_check: Callable[[], bool] | None = None,
     ) -> np.ndarray: ...
-
-
-def _title_of(text: str, path: Path) -> str:
-    """A document's title: its first non-blank line, else the file name."""
-    first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-    return first_line[:_TITLE_CHARS] or path.name
 
 
 def file_hash(path: str | Path) -> str:
@@ -144,8 +138,8 @@ class Indexer:
         the document type the rules alone give it."""
         if self.withhold is None:
             return False
-        text = "\n".join(c.text for c in chunks if c.kind != "outline")
-        info = DocInfo(Path(path), _title_of(text, Path(path)), text)
+        text = document_text(chunks)
+        info = DocInfo(Path(path), document_title(text, Path(path)), text)
         return self.withhold(path, self.classifier.classify(info).doc_type)
 
     def _metas(
@@ -237,7 +231,7 @@ class Indexer:
             self.stats.withheld += 1
             logger.info("not sent to the cloud embedder (never-send rules): %s", path)
         prepared.metas = self._metas(prepared, chunks, withheld)
-        prepared.doc_text = "\n".join(c.text for c in chunks if c.kind != "outline")
+        prepared.doc_text = document_text(chunks)
         return prepared
 
     # ------------------------------------------------------------------ batches
@@ -377,7 +371,7 @@ class Indexer:
         doc_vector = mean / norm if norm else mean
         text = item.doc_text
         path = Path(item.path)
-        title = _title_of(text, path)
+        title = document_title(text, path)
         kind = self.classifier.classify(DocInfo(path, title, text, doc_vector))
         if kind.doc_type in self.settings.doctypes.versioned_types:
             self.versioned_changed = True  # version groups must be recomputed after this run

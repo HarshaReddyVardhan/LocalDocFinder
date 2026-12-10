@@ -21,6 +21,7 @@ from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.ports.store import CHUNKS, Row, sql_quote
 from localdoc_finder.application.search.query_text import is_identifier_query
 from localdoc_finder.application.search.ranking import (
+    PLURAL_MIN_CHARS,
     FileEvidence,
     Ranked,
     name_match,
@@ -53,7 +54,6 @@ _COLUMNS = [
 ]  # fmt: skip
 _SNIPPET_CHARS = 260
 _FILTER_ONLY_FANOUT = 4
-_PLURAL_LIKE_MIN_CHARS = 4
 _FULL_RELEVANCE = 100  # a filter-only listing: every row matches the filters exactly
 
 
@@ -161,7 +161,7 @@ class SearchInput(SkillInput):
 
 def _like_term(term: str) -> str:
     """A ``LIKE`` fragment that also finds the singular: ``payments`` -> ``payment``."""
-    return term.removesuffix("s") if len(term) > _PLURAL_LIKE_MIN_CHARS else term
+    return term.removesuffix("s") if len(term) > PLURAL_MIN_CHARS else term
 
 
 def _to_result(row: Row, ranked: Ranked | None = None, extra_hits: int = 0) -> SearchResult:

@@ -15,8 +15,7 @@ from pydantic import Field
 
 from localdoc_finder.application.llm.cloud_rerank import (
     RerankPlan,
-    cloud_rerank_outcome,
-    plan_cloud_rerank,
+    prepare_for_cloud,
     ranking_note,
     run_cloud_rerank,
 )
@@ -32,15 +31,14 @@ from localdoc_finder.application.llm.rag import (
     Source,
     build_messages,
     cited_sources,
-    is_code_heavy,
+    role_for_sources,
     sources_footer,
     sources_for,
     unpacked_sources,
 )
 from localdoc_finder.application.ports.store import CHUNKS
-from localdoc_finder.application.privacy.policy import PrivacyFilter
 from localdoc_finder.application.search.rerank import rerank_for
-from localdoc_finder.application.search.retrieval import Candidate, hybrid_candidates
+from localdoc_finder.application.search.retrieval import hybrid_candidates
 from localdoc_finder.application.skills.base import (
     UI_PANEL,
     Skill,
@@ -51,11 +49,6 @@ from localdoc_finder.application.skills.base import (
 from localdoc_finder.application.skills.search import parse_query
 from localdoc_finder.domain import hooks
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
-
-
-def privacy_of(ctx: SkillContext) -> PrivacyFilter | None:
-    privacy = ctx.extras.get("privacy")
-    return privacy if isinstance(privacy, PrivacyFilter) else None
 
 
 def gateway_of(ctx: SkillContext) -> LlmGateway:
@@ -221,24 +214,22 @@ class AskSkill(Skill):
         # Before any chat model loads. This is the local reranker: the cloud sees nothing here.
         candidates = rerank_for(ctx, parsed.text or question, candidates)
         sources = sources_for(candidates, chat_cfg)
-        role = self._role(sources)
+        code_routing = chat_cfg.code_routing
+        role = role_for_sources(sources, code_routing=code_routing)
         # The privacy rule follows the role that will really answer: code-heavy context goes to
         # ``code_chat``, which can be routed to the cloud while ``chat`` stays local.
         withheld, ranked = 0, 0
         plan: RerankPlan | None = None
         cloud = gateway.will_use_cloud(role)
         if outbound or cloud:
-            candidates, withheld = self._without_private(candidates)
-            if cloud:  # the cloud model that will answer first picks the passages that answer
-                plan = plan_cloud_rerank(ctx, parsed.text or question, candidates)
+            # With the cloud answering, its model first picks the passages that answer.
+            prepared = prepare_for_cloud(ctx, parsed.text or question, candidates, rerank=cloud)
+            withheld, plan, ranked = prepared.withheld, prepared.plan, prepared.ranked
             if plan is not None:  # waits for the user's yes: the preview shows every passage
                 sources = unpacked_sources(plan.passages)
             else:
-                if cloud:
-                    outcome = cloud_rerank_outcome(ctx, parsed.text or question, candidates)
-                    candidates, ranked = outcome.candidates, outcome.ranked
-                sources = sources_for(candidates, chat_cfg)
-            role = self._role(sources)
+                sources = sources_for(prepared.candidates, chat_cfg)
+            role = role_for_sources(sources, code_routing=code_routing)
         target = _resolved_target(gateway, role)  # decided once; the send must not re-route
         return AskRun(
             gateway,
@@ -258,19 +249,6 @@ class AskSkill(Skill):
             return sources_for(outcome.candidates, self.ctx.settings.chat), outcome.ranked
 
         return finish
-
-    def _role(self, sources: list[Source]) -> str:
-        code = self.ctx.settings.chat.code_routing and is_code_heavy(sources)
-        return ROLE_CODE_CHAT if code else ROLE_CHAT
-
-    def _without_private(self, candidates: list[Candidate]) -> tuple[list[Candidate], int]:
-        """Cloud requests never include files under the never-send rules."""
-        privacy = privacy_of(self.ctx)
-        if privacy is None:
-            return candidates, 0
-        kept = [c for c in candidates if not privacy.is_never_send(c.row["path"])]
-        blocked = {c.row["path"] for c in candidates} - {c.row["path"] for c in kept}
-        return kept, len(blocked)
 
     def stream(self, params: SkillInput) -> Iterator[str]:
         assert isinstance(params, AskInput)

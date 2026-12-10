@@ -12,7 +12,7 @@ from localdoc_finder.application.llm.cloud import CloudContext
 from localdoc_finder.application.llm.gateway import ChatBlockedError, LlmGateway, NoChatModelError
 from localdoc_finder.application.llm.rag import Source
 from localdoc_finder.application.ports.providers import Message, ProviderError
-from localdoc_finder.application.skills.ask import gateway_of, privacy_of
+from localdoc_finder.application.skills.ask import gateway_of
 from localdoc_finder.application.skills.base import SkillContext, create_skill
 from localdoc_finder.application.skills.chat import (
     ChatInput,
@@ -29,6 +29,7 @@ from localdoc_finder.application.skills.compare import (
     Progress,
     SourceInfo,
 )
+from localdoc_finder.application.skills.never_send import privacy_of
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.domain.registry import RegistryError
 
