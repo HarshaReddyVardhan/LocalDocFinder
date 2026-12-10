@@ -15,6 +15,7 @@ from localdoc_finder.core.setup.ollama_install import (
 )
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.infrastructure.settings_io import FileSettingsWriter
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 
@@ -149,6 +150,7 @@ class Harness:
             hardware=hardware,
             state=self.state,
             settings_path=self.settings_path,
+            settings_writer=FileSettingsWriter(),
             data_dir=self.tmp_path / "data",
             current_embed=current_embed,
             bench_chat=self.bench(BenchKind.CHAT),

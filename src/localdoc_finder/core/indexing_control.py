@@ -14,12 +14,6 @@ from pathlib import Path
 from typing import Protocol
 
 from localdoc_finder.application.ports.store import INDEXING_PAUSED_KEY, StateStore
-from localdoc_finder.infrastructure.store.lance import reset_index
-from localdoc_finder.infrastructure.windows.process import (
-    clear_stop_request,
-    request_stop,
-    single_instance,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +26,16 @@ class Launcher(Protocol):
     """Starts a worker; ``now`` skips the idle wait and debounce."""
 
     def start(self, reconcile: bool, now: bool = False) -> object: ...
+
+
+class WorkerProcess(Protocol):
+    """The indexing worker as a process: is it running, and can it be asked to stop."""
+
+    def is_running(self) -> bool: ...
+
+    def request_stop(self) -> None: ...
+
+    def clear_stop_request(self) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -84,20 +88,24 @@ class IndexingControl:
         launcher: Launcher,
         on_ac_power: Callable[[], bool],
         require_ac_power: bool = True,
+        *,
+        worker: WorkerProcess,
+        reset_index: Callable[[Path, StateStore], None],
     ) -> None:
         self._state = state
         self._data_dir = data_dir
         self._launcher = launcher
         self._on_ac = on_ac_power
         self._require_ac = require_ac_power
+        self._worker = worker
+        self._reset_index = reset_index
 
     def is_paused(self) -> bool:
         return self._state.get_meta(INDEXING_PAUSED_KEY) == "1"
 
     def is_running(self) -> bool:
         """A worker holds its lock while it runs; try to take it to find out."""
-        with single_instance(WORKER_LOCK, self._data_dir) as acquired:
-            return not acquired
+        return self._worker.is_running()
 
     def status(self) -> IndexingStatus:
         return IndexingStatus(
@@ -133,16 +141,16 @@ class IndexingControl:
         time nothing is deleted. The files on disk are never touched.
         """
         if self.is_running():
-            request_stop(self._data_dir)
+            self._worker.request_stop()
             deadline = time.monotonic() + wait_seconds
             try:
                 while self.is_running() and time.monotonic() < deadline:
                     time.sleep(_POLL_SECONDS)
             finally:
-                clear_stop_request(self._data_dir)
+                self._worker.clear_stop_request()
             if self.is_running():
                 return StartResult(False, "Indexing did not stop in time; try again in a moment.")
-        reset_index(self._data_dir, self._state)
+        self._reset_index(self._data_dir, self._state)
         logger.info("index deleted by the user; rebuilding from scratch")
         self._state.delete_meta(INDEXING_PAUSED_KEY)
         if self._require_ac and not self._on_ac():

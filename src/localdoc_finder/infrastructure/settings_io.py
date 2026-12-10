@@ -73,6 +73,16 @@ def set_settings(path: Path, changes: Sequence[tuple[Sequence[str], object]]) ->
         _write_atomic(path, _validated(data, path))
 
 
+class FileSettingsWriter:
+    """The ``SettingsWriter`` port over ``settings.toml`` (a locked, atomic read-modify-write)."""
+
+    def set_setting(self, path: Path, keys: Sequence[str], value: object) -> None:
+        set_setting(path, keys, value)
+
+    def set_settings(self, path: Path, changes: Sequence[tuple[Sequence[str], object]]) -> None:
+        set_settings(path, changes)
+
+
 @contextmanager
 def _locked(path: Path) -> Iterator[None]:
     """Hold an exclusive cross-process lock on ``<path>.lock`` for the whole change."""

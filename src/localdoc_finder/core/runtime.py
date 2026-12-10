@@ -46,6 +46,7 @@ from localdoc_finder.domain.models.residency import PlacementChoice
 from localdoc_finder.domain.registry import Registry
 from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStore, KeyStoreError
 from localdoc_finder.infrastructure.store.lance import LanceStore
+from localdoc_finder.infrastructure.windows.hardware import on_ac_power, probe_hardware
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +237,7 @@ def build_model_registry(
         load_catalog(settings.storage.data_dir),
         [provider],
         state,
+        hardware_probe=probe_hardware,
         overrides=settings.models.overrides,
         pinned_embed=settings.embedding.model,
         embed_provider=settings.embedding.provider,
@@ -317,7 +319,7 @@ def build_skill_context(
     on the local machine (used by front-ends whose caller is not the user, such as MCP).
     """
     provider = build_provider(settings)
-    power = PowerGate(settings.power)
+    power = PowerGate(settings.power, probe=on_ac_power)
     power.update()
     registry = build_model_registry(settings, state, provider)
     gateway = LlmGateway(

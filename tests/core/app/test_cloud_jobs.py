@@ -63,9 +63,9 @@ def ctx(skill_ctx: SkillContext, env: Env) -> SkillContext:
 def models(
     chat: Chat, ctx: SkillContext, env: Env, monkeypatch: pytest.MonkeyPatch, changes: list[int]
 ) -> ModelsController:
-    monkeypatch.setattr("localdoc_finder.core.models.registry.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.core.health.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.core.health.probe_load", lambda: Load(10.0, 20))
+    monkeypatch.setattr("localdoc_finder.core.runtime.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_load", lambda: Load(10.0, 20))
     chat.gateway._registry._probe = lambda: GPU
     return ModelsController(lambda: ctx, env.data_dir / "settings.toml", lambda: changes.append(1))
 

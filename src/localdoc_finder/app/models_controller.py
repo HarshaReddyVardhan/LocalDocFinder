@@ -19,7 +19,12 @@ from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED
 from localdoc_finder.domain.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.domain.models.starter import StarterPick, pick_starter
-from localdoc_finder.infrastructure.settings_io import load_settings, set_setting
+from localdoc_finder.infrastructure.settings_io import (
+    FileSettingsWriter,
+    load_settings,
+    set_setting,
+)
+from localdoc_finder.infrastructure.windows.hardware import probe_hardware, probe_load
 
 
 @dataclass(frozen=True)
@@ -76,6 +81,7 @@ class ModelsController:
                 ctx.state,
                 self._settings_path,
                 ctx.state.manifest_count,
+                settings_writer=FileSettingsWriter(),
                 cloud_providers=self._cloud_provider_names,
             )
             self._context = ctx
@@ -134,6 +140,8 @@ class ModelsController:
             ctx.store,
             self.registry,
             provider.loaded_models,
+            hardware=probe_hardware(),
+            load=probe_load(),
             budget_usd=ctx.settings.cloud.monthly_budget_usd,
         )
 

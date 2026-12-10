@@ -9,14 +9,13 @@ import logging
 from collections.abc import Callable, Collection
 from pathlib import Path
 
-from localdoc_finder.application.ports.providers import PullProgress
+from localdoc_finder.application.ports.providers import LocalModelServer, PullProgress
+from localdoc_finder.application.ports.settings import SettingsWriter
 from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY, StateStore
 from localdoc_finder.application.settings import embedding_identity
 from localdoc_finder.core.models.registry import ModelRegistry, ReindexNotice
-from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_EMBED, ROLES
-from localdoc_finder.infrastructure.settings_io import set_setting, set_settings
 
 logger = logging.getLogger(__name__)
 
@@ -31,17 +30,19 @@ class ModelManager:
     def __init__(
         self,
         registry: ModelRegistry,
-        provider: OllamaProvider,
+        provider: LocalModelServer,
         state: StateStore,
         settings_path: Path,
         indexed_files: Callable[[], int] = lambda: 0,
         *,
+        settings_writer: SettingsWriter,
         cloud_providers: Callable[[], Collection[str]] = lambda: (),
     ) -> None:
         self._registry = registry
         self._provider = provider
         self._state = state
         self._settings_path = settings_path
+        self._writer = settings_writer
         self._indexed_files = indexed_files
         self._cloud_providers = cloud_providers  # keys of ``cloud.providers`` that may embed
 
@@ -64,7 +65,7 @@ class ModelManager:
             raise ModelChangeError("change the embedder with change_embedder (it needs a re-index)")
         if model and not self._registry.suits(role, model):
             raise ModelChangeError(f"{model} cannot serve {role}")
-        set_setting(self._settings_path, ["models", "overrides", role], model)
+        self._writer.set_setting(self._settings_path, ["models", "overrides", role], model)
         self._registry.set_override(role, model)
 
     def drop_unsuitable_overrides(self) -> list[str]:
@@ -78,7 +79,7 @@ class ModelManager:
         ]
         for role in dropped:
             logger.info("dropped unsuitable override", extra={"role": role})
-            set_setting(self._settings_path, ["models", "overrides", role], None)
+            self._writer.set_setting(self._settings_path, ["models", "overrides", role], None)
             self._registry.set_override(role, None)
         return dropped
 
@@ -113,7 +114,7 @@ class ModelManager:
             raise ModelChangeError(notice.message + " Confirm to continue.")
         # The provider still holds the old model; left loaded it sits beside the new one in VRAM.
         self._provider.unload_embedder()
-        set_settings(  # one atomic write: model and provider are only valid together
+        self._writer.set_settings(  # one atomic write: model and provider are only valid together
             self._settings_path,
             [(["embedding", "model"], new_model), (["embedding", "provider"], provider)],
         )

@@ -2,9 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core.indexing_control import IndexingControl, IndexingStatus
+from localdoc_finder.core.indexing_control import WORKER_LOCK, IndexingControl, IndexingStatus
+from localdoc_finder.infrastructure.store.lance import reset_index
 from localdoc_finder.infrastructure.store.sqlite import StateDb
-from localdoc_finder.infrastructure.windows.process import single_instance
+from localdoc_finder.infrastructure.windows.process import WorkerProcessControl, single_instance
 
 
 class FakeLauncher:
@@ -23,7 +24,14 @@ def state(tmp_path: Path) -> StateDb:
 
 
 def control(state: StateDb, tmp_path: Path, launcher: FakeLauncher, on_ac: bool = True):  # type: ignore[no-untyped-def]
-    return IndexingControl(state, tmp_path, launcher, lambda: on_ac)
+    return IndexingControl(
+        state,
+        tmp_path,
+        launcher,
+        lambda: on_ac,
+        worker=WorkerProcessControl(WORKER_LOCK, tmp_path),
+        reset_index=reset_index,
+    )
 
 
 def test_start_runs_now_with_a_scan_and_clears_a_pause(state: StateDb, tmp_path: Path) -> None:

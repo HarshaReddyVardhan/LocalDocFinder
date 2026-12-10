@@ -12,6 +12,7 @@ from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.infrastructure.settings_io import FileSettingsWriter
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
@@ -34,7 +35,12 @@ class World:
         )
         self.registry.refresh()
         self.manager = ModelManager(
-            self.registry, self.provider, self.state, self.path, indexed_files=lambda: 1200
+            self.registry,
+            self.provider,
+            self.state,
+            self.path,
+            indexed_files=lambda: 1200,
+            settings_writer=FileSettingsWriter(),
         )
 
     def settings(self) -> dict[str, object]:

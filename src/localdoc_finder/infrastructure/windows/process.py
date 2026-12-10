@@ -78,6 +78,25 @@ def clear_stop_request(data_dir: Path) -> None:
     (Path(data_dir) / STOP_REQUEST_FILENAME).unlink(missing_ok=True)
 
 
+class WorkerProcessControl:
+    """Tells whether the worker runs (it holds a lock) and asks it to stop, for one data folder."""
+
+    def __init__(self, lock_name: str, data_dir: Path) -> None:
+        self._lock_name = lock_name
+        self._data_dir = data_dir
+
+    def is_running(self) -> bool:
+        """Try to take the worker's lock: if that fails, a worker holds it."""
+        with single_instance(self._lock_name, self._data_dir) as acquired:
+            return not acquired
+
+    def request_stop(self) -> None:
+        request_stop(self._data_dir)
+
+    def clear_stop_request(self) -> None:
+        clear_stop_request(self._data_dir)
+
+
 def stop_requested(data_dir: Path, now: float | None = None) -> bool:
     try:
         modified = (Path(data_dir) / STOP_REQUEST_FILENAME).stat().st_mtime

@@ -15,6 +15,7 @@ from typing import Protocol
 
 from localdoc_finder.application.features import FEATURES
 from localdoc_finder.application.ports.providers import ModelInfo, ProviderError, PullProgress
+from localdoc_finder.application.ports.settings import SettingsWriter
 from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.setup.plan import (
     DISK_HEADROOM_MB,
@@ -40,7 +41,6 @@ from localdoc_finder.core.setup.ollama_install import (
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 from localdoc_finder.domain.models.hardware import Hardware
-from localdoc_finder.infrastructure.settings_io import set_setting, set_settings
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +144,7 @@ class SetupFlow:
         hardware: Hardware,
         state: StateStore,
         settings_path: Path,
+        settings_writer: SettingsWriter,
         data_dir: Path,
         current_embed: str | None = None,
         bench_chat: BenchFn | None = None,
@@ -158,6 +159,7 @@ class SetupFlow:
         self._hardware = hardware
         self._state = state
         self._settings_path = settings_path
+        self._writer = settings_writer
         self._data_dir = data_dir
         self._current_embed = current_embed
         self._bench_fns = {ROLE_CHAT: bench_chat, ROLE_EMBED: bench_embed}
@@ -355,13 +357,13 @@ class SetupFlow:
 
     def _save(self, chosen: dict[str, str], features: tuple[str, ...]) -> None:
         self._emit(Stage.SAVE, "saving settings")
-        set_settings(
+        self._writer.set_settings(
             self._settings_path, [(["features", name], name in features) for name in FEATURES]
         )
         embed = chosen.get(ROLE_EMBED)
         if embed:
-            set_setting(self._settings_path, ["embedding", "model"], embed)
+            self._writer.set_setting(self._settings_path, ["embedding", "model"], embed)
         chat = chosen.get(ROLE_CHAT)
         if chat:
-            set_setting(self._settings_path, ["models", "overrides", ROLE_CHAT], chat)
+            self._writer.set_setting(self._settings_path, ["models", "overrides", ROLE_CHAT], chat)
         self._state.set_meta(SETUP_COMPLETED_KEY, str(self._clock()))

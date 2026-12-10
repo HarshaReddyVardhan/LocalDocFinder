@@ -2,8 +2,10 @@ import pytest
 
 from localdoc_finder.application.settings import IdleSettings, PowerSettings
 from localdoc_finder.core import idle
-from localdoc_finder.core.idle import IdleGate, SystemActivity
+from localdoc_finder.core.idle import IdleGate
 from localdoc_finder.core.power import PowerGate
+from localdoc_finder.infrastructure.windows import activity
+from localdoc_finder.infrastructure.windows.activity import SystemActivity
 
 
 class Clock:
@@ -199,12 +201,12 @@ class TestIdleGate:
 
 class TestTickArithmetic:
     def test_elapsed_ticks_is_plain_subtraction_without_wrap(self) -> None:
-        assert idle.elapsed_ticks(10_000, 4_000) == 6_000
+        assert activity.elapsed_ticks(10_000, 4_000) == 6_000
 
     def test_elapsed_ticks_survives_the_32_bit_wrap(self) -> None:
         # ~24.8 days of uptime: the signed 32-bit counter wrapped; 49.7 days: the unsigned one
-        assert idle.elapsed_ticks(5, 0xFFFFFFFF - 994) == 1000
-        assert idle.elapsed_ticks(0x80000000 + 500, 0x7FFFFFFF - 499) == 1000
+        assert activity.elapsed_ticks(5, 0xFFFFFFFF - 994) == 1000
+        assert activity.elapsed_ticks(0x80000000 + 500, 0x7FFFFFFF - 499) == 1000
 
 
 class TestSystemActivity:
@@ -227,10 +229,7 @@ class TestSystemActivity:
         probe = SystemActivity()
         assert probe.gpu_utilization() is None
         assert probe.gpu_free_vram_mb() is None
-        assert idle.gpu_present() in {True, False}
-
-    def test_default_probe_is_the_system(self, power: PowerGate) -> None:
-        assert isinstance(IdleGate(power, IdleSettings())._probe, SystemActivity)
+        assert activity.gpu_present() in {True, False}
 
 
 class TestNvmlHandleIsReused:

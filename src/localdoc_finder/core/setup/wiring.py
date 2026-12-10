@@ -15,6 +15,7 @@ from localdoc_finder.core.setup.flow import SetupEvent, SetupFlow, SlowOffer
 from localdoc_finder.core.setup.ollama_install import OllamaSetup
 from localdoc_finder.core.setup.windows_ollama import WindowsOllamaSystem
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.infrastructure.settings_io import FileSettingsWriter
 from localdoc_finder.infrastructure.windows.hardware import probe_hardware
 
 
@@ -47,6 +48,7 @@ def build_flow(
         hardware=probe_hardware(),
         state=state,
         settings_path=settings.settings_path(),
+        settings_writer=FileSettingsWriter(),
         data_dir=settings.storage.data_dir,
         current_embed=settings.embedding.model,
         bench_chat=lambda model: bench_chat(provider, model),

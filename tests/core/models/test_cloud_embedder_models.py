@@ -20,7 +20,7 @@ from localdoc_finder.domain.models.residency import (
     local_chat_fits,
     plan_memory,
 )
-from localdoc_finder.infrastructure.settings_io import load_settings
+from localdoc_finder.infrastructure.settings_io import FileSettingsWriter, load_settings
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
@@ -87,6 +87,7 @@ class World:
             self.state,
             self.path,
             indexed_files=lambda: 800,
+            settings_writer=FileSettingsWriter(),
             cloud_providers=lambda: ["openai", "mistral"],
         )
 

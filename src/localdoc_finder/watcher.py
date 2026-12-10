@@ -39,6 +39,7 @@ from localdoc_finder.infrastructure.logging_setup import configure_logging, rota
 from localdoc_finder.infrastructure.providers.ollama_http import unload_model
 from localdoc_finder.infrastructure.settings_io import load_settings
 from localdoc_finder.infrastructure.store.sqlite import StateDb
+from localdoc_finder.infrastructure.windows.activity import SystemActivity
 from localdoc_finder.infrastructure.windows.hardware import on_ac_power
 from localdoc_finder.infrastructure.windows.process import (
     self_command,
@@ -489,8 +490,9 @@ def _current_embed_model(startup: Settings) -> str:
 def build_watcher(settings: Settings, state: StateStore) -> Watcher:
     scope = build_scope(settings)
     gate = IdleGate(
-        PowerGate(settings.power),
+        PowerGate(settings.power, probe=on_ac_power),
         settings.idle,
+        SystemActivity(),
         chat_active=lambda: state.lock_held(CHAT_LOCK),
     )
     return Watcher(

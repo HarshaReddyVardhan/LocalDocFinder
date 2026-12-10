@@ -4,7 +4,6 @@ import time
 from collections.abc import Callable
 
 from localdoc_finder.application.settings import PowerSettings
-from localdoc_finder.infrastructure.windows.hardware import on_ac_power
 
 REASON_BATTERY = "battery, queue only"
 REASON_UNPLUGGED = "unplugged"
@@ -17,7 +16,8 @@ class PowerGate:
     def __init__(
         self,
         settings: PowerSettings,
-        probe: Callable[[], bool] = on_ac_power,
+        *,
+        probe: Callable[[], bool],
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._settings = settings

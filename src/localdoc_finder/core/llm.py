@@ -24,6 +24,7 @@ from localdoc_finder.application.ports.providers import (
     ChatProvider,
     InvalidJsonError,
     JsonResult,
+    LocalModelServer,
     Message,
     ProviderError,
     Usage,
@@ -32,7 +33,6 @@ from localdoc_finder.application.ports.store import CHAT_LOCK, StateStore
 from localdoc_finder.application.settings import ChatSettings
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
 from localdoc_finder.domain.models.residency import MemoryPlan, Placement, PlacementChoice
@@ -93,7 +93,7 @@ class LlmGateway:
         self,
         settings: ChatSettings,
         registry: ModelRegistry,
-        local: OllamaProvider,
+        local: LocalModelServer,
         state: StateStore,
         power: PowerGate,
         *,

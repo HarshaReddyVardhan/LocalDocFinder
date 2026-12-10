@@ -50,9 +50,9 @@ def controller(
 ) -> ModelsController:
     chat.client.models["deepseek-r1:8b"] = {"caps": ["completion"], "size": 5 * 1024**3}
     chat.client.models["mxbai-embed-large"] = {"caps": ["embedding"], "size": 700 * 1024**2}
-    monkeypatch.setattr("localdoc_finder.core.models.registry.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.core.health.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.core.health.probe_load", lambda: Load(10.0, 20))
+    monkeypatch.setattr("localdoc_finder.core.runtime.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_load", lambda: Load(10.0, 20))
     chat.gateway._registry._probe = lambda: GPU
     return ModelsController(lambda: skill_ctx, env.data_dir / "settings.toml")
 
@@ -105,7 +105,7 @@ def test_the_controller_follows_a_rebuilt_context(
     controller = ModelsController(lambda: contexts[-1], env.data_dir / "settings.toml")
     first = controller.registry
     assert controller.registry is first  # the same context keeps the same manager
-    fresh = ModelRegistry(first.catalog, [])
+    fresh = ModelRegistry(first.catalog, [], hardware_probe=lambda: first.hardware)
     contexts.append(replace(skill_ctx, extras={**skill_ctx.extras, "models": fresh}))
     assert controller.registry is fresh
 

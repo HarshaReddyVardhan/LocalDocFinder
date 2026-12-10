@@ -145,6 +145,29 @@ class ChatProvider(Protocol):
         ...
 
 
+class LocalModelServer(ChatProvider, Protocol):
+    """A chat provider that also manages model residency and downloads (Ollama).
+
+    ``LlmGateway`` and ``ModelManager`` use exactly these members beyond ``ChatProvider``.
+    """
+
+    def prewarm(self, model: str, options: ChatOptions | None = None) -> None:
+        """Start loading ``model`` (empty request) so the first answer has no load delay."""
+        ...
+
+    def unload(self, model: str) -> None:
+        """Release ``model``'s memory immediately."""
+        ...
+
+    def unload_embedder(self) -> None:
+        """Release the embedder's VRAM now."""
+        ...
+
+    def pull(self, model: str) -> Iterator[PullProgress]:
+        """Download ``model``, yielding progress for a progress bar."""
+        ...
+
+
 @runtime_checkable
 class EmbedProvider(Protocol):
     name: str

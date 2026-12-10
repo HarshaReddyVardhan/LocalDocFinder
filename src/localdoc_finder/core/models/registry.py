@@ -37,7 +37,6 @@ from localdoc_finder.domain.models.residency import (
     local_chat_fits,
     plan_memory,
 )
-from localdoc_finder.infrastructure.windows.hardware import probe_hardware
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +119,7 @@ class ModelRegistry:
         providers: Sequence[Discoverable],
         state: StateStore | None = None,
         *,
-        hardware_probe: Callable[[], Hardware] = probe_hardware,
+        hardware_probe: Callable[[], Hardware],
         overrides: Mapping[str, str] | None = None,
         pinned_embed: str | None = None,
         embed_provider: str | None = None,

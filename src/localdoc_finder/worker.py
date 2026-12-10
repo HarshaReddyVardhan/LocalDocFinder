@@ -40,6 +40,8 @@ from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.infrastructure.logging_setup import configure_logging
 from localdoc_finder.infrastructure.settings_io import load_settings
 from localdoc_finder.infrastructure.store.sqlite import StateDb
+from localdoc_finder.infrastructure.windows.activity import SystemActivity
+from localdoc_finder.infrastructure.windows.hardware import on_ac_power
 from localdoc_finder.infrastructure.windows.process import single_instance, stop_requested
 
 logger = logging.getLogger("worker")
@@ -196,8 +198,9 @@ def _drain(
 def build_gate(settings: Settings, state: StateStore) -> IdleGate:
     """Power and idle checks; cheap, and built before anything touches the model server."""
     return IdleGate(
-        PowerGate(settings.power),
+        PowerGate(settings.power, probe=on_ac_power),
         settings.idle,
+        SystemActivity(),
         chat_active=lambda: state.lock_held(CHAT_LOCK),
     )
 

@@ -55,10 +55,10 @@ from localdoc_finder.domain.models.catalog import ROLE_CHAT
 from localdoc_finder.domain.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.infrastructure.logging_setup import configure_logging
 from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStoreError
-from localdoc_finder.infrastructure.settings_io import load_settings
+from localdoc_finder.infrastructure.settings_io import FileSettingsWriter, load_settings
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.windows.autostart import Autostart, AutostartError
-from localdoc_finder.infrastructure.windows.hardware import probe_hardware
+from localdoc_finder.infrastructure.windows.hardware import probe_hardware, probe_load
 
 logger = logging.getLogger("cli")
 
@@ -173,6 +173,7 @@ def build_manager(settings: Settings, state: StateStore) -> ModelManager:
         state,
         settings.settings_path(),
         indexed_files=state.manifest_count,
+        settings_writer=FileSettingsWriter(),
         cloud_providers=settings.cloud.providers.keys,
     )
 
@@ -314,7 +315,15 @@ def cmd_health(settings: Settings) -> int:
         registry.refresh()
         store = runtime.open_read_only_store(settings, state)
         budget = settings.cloud.monthly_budget_usd
-        snapshot = collect_health(state, store, registry, provider.loaded_models, budget_usd=budget)
+        snapshot = collect_health(
+            state,
+            store,
+            registry,
+            provider.loaded_models,
+            hardware=probe_hardware(),
+            load=probe_load(),
+            budget_usd=budget,
+        )
         out(format_health(snapshot))
     return EXIT_OK
 

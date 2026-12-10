@@ -36,8 +36,7 @@ from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import Settings, SettingsError, default_data_dir
 from localdoc_finder.core import runtime
 from localdoc_finder.core.cloud import CloudConsent
-from localdoc_finder.core.idle import SystemActivity
-from localdoc_finder.core.indexing_control import IndexingControl
+from localdoc_finder.core.indexing_control import WORKER_LOCK, IndexingControl
 from localdoc_finder.core.lifecycle import start_watcher
 from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.setup.flow import SETUP_COMPLETED_KEY
@@ -49,11 +48,17 @@ from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.infrastructure.logging_setup import configure_logging, install_excepthooks
 from localdoc_finder.infrastructure.secrets import KeyringStore
 from localdoc_finder.infrastructure.settings_io import load_settings
+from localdoc_finder.infrastructure.store.lance import reset_index
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.updates import Updater, resolve_source
+from localdoc_finder.infrastructure.windows.activity import SystemActivity
 from localdoc_finder.infrastructure.windows.autostart import Autostart
 from localdoc_finder.infrastructure.windows.hardware import on_ac_power, probe_hardware
-from localdoc_finder.infrastructure.windows.process import is_frozen, single_instance
+from localdoc_finder.infrastructure.windows.process import (
+    WorkerProcessControl,
+    is_frozen,
+    single_instance,
+)
 
 logger = logging.getLogger("app")
 T = TypeVar("T")
@@ -218,6 +223,8 @@ def make_indexing_control(settings: Settings, state: StateStore) -> IndexingCont
         SubprocessLauncher(runtime.log_dir(settings)),
         on_ac_power,
         settings.power.require_ac_power,
+        worker=WorkerProcessControl(WORKER_LOCK, settings.storage.data_dir),
+        reset_index=reset_index,
     )
 
 

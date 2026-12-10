@@ -25,7 +25,7 @@ def wired(env: Env, monkeypatch: pytest.MonkeyPatch) -> FakeOllamaClient:
         cli, "probe_hardware", lambda: Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
     )
     monkeypatch.setattr(
-        "localdoc_finder.core.models.registry.probe_hardware",
+        "localdoc_finder.core.runtime.probe_hardware",
         lambda: Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True),
     )
     return client

@@ -54,7 +54,7 @@ def wired(env: Env, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setattr(cli, "load_settings", lambda: settings)
     monkeypatch.setattr(runtime, "build_provider", lambda _s: provider)
     monkeypatch.setattr(cli, "probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.core.models.registry.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.core.runtime.probe_hardware", lambda: GPU)
     return settings
 
 

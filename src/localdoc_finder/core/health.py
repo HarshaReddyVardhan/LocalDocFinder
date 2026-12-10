@@ -16,7 +16,6 @@ from localdoc_finder.application.ports.store import (
 )
 from localdoc_finder.core.models.registry import ModelRegistry, Report
 from localdoc_finder.domain.models.hardware import Hardware, Load
-from localdoc_finder.infrastructure.windows.hardware import probe_hardware, probe_load
 
 logger = logging.getLogger(__name__)
 
@@ -56,13 +55,12 @@ def collect_health(
     registry: ModelRegistry,
     loaded_models: LoadedModels,
     *,
-    hardware: Hardware | None = None,
-    load: Load | None = None,
+    hardware: Hardware,
+    load: Load,
     budget_usd: float | None = None,
     clock: Callable[[], float] = time.time,
 ) -> HealthSnapshot:
     """Gather everything the dashboard shows. Each probe degrades instead of failing."""
-    hw = hardware or probe_hardware()
     try:
         loaded = loaded_models()
     except ProviderError:
@@ -71,8 +69,8 @@ def collect_health(
     now = clock()
     last = state.get_meta("last_reconcile")
     return HealthSnapshot(
-        hardware=hw,
-        load=load or probe_load(),
+        hardware=hardware,
+        load=load,
         indexed_files=state.manifest_count(),
         queue_total=state.queue_size(),
         queue_due=state.queue_size(due_only=True),
@@ -84,7 +82,7 @@ def collect_health(
         usage=state.usage_totals(month_start(now)),
         month_spend_usd=state.spend_since(month_start(now)),
         budget_usd=budget_usd,
-        models=registry.report(hw),
+        models=registry.report(hardware),
     )
 
 

@@ -184,9 +184,9 @@ def test_speed_tests_and_update_check(env: Env, controller: SettingsController) 
 def models(
     chat: Chat, skill_ctx: SkillContext, env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> ModelsController:
-    monkeypatch.setattr("localdoc_finder.core.models.registry.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.core.health.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.core.health.probe_load", lambda: Load(10.0, 20))
+    monkeypatch.setattr("localdoc_finder.core.runtime.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_load", lambda: Load(10.0, 20))
     chat.gateway._registry._probe = lambda: GPU
     return ModelsController(lambda: skill_ctx, env.data_dir / "settings.toml")
 
