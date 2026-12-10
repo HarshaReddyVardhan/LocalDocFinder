@@ -162,7 +162,12 @@ def rank_files(
 ) -> list[Ranked]:
     """Strong results by score, then weak ones by score (``exact_only``: see ``vouched_for``)."""
     scored = [
-        (e, file_score(e, cfg), vouched_for(e, floor, cfg.min_term_coverage, exact_only=exact_only))
+        (
+            e,
+            # A lookup found word for word is a full match, however little the vector leg adds.
+            max(file_score(e, cfg), e.coverage) if exact_only else file_score(e, cfg),
+            vouched_for(e, floor, cfg.min_term_coverage, exact_only=exact_only),
+        )
         for e in evidence
     ]
     top = max((score for _, score, vouched in scored if vouched), default=0.0)

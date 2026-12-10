@@ -120,6 +120,15 @@ class TestTiers:
         ranked = rank_files([near], CFG, FLOOR, exact_only=True)
         assert ranked[0].weak
 
+    def test_a_lookup_found_word_for_word_is_fully_relevant(self) -> None:
+        found = evidence("hit", best=0.3, coverage=1.0)
+        near = evidence("near", similarity=0.9, best=0.6)
+        ranked = rank_files([near, found], CFG, FLOOR, exact_only=True)
+        assert [(r.evidence.path, r.relevance, r.weak) for r in ranked] == [
+            ("hit", 100, False),
+            ("near", 60, True),
+        ]
+
     def test_evidence_is_similarity_over_the_floor_or_enough_of_the_query(self) -> None:
         cover = CFG.min_term_coverage
         assert not vouched_for(evidence(similarity=0.49), FLOOR, cover)

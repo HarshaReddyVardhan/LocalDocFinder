@@ -180,7 +180,7 @@ def test_rows_carry_relevance_and_the_first_weak_one_is_headed() -> None:
 def test_no_exact_match_heads_a_list_of_only_weak_results() -> None:
     hits = [result(weak=True), result(path=r"D:\p\b.py", weak=True)]
     rows = controller.result_rows(hits, fake_stat(1))  # type: ignore[arg-type]
-    assert [r.heading for r in rows] == ["No exact match · related results", ""]
+    assert [r.heading for r in rows] == ["No exact match - related results", ""]
 
 
 def test_result_row_survives_a_missing_file() -> None:

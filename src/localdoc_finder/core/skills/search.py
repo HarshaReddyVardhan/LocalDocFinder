@@ -66,7 +66,7 @@ class SearchDisabledError(RuntimeError):
 
 
 LESS_RELEVANT = "Less relevant"
-NO_EXACT_MATCH = "No exact match · related results"
+NO_EXACT_MATCH = "No exact match - related results"
 
 
 @dataclass

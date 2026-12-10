@@ -179,7 +179,7 @@ class TestSearch:
     def test_render_says_no_exact_match_when_nothing_is_strong(self, skill: SearchSkill) -> None:
         weak = search_mod.SearchResult("b.py", "p", "code", "", "", 1, 2, 0, "y", 0.1,
                                        relevance=10, weak=True)  # fmt: skip
-        assert skill.render([weak]).splitlines()[0] == "--- no exact match · related results ---"
+        assert skill.render([weak]).splitlines()[0] == "--- no exact match - related results ---"
 
     def test_current_project_is_boosted(self, skill: SearchSkill, indexed: dict[str, str]) -> None:
         base = {r.path: r.score for r in skill.search("retry payments")}
