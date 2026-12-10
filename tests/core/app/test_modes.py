@@ -21,7 +21,7 @@ from localdoc_finder.app.window import (
     _Signals,
     _StreamJob,
 )
-from localdoc_finder.core.rag import Source
+from localdoc_finder.application.llm.rag import Source
 
 
 def source(n: int = 1, path: str = r"D:\p\a.py", line: int = 7) -> Source:

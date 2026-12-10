@@ -12,17 +12,18 @@ from collections.abc import Callable
 
 from pydantic import ValidationError
 
+from localdoc_finder.application.llm.cloud import CloudContext
+from localdoc_finder.application.llm.gateway import ChatBlockedError, NoChatModelError
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.settings import Settings
-from localdoc_finder.core import runtime
-from localdoc_finder.core.llm import ChatBlockedError, NoChatModelError
-from localdoc_finder.core.skills.compare import (
+from localdoc_finder.application.skills.compare import (
     CompareError,
     CompareInput,
     CompareSkill,
     CompareSource,
     Progress,
 )
+from localdoc_finder.entrypoints import runtime
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 EXIT_OK = 0
@@ -95,7 +96,7 @@ def run_compare(
         ctx = runtime.build_skill_context(settings, state)
         if getattr(args, "cloud_ok", False):
             cloud = ctx.extras.get("cloud")
-            if isinstance(cloud, runtime.CloudContext):
+            if isinstance(cloud, CloudContext):
                 cloud.consent.grant()  # the flag is the consent: this one command, nothing else
         try:
             run = CompareSkill(ctx).prepare(params)

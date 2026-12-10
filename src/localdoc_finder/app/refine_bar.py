@@ -6,8 +6,8 @@ It exists only while there are results, so the search bar stays bare until somet
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QWidget
 
-from localdoc_finder.core.result_view import SortOrder, ext_counts
-from localdoc_finder.core.skills.search import SearchResult
+from localdoc_finder.application.search.result_view import SortOrder, ext_counts
+from localdoc_finder.application.skills.search import SearchResult
 
 ALL_TYPES = "All types"
 NO_EXTENSION = "(no extension)"

@@ -5,7 +5,7 @@ import psutil
 import pytest
 
 from localdoc_finder.application.ports.store import STATE_FILENAME
-from localdoc_finder.core import lifecycle
+from localdoc_finder.entrypoints import lifecycle
 from localdoc_finder.infrastructure.windows.autostart import Autostart
 
 

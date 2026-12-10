@@ -17,13 +17,13 @@ _ENTRIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "watcher": ("localdoc_finder.watcher", ()),
     "worker": ("localdoc_finder.worker", ()),
     "setup": ("localdoc_finder.app.main", ("--setup",)),  # the windowed exe has no console
-    "selftest": ("localdoc_finder.core.selftest", ()),
+    "selftest": ("localdoc_finder.entrypoints.selftest", ()),
 }
 
 
 def _run_velopack_hooks() -> None:
     from localdoc_finder.application.settings import SettingsError
-    from localdoc_finder.core.lifecycle import run_startup_hooks
+    from localdoc_finder.entrypoints.lifecycle import run_startup_hooks
     from localdoc_finder.infrastructure.settings_io import load_settings
 
     def autostart_enabled() -> bool:

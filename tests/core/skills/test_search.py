@@ -6,9 +6,9 @@ from tests.core.conftest import Env, Power
 
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.ports.store import IndexRebuildingError
-from localdoc_finder.core.skills import search as search_mod
-from localdoc_finder.core.skills.base import SKILLS, SkillContext, create_skill, load_skills
-from localdoc_finder.core.skills.search import (
+from localdoc_finder.application.skills import search as search_mod
+from localdoc_finder.application.skills.base import SKILLS, SkillContext, create_skill, load_skills
+from localdoc_finder.application.skills.search import (
     SearchDisabledError,
     SearchInput,
     SearchSkill,
@@ -324,7 +324,7 @@ class TestSkillInterface:
         assert "query" in SearchSkill.Input.model_json_schema()["properties"]
 
     def test_a_new_skill_is_one_decorated_class(self, skill_ctx: SkillContext) -> None:
-        from localdoc_finder.core.skills.base import Skill, SkillInput, register_skill
+        from localdoc_finder.application.skills.base import Skill, SkillInput, register_skill
 
         @register_skill("hello")
         class Hello(Skill):

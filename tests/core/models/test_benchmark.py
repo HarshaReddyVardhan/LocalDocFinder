@@ -4,15 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from localdoc_finder.application.ports.providers import (
-    ChatChunk,
-    ChatOptions,
-    EmbedKind,
-    Message,
-    ProviderError,
-)
-from localdoc_finder.core.models import benchmark as bench
-from localdoc_finder.core.models.benchmark import (
+from localdoc_finder.application.models import benchmark as bench
+from localdoc_finder.application.models.benchmark import (
     BenchKind,
     BenchmarkError,
     BenchResult,
@@ -22,6 +15,13 @@ from localdoc_finder.core.models.benchmark import (
     judge,
     load_results,
     record_result,
+)
+from localdoc_finder.application.ports.providers import (
+    ChatChunk,
+    ChatOptions,
+    EmbedKind,
+    Message,
+    ProviderError,
 )
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 

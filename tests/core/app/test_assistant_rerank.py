@@ -16,8 +16,8 @@ from tests.core.test_cloud_rerank import (  # noqa: F401  (indexed is a fixture)
 )
 
 from localdoc_finder.app.assistant import AssistantService, ChatState, Delta, Failed, Finished
-from localdoc_finder.core.skills.ask import AskSkill
-from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.application.skills.ask import AskSkill
+from localdoc_finder.application.skills.base import SkillContext
 
 RANKED_NOTE = re.compile(r"\((\d+) passages ranked, (\d+) used\)")
 

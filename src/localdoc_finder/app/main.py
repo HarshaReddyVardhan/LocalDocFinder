@@ -32,20 +32,20 @@ from localdoc_finder.app.update_scheduler import UpdateScheduler
 from localdoc_finder.app.whats_new import show_whats_new
 from localdoc_finder.app.window import SearchWindow
 from localdoc_finder.application.features import enabled_features
+from localdoc_finder.application.indexing.indexing_control import WORKER_LOCK, IndexingControl
+from localdoc_finder.application.llm.cloud import CloudConsent
 from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import Settings, SettingsError, default_data_dir
-from localdoc_finder.core import runtime
-from localdoc_finder.core.cloud import CloudConsent
-from localdoc_finder.core.indexing_control import WORKER_LOCK, IndexingControl
-from localdoc_finder.core.lifecycle import start_watcher
-from localdoc_finder.core.ollama_service import ensure_ollama_running
-from localdoc_finder.core.setup.flow import SETUP_COMPLETED_KEY
-from localdoc_finder.core.setup.ollama_install import OllamaState
-from localdoc_finder.core.setup.wiring import FlowBuilder, build_flow
-from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.terms import accept_terms, terms_accepted
+from localdoc_finder.application.setup.flow import SETUP_COMPLETED_KEY
+from localdoc_finder.application.setup.ollama_install import OllamaState
+from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.application.terms import accept_terms, terms_accepted
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints.lifecycle import start_watcher
+from localdoc_finder.entrypoints.setup_wiring import FlowBuilder, build_flow
 from localdoc_finder.infrastructure.logging_setup import configure_logging, install_excepthooks
+from localdoc_finder.infrastructure.providers.ollama_service import ensure_ollama_running
 from localdoc_finder.infrastructure.secrets import KeyringStore
 from localdoc_finder.infrastructure.settings_io import load_settings
 from localdoc_finder.infrastructure.store.lance import reset_index

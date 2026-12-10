@@ -40,7 +40,7 @@ def test_main_reads_sys_argv_by_default(monkeypatch: pytest.MonkeyPatch) -> None
 def test_frozen_build_runs_the_velopack_hooks_before_anything_else(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from localdoc_finder.core import lifecycle
+    from localdoc_finder.entrypoints import lifecycle
 
     order: list[str] = []
     monkeypatch.setattr(entry, "is_frozen", lambda: True)
@@ -51,7 +51,7 @@ def test_frozen_build_runs_the_velopack_hooks_before_anything_else(
 
 
 def test_unfrozen_runs_skip_the_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdoc_finder.core import lifecycle
+    from localdoc_finder.entrypoints import lifecycle
 
     monkeypatch.setattr(entry, "is_frozen", lambda: False)
     monkeypatch.setattr(
@@ -63,7 +63,7 @@ def test_unfrozen_runs_skip_the_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_autostart_follows_the_users_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     from localdoc_finder.application.settings import Settings, SettingsError
-    from localdoc_finder.core import lifecycle
+    from localdoc_finder.entrypoints import lifecycle
 
     seen: list[bool] = []
     monkeypatch.setattr(lifecycle, "run_startup_hooks", lambda *, enabled: seen.append(enabled()))

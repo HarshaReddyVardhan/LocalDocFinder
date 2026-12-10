@@ -16,12 +16,12 @@ from localdoc_finder.app.models_controller import ModelsController
 from localdoc_finder.app.models_panel import CHOICE_COLUMN, NOTE_COLUMN, PLACE_COLUMN, ModelsPanel
 from localdoc_finder.app.settings_controller import SettingsController
 from localdoc_finder.app.settings_window import SettingsWindow
+from localdoc_finder.application.models.manager import ModelChangeError
 from localdoc_finder.application.settings import CloudProviderSettings, CloudSettings, SettingsError
-from localdoc_finder.core.models.manager import ModelChangeError
-from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.domain.models.catalog import ROLE_EMBED
 from localdoc_finder.domain.models.hardware import Load
+from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 from localdoc_finder.infrastructure.settings_io import load_settings
 
@@ -63,7 +63,7 @@ def ctx(skill_ctx: SkillContext, env: Env) -> SkillContext:
 def models(
     chat: Chat, ctx: SkillContext, env: Env, monkeypatch: pytest.MonkeyPatch, changes: list[int]
 ) -> ModelsController:
-    monkeypatch.setattr("localdoc_finder.core.runtime.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.entrypoints.runtime.probe_hardware", lambda: GPU)
     monkeypatch.setattr("localdoc_finder.app.models_controller.probe_hardware", lambda: GPU)
     monkeypatch.setattr("localdoc_finder.app.models_controller.probe_load", lambda: Load(10.0, 20))
     chat.gateway._registry._probe = lambda: GPU

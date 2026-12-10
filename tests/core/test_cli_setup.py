@@ -8,8 +8,8 @@ from tests.core.setup.fakes import Harness
 
 from localdoc_finder import cli, cli_setup
 from localdoc_finder.application.features import FEATURES
-from localdoc_finder.core.models.benchmark import BenchKind
-from localdoc_finder.core.setup.flow import (
+from localdoc_finder.application.models.benchmark import BenchKind
+from localdoc_finder.application.setup.flow import (
     SETUP_COMPLETED_KEY,
     SetupError,
     SetupEvent,

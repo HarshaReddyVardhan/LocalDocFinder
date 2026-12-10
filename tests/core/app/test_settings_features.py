@@ -8,9 +8,9 @@ from tests.core.conftest import Env
 from localdoc_finder.app.settings_controller import SettingsController
 from localdoc_finder.app.settings_features import FeaturesTab
 from localdoc_finder.application.features import enabled_features
+from localdoc_finder.application.models.manager import ProgressCallback
 from localdoc_finder.application.ports.providers import ProviderError, PullProgress
 from localdoc_finder.application.settings import SettingsError
-from localdoc_finder.core.models.manager import ProgressCallback
 from localdoc_finder.domain.models.starter import StarterPick
 
 PICK = StarterPick("chat", "qwen3.5:9b", "fits your 8192 MB of VRAM", 6100, "qwen3:8b")

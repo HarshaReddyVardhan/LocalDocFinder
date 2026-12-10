@@ -20,7 +20,7 @@ from localdoc_finder.application.ports.providers import (
     Usage,
 )
 from localdoc_finder.application.settings import EmbeddingProfile, EmbeddingSettings
-from localdoc_finder.core.providers import ollama as om
+from localdoc_finder.infrastructure.providers import ollama as om
 
 QUERY_PREFIX = "Q: "
 DOC_PREFIX = "D: "

@@ -1,9 +1,9 @@
 import pytest
 
+from localdoc_finder.application import idle
+from localdoc_finder.application.idle import IdleGate
+from localdoc_finder.application.power import PowerGate
 from localdoc_finder.application.settings import IdleSettings, PowerSettings
-from localdoc_finder.core import idle
-from localdoc_finder.core.idle import IdleGate
-from localdoc_finder.core.power import PowerGate
 from localdoc_finder.infrastructure.windows import activity
 from localdoc_finder.infrastructure.windows.activity import SystemActivity
 

@@ -2,7 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core.indexing_control import WORKER_LOCK, IndexingControl, IndexingStatus
+from localdoc_finder.application.indexing.indexing_control import (
+    WORKER_LOCK,
+    IndexingControl,
+    IndexingStatus,
+)
 from localdoc_finder.infrastructure.store.lance import reset_index
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.windows.process import WorkerProcessControl, single_instance

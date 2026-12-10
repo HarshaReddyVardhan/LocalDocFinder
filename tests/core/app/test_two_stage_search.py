@@ -10,7 +10,7 @@ from tests.core.app.test_app import FakeService, result, wait_for
 from localdoc_finder.app import window as window_mod
 from localdoc_finder.app.controller import Launcher, SearchOutcome
 from localdoc_finder.app.window import SearchWindow
-from localdoc_finder.core.skills.search import SearchResult
+from localdoc_finder.application.skills.search import SearchResult
 
 KEYWORD = [result(path=r"D:\p\kw1.py"), result(path=r"D:\p\kw2.py")]
 FULL = [result(path=r"D:\p\kw2.py"), result(path=r"D:\p\full.py"), result(path=r"D:\p\kw1.py")]

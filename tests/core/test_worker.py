@@ -195,7 +195,7 @@ def test_reconcile_option_records_the_time(env: Env) -> None:
 
 
 def test_interrupted_reconcile_is_not_recorded(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
-    import localdoc_finder.core.reconcile as reconcile_module
+    import localdoc_finder.application.indexing.reconcile as reconcile_module
 
     monkeypatch.setattr(reconcile_module, "_CHECK_EVERY_FILES", 1)
     write(env, "a.txt", "alpha text\n" * 20)

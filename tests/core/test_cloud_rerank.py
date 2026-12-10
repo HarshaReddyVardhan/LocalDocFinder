@@ -6,14 +6,8 @@ from typing import Any
 import pytest
 from tests.core.conftest import Chat, CloudRig, Env
 
-from localdoc_finder.application.ports.providers import Message, ProviderError
-from localdoc_finder.application.settings import (
-    CloudProviderSettings,
-    CloudSettings,
-    SearchSettings,
-)
-from localdoc_finder.core.cloud import CloudRouter
-from localdoc_finder.core.cloud_rerank import (
+from localdoc_finder.application.llm.cloud import CloudRouter
+from localdoc_finder.application.llm.cloud_rerank import (
     PASSAGE_MAX_CHARS,
     RESPONSE_SCHEMA,
     CloudReranker,
@@ -23,13 +17,19 @@ from localdoc_finder.core.cloud_rerank import (
     plan_cloud_rerank,
     ranking_note,
 )
-from localdoc_finder.core.llm import ChatBlockedError
-from localdoc_finder.core.rerank import rerank_with
-from localdoc_finder.core.retrieval import Candidate
-from localdoc_finder.core.skills.ask import AskSkill
-from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.skills.chat import ChatInput, ChatSkill
-from localdoc_finder.core.skills.search import SearchSkill
+from localdoc_finder.application.llm.gateway import ChatBlockedError
+from localdoc_finder.application.ports.providers import Message, ProviderError
+from localdoc_finder.application.search.rerank import rerank_with
+from localdoc_finder.application.search.retrieval import Candidate
+from localdoc_finder.application.settings import (
+    CloudProviderSettings,
+    CloudSettings,
+    SearchSettings,
+)
+from localdoc_finder.application.skills.ask import AskSkill
+from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.application.skills.chat import ChatInput, ChatSkill
+from localdoc_finder.application.skills.search import SearchSkill
 from localdoc_finder.domain.models.catalog import ROLE_RERANKER
 from localdoc_finder.domain.prompts.prompt_safety import FENCE_OPEN
 

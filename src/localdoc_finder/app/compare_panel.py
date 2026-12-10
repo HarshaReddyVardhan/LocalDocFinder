@@ -51,9 +51,9 @@ from localdoc_finder.app.compare_controller import (
     link_labels,
     starter_selection,
 )
+from localdoc_finder.application.documents import DocumentError
 from localdoc_finder.application.ports.providers import ProviderError
-from localdoc_finder.core.documents import DocumentError
-from localdoc_finder.core.skills.compare import Citation
+from localdoc_finder.application.skills.compare import Citation
 
 logger = logging.getLogger(__name__)
 

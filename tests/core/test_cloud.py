@@ -8,6 +8,14 @@ import pytest
 from tests.core.conftest import Chat, Env, Power
 from tests.core.fakes import FakeCloudInner
 
+from localdoc_finder.application.llm.cloud import (
+    CloudChatProvider,
+    CloudConsent,
+    CloudDestination,
+    CloudRouter,
+    _Restorer,
+)
+from localdoc_finder.application.llm.gateway import ChatBlockedError
 from localdoc_finder.application.ports.providers import (
     ChatChunk,
     Message,
@@ -15,20 +23,12 @@ from localdoc_finder.application.ports.providers import (
     ProviderUnavailableError,
     Usage,
 )
+from localdoc_finder.application.privacy.policy import PrivacyFilter
 from localdoc_finder.application.settings import (
     CloudProviderSettings,
     CloudSettings,
     PrivacySettings,
 )
-from localdoc_finder.core.cloud import (
-    CloudChatProvider,
-    CloudConsent,
-    CloudDestination,
-    CloudRouter,
-    _Restorer,
-)
-from localdoc_finder.core.llm import ChatBlockedError
-from localdoc_finder.core.privacy.policy import PrivacyFilter
 
 KEY_TEXT = "Passport No: K1234567 and SSN 123-45-6789"
 
@@ -307,7 +307,7 @@ class TestRouter:
         assert chat.gateway.target().fallback is False
 
     def test_a_missing_consent_is_a_consent_error(self, env: Env) -> None:
-        from localdoc_finder.core.llm import ConsentRequiredError
+        from localdoc_finder.application.llm.gateway import ConsentRequiredError
 
         provider, _, _, _ = make(env, consent=False)
         with pytest.raises(ConsentRequiredError):

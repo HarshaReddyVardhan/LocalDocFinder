@@ -4,14 +4,14 @@ from pathlib import Path
 import pytest
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.models.manager import ModelChangeError, ModelManager
+from localdoc_finder.application.models.registry import ModelRegistry
 from localdoc_finder.application.ports.providers import PullProgress
 from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY
 from localdoc_finder.application.settings import EmbeddingSettings
-from localdoc_finder.core.models.manager import ModelChangeError, ModelManager
-from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.settings_io import FileSettingsWriter
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 

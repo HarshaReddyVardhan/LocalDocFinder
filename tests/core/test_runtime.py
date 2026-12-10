@@ -5,17 +5,17 @@ import pytest
 from tests.core.conftest import GPU
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.doctypes.base import PROTOTYPE_TEXTS
+from localdoc_finder.application.models.registry import ModelRegistry
 from localdoc_finder.application.settings import (
     ImageSettings,
     ScopeSettings,
     Settings,
     StorageSettings,
 )
-from localdoc_finder.core import runtime
-from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS
-from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.entrypoints import runtime
+from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
@@ -159,7 +159,7 @@ class TestCloudWiring:
             assert not ctx.consent.granted
 
     def test_a_given_consent_object_is_the_one_in_the_context(self, tmp_path: Path) -> None:
-        from localdoc_finder.core.cloud import CloudConsent
+        from localdoc_finder.application.llm.cloud import CloudConsent
 
         settings = make_settings(tmp_path)
         consent = CloudConsent()
@@ -191,8 +191,8 @@ class TestCloudWiring:
             assert broken.provider is None
 
     def test_the_skill_context_routes_through_the_cloud_router(self, tmp_path: Path) -> None:
-        from localdoc_finder.core.llm import LlmGateway
-        from localdoc_finder.core.privacy.policy import PrivacyFilter
+        from localdoc_finder.application.llm.gateway import LlmGateway
+        from localdoc_finder.application.privacy.policy import PrivacyFilter
         from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 
         settings = self.cloud_settings(tmp_path)

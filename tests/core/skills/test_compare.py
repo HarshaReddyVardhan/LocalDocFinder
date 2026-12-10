@@ -6,11 +6,11 @@ from pydantic import ValidationError
 from tests.core.conftest import Chat, CloudRig, Env
 from tests.core.fakes import FakeCloudInner
 
+from localdoc_finder.application.llm.gateway import ChatBlockedError
+from localdoc_finder.application.privacy.policy import PrivacyFilter
 from localdoc_finder.application.settings import PrivacySettings
-from localdoc_finder.core.llm import ChatBlockedError
-from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.skills.base import SkillContext, create_skill, panel_skills
-from localdoc_finder.core.skills.compare import (
+from localdoc_finder.application.skills.base import SkillContext, create_skill, panel_skills
+from localdoc_finder.application.skills.compare import (
     PLAN_MAP_REDUCE,
     PLAN_SINGLE,
     CompareError,
@@ -436,7 +436,7 @@ class TestRouting:
     def test_no_consent_means_nothing_is_sent_and_nothing_falls_back(
         self, skill_ctx: SkillContext, chat: Chat, cloud: CloudRig, env: Env
     ) -> None:
-        from localdoc_finder.core.llm import ConsentRequiredError
+        from localdoc_finder.application.llm.gateway import ConsentRequiredError
 
         cloud.consent.revoke()
         a, b = write(env, "a.txt", OFFER_A), write(env, "b.txt", OFFER_B)

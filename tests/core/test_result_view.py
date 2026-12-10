@@ -1,5 +1,5 @@
-from localdoc_finder.core.result_view import SortOrder, ext_counts, refine
-from localdoc_finder.core.skills.search import SearchResult
+from localdoc_finder.application.search.result_view import SortOrder, ext_counts, refine
+from localdoc_finder.application.skills.search import SearchResult
 
 
 def hit(path: str, *, ext: str = "", indexed_at: float = 0.0, relevance: int = 50) -> SearchResult:

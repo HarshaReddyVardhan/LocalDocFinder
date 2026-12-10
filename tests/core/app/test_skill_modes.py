@@ -14,7 +14,7 @@ from tests.core.app.test_modes import FakeAssistant, wait_for
 from localdoc_finder.app.assistant import AssistantService, Delta, Event, Failed, Finished
 from localdoc_finder.app.controller import Launcher
 from localdoc_finder.app.window import Mode, SearchWindow, SkillMode
-from localdoc_finder.core.skills.base import (
+from localdoc_finder.application.skills.base import (
     SKILLS,
     UI_PANEL,
     Skill,

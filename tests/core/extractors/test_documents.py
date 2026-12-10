@@ -6,9 +6,9 @@ import pymupdf
 import pytest
 from tests.core.extractors.conftest import FakeOcr, Writer, png_bytes
 
+from localdoc_finder.application.extraction.base import ExtractError, ExtractorSet
 from localdoc_finder.application.settings import ChunkingSettings, ImageSettings
-from localdoc_finder.core.extractors import pdf as pdf_mod
-from localdoc_finder.core.extractors.base import ExtractError, ExtractorSet
+from localdoc_finder.infrastructure.extractors import pdf as pdf_mod
 
 Build = Callable[..., ExtractorSet]
 
@@ -135,7 +135,7 @@ class TestPdf:
     ) -> None:
         from PIL import Image
 
-        from localdoc_finder.core.extractors import pdf as pdf_module
+        from localdoc_finder.infrastructure.extractors import pdf as pdf_module
 
         def bomb(*_args: object, **_kwargs: object) -> None:
             raise Image.DecompressionBombError("too many pixels")

@@ -30,8 +30,8 @@ from localdoc_finder.app.models_panel import (
     used_for_text,
 )
 from localdoc_finder.app.window import Mode, SearchWindow
-from localdoc_finder.core.models.registry import BETTER_OPTION, ModelRegistry
-from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.application.models.registry import BETTER_OPTION, ModelRegistry
+from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.domain.models.hardware import Hardware, Load
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
@@ -50,7 +50,7 @@ def controller(
 ) -> ModelsController:
     chat.client.models["deepseek-r1:8b"] = {"caps": ["completion"], "size": 5 * 1024**3}
     chat.client.models["mxbai-embed-large"] = {"caps": ["embedding"], "size": 700 * 1024**2}
-    monkeypatch.setattr("localdoc_finder.core.runtime.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.entrypoints.runtime.probe_hardware", lambda: GPU)
     monkeypatch.setattr("localdoc_finder.app.models_controller.probe_hardware", lambda: GPU)
     monkeypatch.setattr("localdoc_finder.app.models_controller.probe_load", lambda: Load(10.0, 20))
     chat.gateway._registry._probe = lambda: GPU

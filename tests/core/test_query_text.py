@@ -1,6 +1,6 @@
 import pytest
 
-from localdoc_finder.core.query_text import (
+from localdoc_finder.application.search.query_text import (
     is_follow_up,
     is_identifier_query,
     keyword_terms,

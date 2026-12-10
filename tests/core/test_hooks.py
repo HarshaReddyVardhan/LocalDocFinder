@@ -4,10 +4,10 @@ from pathlib import Path
 import pytest
 from tests.core.conftest import Chat, Env
 
-from localdoc_finder.core.skills.ask import AskInput, AskSkill
-from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.skills.chat import ChatInput, ChatSkill
-from localdoc_finder.core.skills.search import SearchSkill
+from localdoc_finder.application.skills.ask import AskInput, AskSkill
+from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.application.skills.chat import ChatInput, ChatSkill
+from localdoc_finder.application.skills.search import SearchSkill
 from localdoc_finder.domain import hooks
 from localdoc_finder.domain.hooks import (
     Answered,

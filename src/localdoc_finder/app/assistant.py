@@ -7,15 +7,20 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
+from localdoc_finder.application.documents import DocumentError
+from localdoc_finder.application.llm.cloud import CloudContext
+from localdoc_finder.application.llm.gateway import ChatBlockedError, LlmGateway, NoChatModelError
+from localdoc_finder.application.llm.rag import Source
 from localdoc_finder.application.ports.providers import Message, ProviderError
-from localdoc_finder.core.documents import DocumentError
-from localdoc_finder.core.llm import ChatBlockedError, LlmGateway, NoChatModelError
-from localdoc_finder.core.rag import Source
-from localdoc_finder.core.runtime import CloudContext
-from localdoc_finder.core.skills.ask import gateway_of, privacy_of
-from localdoc_finder.core.skills.base import SkillContext, create_skill
-from localdoc_finder.core.skills.chat import ChatInput, ChatSkill, PreparedTurn, SessionSummary
-from localdoc_finder.core.skills.compare import (
+from localdoc_finder.application.skills.ask import gateway_of, privacy_of
+from localdoc_finder.application.skills.base import SkillContext, create_skill
+from localdoc_finder.application.skills.chat import (
+    ChatInput,
+    ChatSkill,
+    PreparedTurn,
+    SessionSummary,
+)
+from localdoc_finder.application.skills.compare import (
     Citation,
     CompareInput,
     CompareRun,

@@ -6,9 +6,9 @@ import pytest
 from tests.core.conftest import Env
 from tests.core.fakes import DIM
 
+from localdoc_finder.application.indexing.reconcile import reconcile
 from localdoc_finder.application.ports.providers import Interrupted
 from localdoc_finder.application.ports.store import CHUNKS, DOCUMENTS, QueueItem
-from localdoc_finder.core.reconcile import reconcile
 
 PY_A = (
     "def alpha():\n    return 'alpha value ' * 3\n\n\ndef beta():\n    return 'beta value ' * 3\n"
@@ -221,7 +221,7 @@ class TestReconcile:
     @pytest.fixture(autouse=True)
     def check_every_file(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Small test trees: ask the stop check about every file (production asks sparingly)."""
-        import localdoc_finder.core.reconcile as reconcile_module
+        import localdoc_finder.application.indexing.reconcile as reconcile_module
 
         monkeypatch.setattr(reconcile_module, "_CHECK_EVERY_FILES", 1)
 
@@ -266,7 +266,7 @@ class TestReconcile:
     def test_the_stop_check_is_asked_sparingly_on_a_big_tree(
         self, env: "Env", monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import localdoc_finder.core.reconcile as reconcile_module
+        import localdoc_finder.application.indexing.reconcile as reconcile_module
 
         monkeypatch.setattr(reconcile_module, "_CHECK_EVERY_FILES", 200)
         monkeypatch.setattr(reconcile_module, "_CHECK_EVERY_SECONDS", 3600.0)
@@ -288,7 +288,7 @@ class TestReconcile:
     def test_an_interrupted_scan_keeps_what_it_found(
         self, env: "Env", monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import localdoc_finder.core.reconcile as reconcile_module
+        import localdoc_finder.application.indexing.reconcile as reconcile_module
 
         monkeypatch.setattr(reconcile_module, "_FLUSH_EVERY", 2)
         for i in range(5):
@@ -448,7 +448,7 @@ class TestVersionGroupingCost:
 class TestThumbnailCleanup:
     @staticmethod
     def with_thumbnails(env: "Env", tmp_path: Path) -> Path:
-        from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet
+        from localdoc_finder.application.extraction.base import ExtractContext, ExtractorSet
 
         thumbs = tmp_path / "thumbs"
         env.indexer.extractors = ExtractorSet(

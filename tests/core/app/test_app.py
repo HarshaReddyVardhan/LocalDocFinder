@@ -15,9 +15,9 @@ from localdoc_finder.app import main as app_main
 from localdoc_finder.app.controller import Launcher, SearchOutcome, SearchService
 from localdoc_finder.app.result_delegate import ROW_ROLE, ResultDelegate
 from localdoc_finder.app.window import EXPANDED_HEIGHT, Mode, SearchWindow
-from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.skills.search import SearchResult
-from localdoc_finder.core.terms import accept_terms
+from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.application.skills.search import SearchResult
+from localdoc_finder.application.terms import accept_terms
 
 
 def result(**kw: object) -> SearchResult:

@@ -3,8 +3,11 @@ from pathlib import Path
 import pytest
 from tests.core.setup.fakes import Clock, FakeSystem
 
-from localdoc_finder.core.ollama_service import AUTOSTART_DISABLE_ENV, ensure_ollama_running
-from localdoc_finder.core.setup.ollama_install import OllamaSetup, OllamaState
+from localdoc_finder.application.setup.ollama_install import OllamaSetup, OllamaState
+from localdoc_finder.infrastructure.providers.ollama_service import (
+    AUTOSTART_DISABLE_ENV,
+    ensure_ollama_running,
+)
 
 
 @pytest.fixture(autouse=True)

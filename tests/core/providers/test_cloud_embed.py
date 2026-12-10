@@ -16,20 +16,20 @@ from localdoc_finder.application.ports.providers import (
     ProviderUnavailableError,
     Usage,
 )
+from localdoc_finder.application.privacy.policy import PrivacyFilter
+from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.settings import (
     EmbeddingProfile,
     EmbeddingSettings,
     PrivacySettings,
     ScopeSettings,
 )
-from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.providers import cloud_embed
-from localdoc_finder.core.providers.cloud_embed import (
+from localdoc_finder.infrastructure.providers import cloud_embed
+from localdoc_finder.infrastructure.providers.cloud_embed import (
     CloudEmbedder,
     EmbeddingBudgetError,
     UnavailableBackend,
 )
-from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 MODEL = "text-embedding-3-small"

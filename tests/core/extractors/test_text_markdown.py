@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from tests.core.extractors.conftest import Writer
 
+from localdoc_finder.application.extraction import chunking
+from localdoc_finder.application.extraction.base import Chunk, ExtractError, ExtractorSet
 from localdoc_finder.application.settings import ChunkingSettings
-from localdoc_finder.core.extractors import chunking
-from localdoc_finder.core.extractors.base import Chunk, ExtractError, ExtractorSet
-from localdoc_finder.core.extractors.markdown import heading_sections
+from localdoc_finder.infrastructure.extractors.markdown import heading_sections
 
 Builder = Callable[[ChunkingSettings], ExtractorSet]
 

@@ -8,20 +8,20 @@ from pathlib import Path
 from localdoc_finder.app.hotkey import parse_hotkey
 from localdoc_finder.app.theme import THEME_CHOICES
 from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.models.benchmark import BenchResult, load_results
 from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import CloudProviderSettings, Settings, SettingsError
 from localdoc_finder.application.settings_schema import OptionSpec
-from localdoc_finder.core.lifecycle import (
-    ensure_data_folder,
-    schedule_data_deletion,
-    stop_everything,
-)
-from localdoc_finder.core.models.benchmark import BenchResult, load_results
-from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.domain.cloud_presets import CUSTOM, PRESETS
 from localdoc_finder.domain.file_kinds import PRESET_CUSTOM, FileKind
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT, ROLES
 from localdoc_finder.domain.scope.protection import SystemProtection
+from localdoc_finder.entrypoints.lifecycle import (
+    ensure_data_folder,
+    schedule_data_deletion,
+    stop_everything,
+)
+from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.infrastructure.secrets import KeyStore
 from localdoc_finder.infrastructure.settings_io import load_settings, set_setting, set_settings
 from localdoc_finder.infrastructure.updates import UpdateKind, UpdateOutcome, Updater

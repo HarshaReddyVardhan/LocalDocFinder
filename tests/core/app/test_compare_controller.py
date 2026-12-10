@@ -14,7 +14,7 @@ from localdoc_finder.app.compare_controller import (
     link_labels,
     starter_selection,
 )
-from localdoc_finder.core.skills.compare import (
+from localdoc_finder.application.skills.compare import (
     Citation,
     CompareError,
     CompareInput,

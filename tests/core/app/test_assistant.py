@@ -5,8 +5,8 @@ import pytest
 from tests.core.conftest import Chat, CloudRig, Env, Power
 
 from localdoc_finder.app.assistant import AssistantService, ChatState, Delta, Failed, Finished
-from localdoc_finder.core.privacy.policy import Outbound
-from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.application.privacy.policy import Outbound
+from localdoc_finder.application.skills.base import SkillContext
 
 NOTES = "# Decisions\n\nWe retry failed payments with exponential backoff.\n"
 

@@ -12,8 +12,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from localdoc_finder.application.ports.providers import ProviderError
-from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.skills.search import SearchResult, SearchSkill, weak_heading
+from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.application.skills.search import SearchResult, SearchSkill, weak_heading
 
 logger = logging.getLogger(__name__)
 

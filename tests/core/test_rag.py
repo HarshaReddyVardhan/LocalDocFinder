@@ -1,9 +1,9 @@
 import re
 from typing import Any
 
-from localdoc_finder.core import rag
-from localdoc_finder.core.rag import Source, build_sources, cited_sources
-from localdoc_finder.core.retrieval import Candidate
+from localdoc_finder.application.llm import rag
+from localdoc_finder.application.llm.rag import Source, build_sources, cited_sources
+from localdoc_finder.application.search.retrieval import Candidate
 from localdoc_finder.domain.prompts.prompt_safety import fence_for
 from localdoc_finder.domain.prompts.tokens import estimate_tokens
 

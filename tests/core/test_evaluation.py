@@ -7,14 +7,20 @@ from tests.core.conftest import CHAT_MODELS, GPU
 from tests.core.fakes import FakeEmbedder, FakeReranker
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.llm.gateway import LlmGateway
+from localdoc_finder.application.llm.rag import NOT_FOUND
+from localdoc_finder.application.models.registry import ModelRegistry
+from localdoc_finder.application.power import PowerGate
+from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.settings import (
     EmbeddingProfile,
     EmbeddingSettings,
     ScopeSettings,
     Settings,
 )
-from localdoc_finder.core import evaluation as ev
-from localdoc_finder.core.evaluation import (
+from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.entrypoints import evaluation as ev
+from localdoc_finder.entrypoints.evaluation import (
     SWEEP_GRID,
     AnswerRun,
     AnswerScore,
@@ -43,13 +49,7 @@ from localdoc_finder.core.evaluation import (
     split_halves,
     sweep_rows,
 )
-from localdoc_finder.core.llm import LlmGateway
-from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.rag import NOT_FOUND
-from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 

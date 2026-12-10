@@ -14,7 +14,7 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from localdoc_finder.app.assistant import CompareReview, Event, PreparedCompare
-from localdoc_finder.core.skills.compare import (
+from localdoc_finder.application.skills.compare import (
     MIN_SOURCES,
     Citation,
     CompareError,

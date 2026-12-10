@@ -6,6 +6,15 @@ from typing import Any, ClassVar
 import pytest
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.llm import gateway as llm
+from localdoc_finder.application.llm.gateway import (
+    ChatBlockedError,
+    ChatTarget,
+    ConsentRequiredError,
+    LlmGateway,
+    NoChatModelError,
+)
+from localdoc_finder.application.models.registry import ModelRegistry
 from localdoc_finder.application.ports.providers import (
     ChatChunk,
     ChatOptions,
@@ -19,6 +28,9 @@ from localdoc_finder.application.ports.providers import (
     Usage,
 )
 from localdoc_finder.application.ports.store import CHAT_LOCK
+from localdoc_finder.application.power import PowerGate
+from localdoc_finder.application.privacy.policy import PrivacyFilter
+from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.settings import (
     ChatSettings,
     EmbeddingSettings,
@@ -26,23 +38,11 @@ from localdoc_finder.application.settings import (
     PrivacySettings,
     ScopeSettings,
 )
-from localdoc_finder.core import llm
-from localdoc_finder.core.llm import (
-    ChatBlockedError,
-    ChatTarget,
-    ConsentRequiredError,
-    LlmGateway,
-    NoChatModelError,
-)
-from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.skills.base import PLACEMENT_KEY, SkillContext
+from localdoc_finder.application.skills.base import PLACEMENT_KEY, SkillContext
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware
 from localdoc_finder.domain.models.residency import Placement, PlacementChoice
+from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)

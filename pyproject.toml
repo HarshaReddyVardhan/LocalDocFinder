@@ -99,7 +99,7 @@ files = ["src"]
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["localdoc_finder.core.extractors.pdf"]
+module = ["localdoc_finder.infrastructure.extractors.pdf"]
 disallow_untyped_calls = false  # pymupdf is only partially typed
 
 [[tool.mypy.overrides]]
@@ -127,7 +127,6 @@ name = "Domain is pure"
 type = "forbidden"
 source_modules = ["localdoc_finder.domain"]
 forbidden_modules = [
-    "localdoc_finder.core",
     "localdoc_finder.app",
     "PySide6",
     "lancedb",
@@ -138,14 +137,14 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Core has no UI"
+name = "Only front-ends import Qt"
 type = "forbidden"
-source_modules = ["localdoc_finder.core"]
-forbidden_modules = ["localdoc_finder.app", "PySide6"]
-ignore_imports = [
-    # Self-test checks that Qt starts; it moves to entrypoints in rewrite step 6.
-    "localdoc_finder.core.selftest -> PySide6",
+source_modules = [
+    "localdoc_finder.domain",
+    "localdoc_finder.application",
+    "localdoc_finder.infrastructure",
 ]
+forbidden_modules = ["localdoc_finder.app", "PySide6"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core import selftest
-from localdoc_finder.core.selftest import CheckResult
+from localdoc_finder.entrypoints import selftest
+from localdoc_finder.entrypoints.selftest import CheckResult
 
 
 def test_a_missing_module_is_named_with_its_error() -> None:

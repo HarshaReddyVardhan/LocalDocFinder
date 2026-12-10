@@ -18,17 +18,30 @@ from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
 from localdoc_finder import mcp_server, watcher, worker
+from localdoc_finder.application.doctor import format_checks, run_doctor
 from localdoc_finder.application.features import enabled_features, is_enabled
+from localdoc_finder.application.health import collect_health, format_health
+from localdoc_finder.application.llm.cloud import CloudContext
+from localdoc_finder.application.llm.gateway import LlmGateway
+from localdoc_finder.application.models.manager import ModelChangeError, ModelManager
+from localdoc_finder.application.models.registry import ModelRegistry
+from localdoc_finder.application.models.report import format_report
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.ports.store import StateStore
+from localdoc_finder.application.power import PowerGate
+from localdoc_finder.application.search.rerank import Reranker
 from localdoc_finder.application.settings import Settings, SettingsError
+from localdoc_finder.application.setup.flow import SetupError
+from localdoc_finder.application.setup.ollama_install import OllamaState
 from localdoc_finder.application.setup.plan import SetupPlanError
+from localdoc_finder.application.skills.base import Skill, load_skills
 from localdoc_finder.cli_cloud import CloudCommandError, add_cloud_parsers, run_cloud, run_keys
 from localdoc_finder.cli_compare import add_compare_parser, run_compare
 from localdoc_finder.cli_setup import add_setup_parser, run_setup
-from localdoc_finder.core import runtime
-from localdoc_finder.core.doctor import format_checks, run_doctor
-from localdoc_finder.core.evaluation import (
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
+from localdoc_finder.domain.models.residency import MemoryPlan, PlacementChoice
+from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints.evaluation import (
     EvalSpec,
     EvaluationError,
     Evaluator,
@@ -38,22 +51,10 @@ from localdoc_finder.core.evaluation import (
     format_sweep,
     load_spec,
 )
-from localdoc_finder.core.extractors.ocr import WindowsOcr
-from localdoc_finder.core.health import collect_health, format_health
-from localdoc_finder.core.llm import LlmGateway
-from localdoc_finder.core.models.manager import ModelChangeError, ModelManager
-from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.models.report import format_report
-from localdoc_finder.core.ollama_service import ensure_ollama_running
-from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.rerank import Reranker
-from localdoc_finder.core.setup.flow import SetupError
-from localdoc_finder.core.setup.ollama_install import OllamaState
-from localdoc_finder.core.skills.base import Skill, load_skills
-from localdoc_finder.domain.models.catalog import ROLE_CHAT
-from localdoc_finder.domain.models.residency import MemoryPlan, PlacementChoice
+from localdoc_finder.infrastructure.extractors.ocr import WindowsOcr
 from localdoc_finder.infrastructure.logging_setup import configure_logging
+from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
+from localdoc_finder.infrastructure.providers.ollama_service import ensure_ollama_running
 from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStoreError
 from localdoc_finder.infrastructure.settings_io import FileSettingsWriter, load_settings
 from localdoc_finder.infrastructure.store.sqlite import StateDb
@@ -151,7 +152,7 @@ def run_skill(skill_cls: type[Skill], args: argparse.Namespace, settings: Settin
         ctx = runtime.build_skill_context(settings, state)
         if getattr(args, "cloud_ok", False):
             cloud = ctx.extras.get("cloud")
-            if isinstance(cloud, runtime.CloudContext):
+            if isinstance(cloud, CloudContext):
                 cloud.consent.grant()  # the flag is the consent: this one command, nothing else
         skill = skill_cls(ctx)
         stream = skill.stream(params)

@@ -3,9 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from localdoc_finder.application.settings import DocTypeSettings, ScopeSettings
-from localdoc_finder.core.doctypes import base
-from localdoc_finder.core.doctypes.base import (
+from localdoc_finder.application.doctypes import base
+from localdoc_finder.application.doctypes.base import (
     DOC_TYPE_CODE,
     DOC_TYPE_OTHER,
     DocInfo,
@@ -14,6 +13,7 @@ from localdoc_finder.core.doctypes.base import (
     build_prototypes,
     register_doctype,
 )
+from localdoc_finder.application.settings import DocTypeSettings, ScopeSettings
 from localdoc_finder.domain.doctypes.versions import (
     VersionCandidate,
     group_versions,

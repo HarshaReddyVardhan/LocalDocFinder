@@ -5,9 +5,14 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from localdoc_finder.application.extraction.base import (
+    Captioner,
+    ExtractContext,
+    ExtractorSet,
+    OcrEngine,
+)
+from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.settings import ChunkingSettings, ImageSettings, ScopeSettings
-from localdoc_finder.core.extractors.base import Captioner, ExtractContext, ExtractorSet, OcrEngine
-from localdoc_finder.core.scope import ScopePolicy
 
 Writer = Callable[[str, str | bytes], Path]
 

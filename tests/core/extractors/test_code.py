@@ -4,9 +4,9 @@ from collections.abc import Callable
 import pytest
 from tests.core.extractors.conftest import Writer
 
+from localdoc_finder.application.extraction.base import ExtractorSet
 from localdoc_finder.application.settings import ChunkingSettings
-from localdoc_finder.core.extractors import code
-from localdoc_finder.core.extractors.base import ExtractorSet
+from localdoc_finder.infrastructure.extractors import code
 
 Builder = Callable[[ChunkingSettings], ExtractorSet]
 

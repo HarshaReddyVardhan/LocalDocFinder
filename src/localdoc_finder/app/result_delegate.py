@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 
 from localdoc_finder.app.controller import ResultRow
 from localdoc_finder.app.theme import secondary_text
-from localdoc_finder.core.extractors.image import thumbnail_path
+from localdoc_finder.infrastructure.extractors.image import thumbnail_path
 
 _V = TypeVar("_V")
 _ICON_CACHE_SIZE = 512

@@ -18,7 +18,7 @@ from localdoc_finder.application.ports.providers import (
     Usage,
 )
 from localdoc_finder.application.settings import CloudProviderSettings
-from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
+from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
 
 KEY = "sk-secret-key-1234567890abcdef"
 REQUEST = httpx.Request("POST", "https://example.invalid/v1/chat/completions")

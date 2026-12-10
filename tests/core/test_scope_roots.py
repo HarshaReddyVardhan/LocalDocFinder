@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
+from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.settings import ScopeSettings
-from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.scope_roots import resolve_roots
 from localdoc_finder.domain.file_kinds import FileKind
 from localdoc_finder.domain.scope.protection import SystemProtection
+from localdoc_finder.infrastructure.windows.scope_roots import resolve_roots
 
 ENV = {
     "SystemRoot": r"C:\Windows",
@@ -97,7 +97,7 @@ def resolve(
 def test_the_whole_pc_is_every_fixed_drive_with_the_windows_drive_made_safe(
     protection: SystemProtection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from localdoc_finder.core import scope_roots
+    from localdoc_finder.infrastructure.windows import scope_roots
 
     monkeypatch.setattr(scope_roots, "is_reparse_point", lambda _path: False)  # fake folders
     home = tmp_path / "me"

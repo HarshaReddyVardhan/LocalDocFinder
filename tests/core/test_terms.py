@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from localdoc_finder.core import terms
+from localdoc_finder.application import terms
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 

@@ -25,9 +25,9 @@ from PySide6.QtWidgets import (
 
 from localdoc_finder.app.models_controller import JobPlace, ModelsController
 from localdoc_finder.app.theme import secondary_text, section_title
+from localdoc_finder.application.models.registry import BETTER_OPTION, FLAG_OK, Report
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.settings import SettingsError
-from localdoc_finder.core.models.registry import BETTER_OPTION, FLAG_OK, Report
 from localdoc_finder.domain.models.catalog import (
     ROLE_CAPTION,
     ROLE_CHAT,

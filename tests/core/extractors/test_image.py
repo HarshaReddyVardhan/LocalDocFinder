@@ -7,10 +7,16 @@ import pytest
 from PIL import Image, ImageDraw
 from tests.core.extractors.conftest import FakeOcr, Writer, png_bytes
 
+from localdoc_finder.application.extraction.base import (
+    ExtractContext,
+    ExtractError,
+    ExtractorSet,
+    NullOcr,
+)
+from localdoc_finder.application.extraction.thumbnails import remove_thumbnail
 from localdoc_finder.application.settings import ImageSettings
-from localdoc_finder.core.extractors import image as image_mod
-from localdoc_finder.core.extractors import ocr as ocr_mod
-from localdoc_finder.core.extractors.base import ExtractContext, ExtractError, ExtractorSet, NullOcr
+from localdoc_finder.infrastructure.extractors import image as image_mod
+from localdoc_finder.infrastructure.extractors import ocr as ocr_mod
 
 Build = Callable[..., ExtractorSet]
 
@@ -356,8 +362,8 @@ class TestImageCost:
         assert image_mod.thumbnail_path(tmp_path / "thumbs", path).is_file()
 
     def test_thumbnail_removal_is_safe_when_nothing_exists(self, tmp_path: Path) -> None:
-        image_mod.remove_thumbnail(tmp_path / "thumbs", "x.png", 1, 1)
-        image_mod.remove_thumbnail(None, "x.png", 1, 1)
+        remove_thumbnail(tmp_path / "thumbs", "x.png", 1, 1)
+        remove_thumbnail(None, "x.png", 1, 1)
 
     def test_an_identical_looking_image_is_not_ocrd_again(
         self, build_with_ocr: Build, write: Writer, ocr: FakeOcr

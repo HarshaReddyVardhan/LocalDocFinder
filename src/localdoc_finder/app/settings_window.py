@@ -19,7 +19,7 @@ from localdoc_finder.app.settings_tabs import (
     UpdatesTab,
 )
 from localdoc_finder.app.theme import scheme_in_use, style_check_boxes
-from localdoc_finder.core.indexing_control import IndexingControl
+from localdoc_finder.application.indexing.indexing_control import IndexingControl
 
 WINDOW_TITLE = "LocalDoc Finder settings"
 WINDOW_SIZE = (720, 560)

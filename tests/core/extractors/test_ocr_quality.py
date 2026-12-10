@@ -1,6 +1,6 @@
 import pytest
 
-from localdoc_finder.core.extractors.ocr import (
+from localdoc_finder.infrastructure.extractors.ocr import (
     MIN_OCR_QUALITY,
     is_low_content,
     ocr_quality,

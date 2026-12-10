@@ -13,9 +13,9 @@ from tests.core.conftest import Chat, Env
 from localdoc_finder.app.assistant import AssistantService, ChatState, Delta, Finished
 from localdoc_finder.app.controller import Launcher
 from localdoc_finder.app.window import Mode, SearchWindow, dropped_files, link_citations
-from localdoc_finder.core.documents import DocumentError
-from localdoc_finder.core.rag import Source
-from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.application.documents import DocumentError
+from localdoc_finder.application.llm.rag import Source
+from localdoc_finder.application.skills.base import SkillContext
 
 
 def pdf_source(n: int = 2) -> Source:

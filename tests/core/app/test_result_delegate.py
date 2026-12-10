@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QFileIconProvider, QStyle, QStyleOpt
 
 from localdoc_finder.app.controller import ResultRow
 from localdoc_finder.app.result_delegate import ICON_SIZE, ROW_ROLE, ResultDelegate
-from localdoc_finder.core.extractors.image import thumbnail_path
+from localdoc_finder.infrastructure.extractors.image import thumbnail_path
 
 
 def make_row(**overrides: object) -> ResultRow:

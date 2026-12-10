@@ -5,9 +5,9 @@ from tests.core.conftest import Env
 from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder import cli
-from localdoc_finder.core import runtime
-from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.entrypoints import runtime
+from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 
 
 @pytest.fixture
@@ -25,7 +25,7 @@ def wired(env: Env, monkeypatch: pytest.MonkeyPatch) -> FakeOllamaClient:
         cli, "probe_hardware", lambda: Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
     )
     monkeypatch.setattr(
-        "localdoc_finder.core.runtime.probe_hardware",
+        "localdoc_finder.entrypoints.runtime.probe_hardware",
         lambda: Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True),
     )
     return client

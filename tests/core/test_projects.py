@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
+from localdoc_finder.application import projects as projects_module
+from localdoc_finder.application.projects import Projects
+from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.settings import ScopeSettings
-from localdoc_finder.core import projects as projects_module
-from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.scope import ScopePolicy
 
 Make = Callable[..., str]
 

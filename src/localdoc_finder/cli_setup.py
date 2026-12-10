@@ -9,16 +9,16 @@ from collections.abc import Callable
 
 from localdoc_finder.application.features import FEATURES, enabled_features
 from localdoc_finder.application.settings import Settings
-from localdoc_finder.application.setup.plan import EXTRA_ROLES, SetupChoices
-from localdoc_finder.core.setup.flow import (
+from localdoc_finder.application.setup.flow import (
     SetupEvent,
     SetupOptions,
     SetupPreview,
     SetupResult,
     Stage,
 )
-from localdoc_finder.core.setup.ollama_install import OllamaState
-from localdoc_finder.core.setup.wiring import FlowBuilder, build_flow
+from localdoc_finder.application.setup.ollama_install import OllamaState
+from localdoc_finder.application.setup.plan import EXTRA_ROLES, SetupChoices
+from localdoc_finder.entrypoints.setup_wiring import FlowBuilder, build_flow
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 Printer = Callable[[str], None]

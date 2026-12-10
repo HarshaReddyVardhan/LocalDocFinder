@@ -187,7 +187,7 @@ _CODE_KIND_EXTS = frozenset(
 
 
 class ScopeSettings(_Section):
-    """What is indexed. Rule order is documented in ``localdoc_finder.core.scope``."""
+    """What is indexed. Rule order is documented in ``localdoc_finder.application.scope``."""
 
     # "entire_pc": every fixed drive (the system drive: only the user's own folders) plus any
     # extra ``roots``. "chosen": only ``roots``. Either way, system folders are never indexed
@@ -565,7 +565,7 @@ def _default_doctype_rules() -> dict[str, DocTypeRule]:
 
 
 class DocTypeSettings(_Section):
-    """Document classification and version grouping (see ``localdoc_finder.core.doctypes``)."""
+    """Document classification and version grouping (see ``application.doctypes``)."""
 
     rules: dict[str, DocTypeRule] = Field(default_factory=_default_doctype_rules)
     threshold: float = Field(default=0.4, ge=0, le=1)  # below this a document is "other"

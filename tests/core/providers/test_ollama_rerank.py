@@ -5,12 +5,12 @@ import pytest
 from ollama._types import Logprob, TokenLogprob
 
 from localdoc_finder.application.ports.providers import ProviderError
-from localdoc_finder.core.providers.ollama_rerank import (
+from localdoc_finder.application.search.rerank import Reranker
+from localdoc_finder.infrastructure.providers.ollama_rerank import (
     MAX_TEXT_CHARS,
     SYSTEM_PROMPT,
     LogprobReranker,
 )
-from localdoc_finder.core.rerank import Reranker
 
 
 class Client:
@@ -117,9 +117,9 @@ def test_implements_the_protocol() -> None:
 def test_a_read_timeout_becomes_a_provider_error_and_keeps_the_order() -> None:
     import httpx
 
+    from localdoc_finder.application.search.rerank import rerank_candidates
+    from localdoc_finder.application.search.retrieval import Candidate
     from localdoc_finder.application.settings import SearchSettings
-    from localdoc_finder.core.rerank import rerank_candidates
-    from localdoc_finder.core.retrieval import Candidate
 
     client = Client()
     client.failures = [httpx.ReadTimeout("slow")]

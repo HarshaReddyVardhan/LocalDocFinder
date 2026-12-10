@@ -6,8 +6,7 @@ from tests.core.fakes import FakeReranker
 
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.ports.store import CHAT_LOCK
-from localdoc_finder.application.settings import SearchSettings
-from localdoc_finder.core.rerank import (
+from localdoc_finder.application.search.rerank import (
     LOGPROB_FLOOR,
     RERANKER_KEY,
     Reranker,
@@ -16,10 +15,11 @@ from localdoc_finder.core.rerank import (
     rerank_for,
     yes_no_score,
 )
-from localdoc_finder.core.retrieval import Candidate
-from localdoc_finder.core.skills.ask import AskSkill
-from localdoc_finder.core.skills.base import SkillContext
-from localdoc_finder.core.skills.search import SearchSkill
+from localdoc_finder.application.search.retrieval import Candidate
+from localdoc_finder.application.settings import SearchSettings
+from localdoc_finder.application.skills.ask import AskSkill
+from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.application.skills.search import SearchSkill
 
 CFG = SearchSettings(rerank=True, rerank_top_n=2, rerank_blend=1.0)
 

@@ -15,6 +15,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from localdoc_finder.application.doctypes.base import DocTypeClassifierSet
+from localdoc_finder.application.extraction.base import ExtractorSet
+from localdoc_finder.application.idle import IdleGate
+from localdoc_finder.application.indexing.indexer import BatchEmbedder, Indexer, Withhold
+from localdoc_finder.application.indexing.reconcile import reconcile
 from localdoc_finder.application.ports.providers import Interrupted, ProviderError
 from localdoc_finder.application.ports.store import (
     CHAT_LOCK,
@@ -25,19 +30,14 @@ from localdoc_finder.application.ports.store import (
     StateStore,
     VectorStore,
 )
+from localdoc_finder.application.power import PowerGate
+from localdoc_finder.application.privacy.policy import PrivacyFilter
+from localdoc_finder.application.projects import Projects
+from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.settings import Settings
-from localdoc_finder.core import runtime
-from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
-from localdoc_finder.core.extractors.base import ExtractorSet
-from localdoc_finder.core.idle import IdleGate
-from localdoc_finder.core.indexer import BatchEmbedder, Indexer, Withhold
-from localdoc_finder.core.ollama_service import ensure_ollama_running
-from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.reconcile import reconcile
-from localdoc_finder.core.scope import ScopePolicy
+from localdoc_finder.entrypoints import runtime
 from localdoc_finder.infrastructure.logging_setup import configure_logging
+from localdoc_finder.infrastructure.providers.ollama_service import ensure_ollama_running
 from localdoc_finder.infrastructure.settings_io import load_settings
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.windows.activity import SystemActivity

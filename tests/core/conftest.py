@@ -6,6 +6,22 @@ import pytest
 from tests.core.fakes import DIM, FakeCloudInner, FakeEmbedder
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.doctypes.base import DocTypeClassifierSet
+from localdoc_finder.application.documents import DocumentLoader
+from localdoc_finder.application.extraction.base import ExtractContext, ExtractorSet
+from localdoc_finder.application.indexing.indexer import Indexer
+from localdoc_finder.application.llm.cloud import (
+    CloudChatProvider,
+    CloudConsent,
+    CloudContext,
+    CloudRouter,
+)
+from localdoc_finder.application.llm.gateway import LlmGateway
+from localdoc_finder.application.models.registry import ModelRegistry
+from localdoc_finder.application.power import PowerGate
+from localdoc_finder.application.privacy.policy import PrivacyFilter
+from localdoc_finder.application.projects import Projects
+from localdoc_finder.application.scope import ScopePolicy
 from localdoc_finder.application.settings import (
     CloudProviderSettings,
     CloudSettings,
@@ -15,22 +31,10 @@ from localdoc_finder.application.settings import (
     Settings,
     StorageSettings,
 )
-from localdoc_finder.core.cloud import CloudChatProvider, CloudConsent, CloudRouter
-from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
-from localdoc_finder.core.documents import DocumentLoader
-from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet
-from localdoc_finder.core.indexer import Indexer
-from localdoc_finder.core.llm import LlmGateway
-from localdoc_finder.core.models.registry import ModelRegistry
-from localdoc_finder.core.power import PowerGate
-from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.projects import Projects
-from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.runtime import CloudContext
-from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.store.lance import LanceStore
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 

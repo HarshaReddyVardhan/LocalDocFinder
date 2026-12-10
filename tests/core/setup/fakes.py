@@ -4,10 +4,10 @@ import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from localdoc_finder.application.models.benchmark import BenchKind, BenchmarkError, BenchResult
 from localdoc_finder.application.ports.providers import ModelInfo, ProviderError, PullProgress
-from localdoc_finder.core.models.benchmark import BenchKind, BenchmarkError, BenchResult
-from localdoc_finder.core.setup.flow import SetupEvent, SetupFlow, SlowOffer
-from localdoc_finder.core.setup.ollama_install import (
+from localdoc_finder.application.setup.flow import SetupEvent, SetupFlow, SlowOffer
+from localdoc_finder.application.setup.ollama_install import (
     EXPECTED_SIGNER,
     OllamaSetup,
     ProgressCallback,

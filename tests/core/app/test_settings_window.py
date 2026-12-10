@@ -24,10 +24,10 @@ from localdoc_finder.app.theme import (
     scheme_in_use,
     secondary_text,
 )
+from localdoc_finder.application.indexing.indexing_control import IndexingStatus, StartResult
+from localdoc_finder.application.models.benchmark import BenchKind, BenchResult, record_result
 from localdoc_finder.application.settings import CloudProviderSettings, Settings, SettingsError
-from localdoc_finder.core.indexing_control import IndexingStatus, StartResult
-from localdoc_finder.core.models.benchmark import BenchKind, BenchResult, record_result
-from localdoc_finder.core.skills.base import SkillContext
+from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.domain.models.hardware import Load
 from localdoc_finder.infrastructure.settings_io import load_settings, set_setting
 from localdoc_finder.infrastructure.updates import UpdateKind, Updater
@@ -184,7 +184,7 @@ def test_speed_tests_and_update_check(env: Env, controller: SettingsController) 
 def models(
     chat: Chat, skill_ctx: SkillContext, env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> ModelsController:
-    monkeypatch.setattr("localdoc_finder.core.runtime.probe_hardware", lambda: GPU)
+    monkeypatch.setattr("localdoc_finder.entrypoints.runtime.probe_hardware", lambda: GPU)
     monkeypatch.setattr("localdoc_finder.app.models_controller.probe_hardware", lambda: GPU)
     monkeypatch.setattr("localdoc_finder.app.models_controller.probe_load", lambda: Load(10.0, 20))
     chat.gateway._registry._probe = lambda: GPU
