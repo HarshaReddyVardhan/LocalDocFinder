@@ -6,7 +6,8 @@ from tests.core.app.test_app import FakeService, result
 
 from localdoc_finder.application.search.result_view import SortOrder
 from localdoc_finder.entrypoints.app.controller import Launcher, SearchOutcome
-from localdoc_finder.entrypoints.app.window import CLEAR_HISTORY, SearchWindow
+from localdoc_finder.entrypoints.app.popup_menus import CLEAR_HISTORY
+from localdoc_finder.entrypoints.app.window import SearchWindow
 
 HITS = [
     result(path=r"D:\p\zeta.pdf", ext=".pdf", indexed_at=30.0),

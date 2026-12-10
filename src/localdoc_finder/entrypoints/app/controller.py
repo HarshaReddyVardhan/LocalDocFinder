@@ -17,8 +17,6 @@ from localdoc_finder.application.skills.search import SearchResult, SearchSkill,
 
 logger = logging.getLogger(__name__)
 
-_EDITOR_TITLES = ("Visual Studio Code", "Cursor", "Windsurf")
-_MIN_TITLE_PARTS = 3
 _NO_WINDOW = 0x08000000
 _TAGS = {"image": "IMG", "ai-note": "NOTE", "outline": "FILE"}
 _SNIPPET_LINE = 110
@@ -35,14 +33,6 @@ def foreground_title() -> str:
         return str(buffer.value)
     except Exception:  # noqa: BLE001  # cosmetic feature; never break the hotkey over it
         return ""
-
-
-def guess_project(title: str) -> str | None:
-    """Editor titles look like ``file.py - project - Visual Studio Code``."""
-    parts = [p.strip() for p in title.split(" - ")]
-    if len(parts) >= _MIN_TITLE_PARTS and parts[-1] in _EDITOR_TITLES:
-        return parts[-2]
-    return None
 
 
 @dataclass(frozen=True)

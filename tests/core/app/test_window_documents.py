@@ -15,7 +15,8 @@ from localdoc_finder.application.llm.rag import Source
 from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.entrypoints.app.assistant import AssistantService, ChatState, Delta, Finished
 from localdoc_finder.entrypoints.app.controller import Launcher
-from localdoc_finder.entrypoints.app.window import Mode, SearchWindow, dropped_files, link_citations
+from localdoc_finder.entrypoints.app.dropped_files import dropped_files
+from localdoc_finder.entrypoints.app.window import Mode, SearchWindow
 
 
 def pdf_source(n: int = 2) -> Source:
@@ -55,14 +56,6 @@ def parts(
         assistant,  # type: ignore[arg-type]
     )
     return window, assistant, launcher
-
-
-def test_only_citations_of_real_sources_become_links() -> None:
-    text = r"Use backoff [1][2]. See [9], not \[1\] or [1](http://x)."
-    linked = link_citations(text, [source(1), pdf_source(2)])
-    assert r"[\[1\]](cite:1)[\[2\]](cite:2)" in linked
-    assert "[9]" in linked and "cite:9" not in linked
-    assert r"\[1\] or [1](http://x)" in linked  # escaped text and real links are left alone
 
 
 def test_a_clicked_citation_opens_code_in_the_editor_and_a_pdf_in_its_app(

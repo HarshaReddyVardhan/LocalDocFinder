@@ -5,7 +5,6 @@ tested without a window: which documents are in, why a row has a warning, when C
 enabled, and how a request is prepared and sent.
 """
 
-import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,6 +12,7 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
+from localdoc_finder.application.llm.citations import link_mark
 from localdoc_finder.application.skills.compare import (
     MIN_SOURCES,
     Citation,
@@ -56,10 +56,8 @@ PLACEHOLDER_MARK = "…"  # in a starter: where the user fills in their own word
 PRIVATE_WARNING = (
     "Private: this file is never sent to a cloud model. Switch to the local model or remove it."
 )
-CITE_SCHEME = "cite"
 _ERROR_PREFIX = "Value error, "
 _KILOBYTE = 1024
-_MARKDOWN_SPECIAL = re.compile(r"([\\\[\]*_`<>])")
 
 
 class CompareBackend(Protocol):
@@ -238,10 +236,6 @@ class CompareController:
         return self._backend.compare_events(prepared, remember)
 
 
-def _escaped(text: str) -> str:
-    return _MARKDOWN_SPECIAL.sub(r"\\\1", text)
-
-
 def link_labels(text: str, cited: Sequence[Citation]) -> str:
     """Markdown where each ``[label]`` of a cited file becomes a link (``cite:N``) that opens it.
 
@@ -250,14 +244,8 @@ def link_labels(text: str, cited: Sequence[Citation]) -> str:
     """
     for number, citation in enumerate(cited):
         if citation.path is not None:
-            text = _linked(text, f"[{citation.label}]", number)
+            text = link_mark(text, f"[{citation.label}]", number)
     return text
-
-
-def _linked(text: str, mark: str, number: int) -> str:
-    pattern = re.compile(r"(?<!\\)" + re.escape(mark) + r"(?!\()")
-    link = f"[{_escaped(mark)}]({CITE_SCHEME}:{number})"
-    return pattern.sub(lambda _match: link, text)
 
 
 def starter_selection(text: str) -> tuple[int, int] | None:

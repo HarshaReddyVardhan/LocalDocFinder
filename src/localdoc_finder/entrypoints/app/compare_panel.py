@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from localdoc_finder.application.documents import DocumentError
+from localdoc_finder.application.llm.citations import CITE_SCHEME
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.skills.compare import Citation
 from localdoc_finder.entrypoints.app.assistant import (
@@ -48,7 +49,6 @@ from localdoc_finder.entrypoints.app.assistant import (
 )
 from localdoc_finder.entrypoints.app.cloud_dialog import CloudAnswer, confirm_cloud_dialog
 from localdoc_finder.entrypoints.app.compare_controller import (
-    CITE_SCHEME,
     STARTER_PROMPTS,
     CompareController,
     link_labels,

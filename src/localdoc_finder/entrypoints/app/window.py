@@ -10,23 +10,14 @@ focus, the other modes stay until Esc so an answer can be read beside another ap
 and settings live in the Settings window.
 """
 
-import enum
 import logging
-import re
-import threading
-import time
 from collections.abc import Callable, Collection, Iterator
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
 from PySide6.QtCore import (
     QEvent,
-    QMimeData,
     QObject,
-    QPoint,
-    QRectF,
-    QRunnable,
     Qt,
     QThreadPool,
     QTimer,
@@ -34,18 +25,11 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
-    QColor,
-    QCursor,
     QDragEnterEvent,
     QDropEvent,
     QGuiApplication,
-    QHelpEvent,
     QHideEvent,
     QKeySequence,
-    QMouseEvent,
-    QPainter,
-    QPaintEvent,
-    QPen,
     QResizeEvent,
     QShortcut,
 )
@@ -53,30 +37,26 @@ from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QMenu,
-    QPushButton,
-    QSizeGrip,
-    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QTextBrowser,
-    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
 from localdoc_finder.application.documents import DocumentError
 from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.llm.citations import CITE_SCHEME, link_citations
 from localdoc_finder.application.llm.rag import CODE_KINDS, Source
+from localdoc_finder.application.project_guess import guess_project
 from localdoc_finder.application.search.result_view import SortOrder, refine
 from localdoc_finder.application.settings import SettingsError
-from localdoc_finder.application.skills.base import panel_skills
 from localdoc_finder.application.skills.chat import SessionSummary
 from localdoc_finder.application.skills.search import SearchResult
+from localdoc_finder.entrypoints.app.answer_render import ThrottledMarkdown
 from localdoc_finder.entrypoints.app.assistant import (
     AssistantService,
     ChatState,
@@ -86,6 +66,7 @@ from localdoc_finder.entrypoints.app.assistant import (
     Failed,
     Finished,
 )
+from localdoc_finder.entrypoints.app.card_window import SHADOW, CardWindow
 from localdoc_finder.entrypoints.app.cloud_dialog import CloudAnswer, confirm_cloud_dialog
 from localdoc_finder.entrypoints.app.cloud_switcher import CloudChoice, CloudSwitcher
 from localdoc_finder.entrypoints.app.compare_controller import CompareController
@@ -97,21 +78,53 @@ from localdoc_finder.entrypoints.app.compare_panel import (
 )
 from localdoc_finder.entrypoints.app.controller import (
     Launcher,
-    ResultRow,
     SearchOutcome,
     SearchService,
     foreground_title,
-    guess_project,
     result_rows,
 )
-from localdoc_finder.entrypoints.app.mode_bar import ModeBar
-from localdoc_finder.entrypoints.app.refine_bar import RefineBar
-from localdoc_finder.entrypoints.app.result_delegate import REVEAL_TIP, ROW_ROLE, ResultDelegate
+from localdoc_finder.entrypoints.app.dropped_files import dropped_files
+from localdoc_finder.entrypoints.app.jobs import (
+    _CallJob,
+    _CloudProbeJob,
+    _ConsentJob,
+    _PreviewJob,
+    _SearchJob,
+    _Signals,
+    _StreamJob,
+    _WarmJob,
+)
+from localdoc_finder.entrypoints.app.modes import (
+    ANSWER_PLACEHOLDERS,
+    CHAT_KEY_HINT,
+    CLOUD_MODES,
+    KEY_HINTS,
+    PLACEHOLDERS,
+    SKILL_KEY_HINTS,
+    AnyMode,
+    Mode,
+    SkillMode,
+    is_on,
+    modes_for,
+    skill_modes,
+)
+from localdoc_finder.entrypoints.app.popup_menus import (
+    MANAGE_CLOUD,
+    pick_model,
+    pick_search,
+    pick_session,
+)
+from localdoc_finder.entrypoints.app.popup_parts import (
+    build_footer,
+    build_header,
+    build_results_pane,
+)
+from localdoc_finder.entrypoints.app.recent_searches import RecentSearches
+from localdoc_finder.entrypoints.app.result_delegate import ROW_ROLE, ResultDelegate
+from localdoc_finder.entrypoints.app.reveal_filter import RevealButtonFilter
 from localdoc_finder.entrypoints.app.theme import (
     Scheme,
-    card_colours,
     popup_style,
-    scheme_in_use,
     search_icon,
     settings_icon,
     style_check_boxes,
@@ -119,243 +132,20 @@ from localdoc_finder.entrypoints.app.theme import (
 
 logger = logging.getLogger(__name__)
 
-SHADOW = 18  # transparent margin around the card that the soft shadow is painted into
-SHADOW_RINGS = 9  # rings of fading shadow; more is smoother and costs nothing noticeable
-CARD_RADIUS = 0  # px; a square sheet of paper, as the theme draws every surface
 EXPANDED_HEIGHT = 580  # including the shadow margin
 POPUP_WIDTH = 860
 MIN_WIDTH = 560
-TOP_FRACTION = 0.18  # the card opens this far down the screen, where launchers sit
 DEBOUNCE_MS = 180
 # The keyword-only first page is painted only if the full search is still out after this long:
 # a fast local embedder answers sooner (no flicker), a slow cloud one never leaves a blank list.
 FIRST_PAINT_MS = 120
 _T = TypeVar("_T")
-RENDER_MS = 80  # streamed text is re-rendered at most this often
 MAINTAIN_MS = 15_000
 STREAM_STOP_WAIT_SECONDS = 10.0  # how long ending a chat waits for the answer to stop
 SCRATCH_MIN_CHARS = 200  # pasted text longer than this (or multi-line) becomes a scratch document
-PLACEHOLDERS = {
-    "search": "Search your files…   (? to ask, Tab for modes)",
-    "chat": "Ask about your files, or chat about pinned ones…  (Enter to send)",
-    "compare": "",  # the panel has its own instruction box; the search bar is hidden here
-}
-CHAT_KEY_HINT = "   Ctrl+T chat"  # dropped from the Search hints while Chat is off
-KEY_HINTS = {
-    "search": f"↵ open   Ctrl+↵ reveal   Shift+↵ VS Code{CHAT_KEY_HINT}   Esc close",
-    "chat": "↵ send   Ctrl+V paste a document   drop files to pin   Esc close",
-    "compare": "Ctrl+↵ compare   drop files to add   Esc close",
-}
-SKILL_KEY_HINTS = "↵ run   Esc close"
-ANSWER_PLACEHOLDERS = {
-    "chat": (
-        "Ask anything about your files: answers come with [n] links to the files they came "
-        "from. To chat about particular files, drop them here or press Ctrl+T on a search "
-        "result; Ctrl+V pastes a document."
-    ),
-}
 
 
-class Mode(enum.Enum):
-    SEARCH = "search"
-    CHAT = "chat"
-    COMPARE = "compare"
-
-    @property
-    def title(self) -> str:
-        return self.value.capitalize()
-
-
-@dataclass(frozen=True)
-class SkillMode:
-    """A mode for any other panel skill in the registry: type, press Enter, read the answer."""
-
-    value: str  # the skill's registry name, like ``Mode.value``
-    title: str
-    hint: str
-
-
-AnyMode = Mode | SkillMode
-CITE_SCHEME = "cite"
-CLOUD_MODES = (Mode.CHAT, Mode.COMPARE)  # modes with a Model menu and a cloud probe
-CLEAR_HISTORY = ""  # what the recent-searches menu answers for "Clear history" (never a query)
-MANAGE_CLOUD = "manage-cloud"  # what the model menu answers for its "Manage…" entry
-_CITATION = re.compile(r"(?<!\\)\[(\d+)\](?!\()")  # not escaped, and not a link's own text
-
-
-def link_citations(text: str, sources: list[Source]) -> str:
-    """Markdown with every ``[n]`` that names a real source turned into a clickable link."""
-    known = {source.n for source in sources}
-
-    def link(match: re.Match[str]) -> str:
-        number = int(match.group(1))
-        if number not in known:
-            return match.group(0)
-        return f"[\\[{number}\\]]({CITE_SCHEME}:{number})"
-
-    return _CITATION.sub(link, text)
-
-
-def dropped_files(mime: QMimeData) -> list[str]:
-    """The local files (not folders or web links) in a drag."""
-    if not mime.hasUrls():
-        return []
-    paths = (Path(url.toLocalFile()) for url in mime.urls() if url.isLocalFile())
-    return [str(path) for path in paths if path.is_file()]  # native separators, as indexed
-
-
-def skill_modes() -> list[SkillMode]:
-    """Registered panel skills that have no hand-built mode, in registration order."""
-    built_in = {mode.value for mode in Mode}
-    return [
-        SkillMode(skill.name, skill.title, f"{skill.description}  (Enter to run)")
-        for skill in panel_skills()
-        if skill.name not in built_in
-    ]
-
-
-class _Signals(QObject):
-    done = Signal(int, object)  # generation, SearchOutcome
-    quick_done = Signal(int, object)  # generation, SearchOutcome of the keyword-only pass
-    streamed = Signal(int, object)  # generation, assistant Event
-    status = Signal(str)
-    # mode-change token, is a cloud provider configured, and where it would send ("" if none)
-    cloud_checked = Signal(int, bool, str)
-    preview_ready = Signal(object, str)  # CloudPreview or None, error text
-    consent_checked = Signal(int, bool)  # generation, would this request go to the cloud unasked
-
-
-class _SearchJob(QRunnable):
-    def __init__(
-        self,
-        generation: int,
-        query: str,
-        project: str | None,
-        service: SearchService,
-        signals: _Signals,
-        *,
-        quick: bool = False,
-    ) -> None:
-        super().__init__()
-        self._args = (generation, query, project, service, signals)
-        self._quick = quick
-
-    def run(self) -> None:
-        generation, query, project, service, signals = self._args
-        if self._quick:
-            signals.quick_done.emit(generation, service.search_quick(query, project))
-        else:
-            signals.done.emit(generation, service.search(query, project))
-
-
-class _WarmJob(QRunnable):
-    def __init__(self, service: SearchService) -> None:
-        super().__init__()
-        self._service = service
-
-    def run(self) -> None:
-        try:
-            self._service.warm()
-        except Exception:  # noqa: BLE001  # warm-up is an optimisation only
-            return
-
-
-class _StreamJob(QRunnable):
-    """Runs an assistant generator off the UI thread, forwarding each event.
-
-    ``cancel`` stops it at the next event and closes the generator, which closes the HTTP stream so
-    the model stops generating; ``finished`` lets a caller wait before unloading the model.
-    """
-
-    def __init__(self, generation: int, events: Iterator[Event], signals: _Signals) -> None:
-        super().__init__()
-        self._generation = generation
-        self._events = events
-        self._signals = signals
-        self._cancelled = threading.Event()
-        self.finished = threading.Event()
-
-    def cancel(self) -> None:
-        self._cancelled.set()
-
-    def run(self) -> None:
-        try:
-            for event in self._events:
-                if self._cancelled.is_set():
-                    break
-                self._signals.streamed.emit(self._generation, event)
-        except Exception as exc:  # noqa: BLE001  # unexpected: show it rather than die silently in the pool
-            self._signals.streamed.emit(self._generation, Failed(f"{type(exc).__name__}: {exc}"))
-        finally:
-            close = getattr(self._events, "close", None)
-            if callable(close):
-                close()
-            self.finished.set()
-
-
-class _CloudProbeJob(QRunnable):
-    """Asks whether a cloud provider is configured; building the context is not UI-thread work."""
-
-    def __init__(self, token: int, assistant: AssistantService, signals: _Signals) -> None:
-        super().__init__()
-        self._token, self._assistant, self._signals = token, assistant, signals
-
-    def run(self) -> None:
-        destination = ""
-        try:
-            available = self._assistant.cloud_available()
-            if available:
-                destination = self._assistant.cloud_destination() or ""
-        except Exception:  # noqa: BLE001  # no index yet, say: the button is optional
-            available = False
-        self._signals.cloud_checked.emit(self._token, available, destination)
-
-
-class _ConsentJob(QRunnable):
-    """Asks whether the user's routing sends this request to the cloud without their consent."""
-
-    def __init__(self, generation: int, assistant: AssistantService, signals: _Signals) -> None:
-        super().__init__()
-        self._generation, self._assistant, self._signals = generation, assistant, signals
-
-    def run(self) -> None:
-        try:
-            needs = self._assistant.needs_cloud_consent()
-        except Exception:  # noqa: BLE001  # the request itself will report the real problem
-            needs = False
-        self._signals.consent_checked.emit(self._generation, needs)
-
-
-class _PreviewJob(QRunnable):
-    """Builds the "what will be sent" preview (retrieval and masking) off the UI thread."""
-
-    def __init__(self, build: Callable[[], object], signals: _Signals) -> None:
-        super().__init__()
-        self._build, self._signals = build, signals
-
-    def run(self) -> None:
-        try:
-            self._signals.preview_ready.emit(self._build(), "")
-        except Exception as exc:  # noqa: BLE001  # e.g. a private pinned file: shown, not raised
-            self._signals.preview_ready.emit(None, str(exc))
-
-
-class _CallJob(QRunnable):
-    """Runs a blocking call (model load/unload) in the background and reports a status line."""
-
-    def __init__(self, signals: _Signals, call: object, ok: str) -> None:
-        super().__init__()
-        self._signals, self._call, self._ok = signals, call, ok
-
-    def run(self) -> None:
-        try:
-            result = self._call()  # type: ignore[operator]
-            self._signals.status.emit(str(result) if result else self._ok)
-        except Exception as exc:  # noqa: BLE001  # report, never crash the pool thread
-            self._signals.status.emit(f"{type(exc).__name__}: {exc}")
-
-
-class SearchWindow(QWidget):
+class SearchWindow(CardWindow):
     settings_requested = Signal()  # the gear in the header: the app owns the Settings window
     cloud_settings_requested = Signal()  # "Manage…" in the model menu: Settings on its Cloud tab
     restart_requested = Signal()  # "Restart to update" in the header: the app owns the updater
@@ -370,12 +160,7 @@ class SearchWindow(QWidget):
         comparer: CompareController | None = None,
         features: Callable[[], Collection[str]] = lambda: FEATURES,
     ) -> None:
-        super().__init__(
-            None,
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.Tool
-            | Qt.WindowType.WindowStaysOnTopHint,
-        )
+        super().__init__()
         self._service = service
         self._assistant = assistant
         self._comparer = comparer
@@ -404,14 +189,15 @@ class SearchWindow(QWidget):
         self._signals.streamed.connect(self._on_event)
         self._signals.status.connect(self._set_status)
         self._init_cloud_state()
-        self._last_render = 0.0
-        self._render_timer = QTimer(self)
-        self._render_timer.setSingleShot(True)
-        self._render_timer.setInterval(RENDER_MS)
-        self._render_timer.timeout.connect(self._render_answer)
-
         self._build_ui()
+        self._renderer = ThrottledMarkdown(self.answer, lambda: self._answer_text, self)
         self._init_search_stages()
+        self._recent = RecentSearches(
+            service,
+            say=self.status.setText,
+            choose=lambda queries: self._in_dialog(lambda: self.choose_search(queries)),
+            run=self.rerun,
+        )
         self._maintain = QTimer(self)
         self._maintain.setInterval(MAINTAIN_MS)
         self._maintain.timeout.connect(self.maintain_model)
@@ -419,7 +205,9 @@ class SearchWindow(QWidget):
         self.list.currentRowChanged.connect(self._relayout_rows)
         self.list.itemActivated.connect(lambda _item: self.activate_selected())
         self.input.installEventFilter(self)
-        self._watch_list_mouse()
+        self._reveal_filter = RevealButtonFilter(
+            self.list, lambda: self._mode is Mode.SEARCH, self.reveal_selected
+        )
         QShortcut(QKeySequence("Esc"), self).activated.connect(self.dismiss)
         self._apply_mode()
 
@@ -447,10 +235,6 @@ class SearchWindow(QWidget):
         self.update()
 
     def _build_ui(self) -> None:
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)  # the card has round corners
-        self._scheme = scheme_in_use()
-        self._placed = False  # the user dragged the card somewhere: summon keeps it there
-        self._drag_from: QPoint | None = None
         self._fitting = False  # a resize of our own, not the user's grip
         self._expanded_height = EXPANDED_HEIGHT
         self.setWindowTitle("LocalDoc Finder")
@@ -510,17 +294,9 @@ class SearchWindow(QWidget):
         return panel
 
     def _build_results_pane(self) -> QWidget:
-        """The result list under a filter/sort strip that shows only once there are results."""
-        self.refine_bar = RefineBar()
-        self.refine_bar.setVisible(False)
-        self.refine_bar.changed.connect(self._show_refined)
-        self.results_pane = QWidget()
-        pane = QVBoxLayout(self.results_pane)
-        pane.setContentsMargins(0, 0, 0, 0)
-        pane.setSpacing(6)
-        pane.addWidget(self.refine_bar)
-        pane.addWidget(self.list, 1)
-        return self.results_pane
+        pane = build_results_pane(self.list, self._show_refined)
+        self.refine_bar, self.results_pane = pane.refine_bar, pane.widget
+        return pane.widget
 
     def _add_search_icon(self) -> None:
         self._search_action = self.input.addAction(
@@ -528,55 +304,16 @@ class SearchWindow(QWidget):
         )
 
     def _build_header(self) -> QHBoxLayout:
-        """Mode pills, a Tab key hint, the Settings gear and a close button."""
-        self.mode_bar = ModeBar()
-        self.mode_bar.chosen.connect(self._choose_mode)
-        self.tab_hint = self._build_tab_hint()
-        self.settings_button = self._header_button(
-            "", "settingsButton", "Settings", self.open_settings
+        header = build_header(
+            self._scheme,
+            on_mode=self._choose_mode,
+            on_settings=self.open_settings,
+            on_restart=self.restart_requested.emit,
+            on_close=self.dismiss,
         )
-        self.settings_button.setIcon(settings_icon(self._scheme))
-        self.update_button = self._header_button(  # hidden until an update is downloaded
-            "", "updateButton", "", self.restart_requested.emit
-        )
-        self.update_button.setVisible(False)
-        close = self._header_button("✕", "close", "Close (Esc)", self.dismiss)
-        header = QHBoxLayout()
-        header.setSpacing(6)
-        header.addWidget(self.mode_bar)
-        header.addStretch(1)  # empty header space is where the card is dragged from
-        header.addWidget(self.update_button)
-        header.addWidget(self.tab_hint)
-        header.addSpacing(6)
-        header.addWidget(self.settings_button)
-        header.addWidget(close)
-        return header
-
-    def _build_tab_hint(self) -> QFrame:
-        """A key cap and its meaning, set apart from the mode tabs."""
-        chip = QFrame()
-        chip.setObjectName("tabHint")
-        key = QLabel("Tab")
-        key.setObjectName("keyCap")
-        text = QLabel("to switch")
-        text.setObjectName("tabHintText")
-        row = QHBoxLayout(chip)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
-        row.addWidget(key)
-        row.addWidget(text)
-        return chip
-
-    def _header_button(
-        self, glyph: str, name: str, tip: str, action: Callable[[], None]
-    ) -> QPushButton:
-        button = QPushButton(glyph)
-        button.setObjectName(name)
-        button.setToolTip(tip)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # typing stays in the search bar
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.clicked.connect(action)
-        return button
+        self.mode_bar, self.tab_hint = header.mode_bar, header.tab_hint
+        self.settings_button, self.update_button = header.settings_button, header.update_button
+        return header.layout
 
     def _init_search_stages(self) -> None:
         """Timers and state of the search: debounce, then an instant keyword page, then the full
@@ -618,105 +355,22 @@ class SearchWindow(QWidget):
         self.settings_requested.emit()
 
     def _build_bottom_bar(self) -> QHBoxLayout:
-        """Status, the chat history and "Answer better" buttons, key hints and a resize grip."""
-        self.status = QLabel("")
-        self.status.setObjectName("status")
-        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.hints = QLabel("")
-        self.hints.setObjectName("hints")
-        self.cloud_button = QPushButton("Answer better ☁")
-        self.cloud_button.setVisible(False)
-        self.cloud_button.clicked.connect(self.answer_better)
-        self.model_button = QPushButton("Model ▾")
-        self.model_button.setToolTip("Choose the cloud model")
-        self.model_button.setVisible(False)
-        self.model_button.clicked.connect(self.show_model_menu)
-        self.history_button = QPushButton("History ▾")
-        self.history_button.setToolTip("Reopen an earlier conversation")
-        self.history_button.setVisible(False)
-        self.history_button.clicked.connect(self.show_history)
-        self.recent_button = QPushButton("Recent ▾")
-        self.recent_button.setToolTip("Your earlier searches (kept on this PC only)")
-        self.recent_button.setVisible(False)
-        self.recent_button.clicked.connect(self.show_recent)
-        for button in (
-            self.cloud_button,
-            self.model_button,
-            self.history_button,
-            self.recent_button,
-        ):
-            button.setObjectName("footerButton")  # quiet text buttons beside the key hints
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-        grip = QSizeGrip(self)
-        bottom = QHBoxLayout()
-        bottom.setSpacing(8)
-        bottom.addWidget(self.status, 1)
-        bottom.addWidget(self.recent_button)
-        bottom.addWidget(self.history_button)
-        bottom.addWidget(self.model_button)
-        bottom.addWidget(self.cloud_button)
-        bottom.addWidget(self.hints)
-        bottom.addWidget(grip, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
-        return bottom
-
-    # ------------------------------------------------------------------ the card
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        """A faint shadow, then the card: flat paper inside a hairline."""
-        colours = card_colours(self._scheme)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        card = QRectF(self.rect()).adjusted(SHADOW, SHADOW, -SHADOW, -SHADOW)
-        painter.setPen(Qt.PenStyle.NoPen)
-        for ring in range(SHADOW_RINGS, 0, -1):  # outermost and faintest first
-            spread = ring * SHADOW / SHADOW_RINGS
-            shade = QColor(colours.shadow)
-            shade.setAlphaF(colours.shadow.alphaF() * (1 - ring / (SHADOW_RINGS + 1)) / 3)
-            painter.setBrush(shade)
-            ring_rect = card.adjusted(-spread, -spread * 0.6, spread, spread * 1.2)
-            painter.drawRoundedRect(ring_rect, CARD_RADIUS + spread, CARD_RADIUS + spread)
-        painter.fillRect(card, colours.paper)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)  # a crisp 1px hairline
-        painter.setPen(QPen(colours.edge, 1))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRect(card.adjusted(0, 0, -1, -1))
-        painter.end()
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        """A press on the card itself (not on a control) drags the window."""
-        if event.button() != Qt.MouseButton.LeftButton:
-            super().mousePressEvent(event)
-            return
-        # Moved by hand: Windows' move loop (startSystemMove) ignores this frameless tool window.
-        self._placed = True
-        self._drag_from = event.globalPosition().toPoint() - self.pos()
-        event.accept()
-
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        if self._drag_from is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            self.move(event.globalPosition().toPoint() - self._drag_from)
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        self._drag_from = None
-        super().mouseReleaseEvent(event)
+        footer = build_footer(
+            self,
+            on_answer_better=self.answer_better,
+            on_model=self.show_model_menu,
+            on_history=self.show_history,
+            on_recent=self.show_recent,
+        )
+        self.status, self.hints = footer.status, footer.hints
+        self.cloud_button, self.model_button = footer.cloud_button, footer.model_button
+        self.history_button, self.recent_button = footer.history_button, footer.recent_button
+        return footer.layout
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         if not self._fitting and self.body.isVisible():  # the user's grip: remember the height
             self._expanded_height = self.height()
-
-    def _place(self) -> None:
-        """Centred near the top of the screen under the mouse, unless the user moved it."""
-        if self._placed:
-            return
-        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
-        area = screen.availableGeometry()
-        self.move(
-            area.center().x() - self.width() // 2,
-            area.top() + round(area.height() * TOP_FRACTION) - SHADOW,
-        )
 
     # ------------------------------------------------------------------ modes
     @property
@@ -725,22 +379,16 @@ class SearchWindow(QWidget):
 
     def all_modes(self) -> list[AnyMode]:
         """Every mode this window can show, switched on or not, in Tab order."""
-        modes: list[AnyMode] = [Mode.SEARCH]
-        if self._assistant is not None:
-            modes.append(Mode.CHAT)
-        if self.compare_panel is not None:
-            modes.append(Mode.COMPARE)
-        return modes + list(self._skill_modes)
+        return modes_for(
+            assistant=self._assistant is not None,
+            compare=self.compare_panel is not None,
+            skills=self._skill_modes,
+        )
 
     def available_modes(self) -> list[AnyMode]:
         """Search and Compare always; Chat only when the user switched it on."""
         enabled = self._features()
-        return [m for m in self.all_modes() if self._is_on(m, enabled)]
-
-    @staticmethod
-    def _is_on(mode: AnyMode, enabled: Collection[str]) -> bool:
-        always_on = mode is Mode.SEARCH or mode is Mode.COMPARE or isinstance(mode, SkillMode)
-        return always_on or mode.value in enabled
+        return [m for m in self.all_modes() if is_on(m, enabled)]
 
     def _has_mode(self, mode: Mode) -> bool:
         return mode in self.available_modes()
@@ -981,48 +629,16 @@ class SearchWindow(QWidget):
     # ------------------------------------------------------------------ search history
     def show_recent(self) -> None:
         """Pick an earlier search from a menu and run it again."""
-        try:
-            queries = self._service.recent_queries()
-        except Exception as exc:  # noqa: BLE001  # cosmetic; a broken history must not break searching
-            logger.warning("search history unavailable: %s", exc)
-            self.status.setText("search history is unavailable")
-            return
-        if not queries:
-            self.status.setText("no earlier searches yet")
-            return
-        chosen = self._in_dialog(lambda: self.choose_search(queries))
-        if chosen == CLEAR_HISTORY:
-            self._service.clear_history()
-            self.status.setText("search history cleared")
-        elif chosen is not None:
-            self.rerun(chosen)
+        self._recent.show()
 
     def rerun(self, query: str) -> None:
         """Put an earlier query in the bar; typing it fires the usual debounced search."""
         self.input.setText(query)
         self.input.setFocus()
-        self._remember(query)
-
-    def _remember(self, query: str) -> None:
-        query = query.strip()
-        if not query:
-            return
-        try:
-            self._service.record_query(query)
-        except Exception as exc:  # noqa: BLE001  # cosmetic; see show_recent
-            logger.warning("could not save the search: %s", exc)
+        self._recent.remember(query)
 
     def _search_menu(self, queries: list[str]) -> str | None:
-        menu = QMenu(self)
-        for query in queries:
-            action = menu.addAction(query)
-            action.setData(query)
-        menu.addSeparator()
-        clear = menu.addAction("Clear history")
-        picked = menu.exec(self.recent_button.mapToGlobal(self.recent_button.rect().topLeft()))
-        if picked is clear:
-            return CLEAR_HISTORY
-        return str(picked.data()) if picked is not None else None
+        return pick_search(self, self.recent_button, queries)
 
     # ------------------------------------------------------------------ chat history
     def show_history(self) -> None:
@@ -1067,28 +683,10 @@ class SearchWindow(QWidget):
                 self.compare_panel.refresh()  # its footer names where the comparison now goes
 
     def _model_menu(self, choices: list[CloudChoice]) -> CloudChoice | str | None:
-        menu = QMenu(self)
-        for choice in choices:
-            action = menu.addAction(choice.text)
-            action.setCheckable(True)
-            action.setChecked(choice.current)
-            action.setData(choice)
-        if choices:
-            menu.addSeparator()
-        manage = menu.addAction("Manage…")
-        picked = menu.exec(self.model_button.mapToGlobal(self.model_button.rect().topLeft()))
-        if picked is manage:
-            return MANAGE_CLOUD
-        data = picked.data() if picked is not None else None
-        return data if isinstance(data, CloudChoice) else None
+        return pick_model(self, self.model_button, choices)
 
     def _session_menu(self, sessions: list[SessionSummary]) -> int | None:
-        menu = QMenu(self)
-        for summary in sessions:
-            action = menu.addAction(summary.line().strip())
-            action.setData(summary.id)
-        picked = menu.exec(self.history_button.mapToGlobal(self.history_button.rect().topLeft()))
-        return int(picked.data()) if picked is not None else None
+        return pick_session(self, self.history_button, sessions)
 
     def reopen_session(self, session_id: int) -> None:
         """Show an earlier conversation; the next message continues it."""
@@ -1235,47 +833,22 @@ class SearchWindow(QWidget):
             return
         if isinstance(event, Delta):
             self._answer_text += event.text
-            self._schedule_render()
+            self._renderer.schedule()
         elif isinstance(event, Finished):
-            self._render_now()
+            self._renderer.flush()
             self._finish_answer(event)
         elif isinstance(event, Failed):
-            self._render_timer.stop()
+            self._renderer.stop()
             self.answer.setMarkdown(f"**{event.message}**")
             self.status.setText(event.message)
-
-    def _schedule_render(self) -> None:
-        """Re-parsing the whole answer as Markdown per token is slow: render at most every 80 ms.
-
-        The first token of a burst shows at once; the rest is flushed by a trailing timer.
-        """
-        if (
-            time.monotonic() - self._last_render >= RENDER_MS / 1000
-            and not self._render_timer.isActive()
-        ):
-            self._render_answer()
-        elif not self._render_timer.isActive():
-            self._render_timer.start()
-
-    def _render_now(self) -> None:
-        self._render_timer.stop()
-        self._render_answer()
-
-    def _render_answer(self) -> None:
-        self._last_render = time.monotonic()
-        self.answer.setMarkdown(self._answer_text)
-        scrollbar = self.answer.verticalScrollBar()
-        scrollbar.setValue(scrollbar.maximum())
 
     def _finish_answer(self, event: Finished) -> None:
         if event.note:
             self._answer_text += event.note
-            self._render_now()
+            self._renderer.flush()
         self._sources = event.sources
         if event.sources:  # now the [n] markers can link to their sources
-            self.answer.setMarkdown(link_citations(self._answer_text, event.sources))
-            scrollbar = self.answer.verticalScrollBar()
-            scrollbar.setValue(scrollbar.maximum())
+            self._renderer.show(link_citations(self._answer_text, event.sources))
         self.list.clear()
         self.list.setVisible(bool(event.sources))
         for source in event.sources:
@@ -1498,43 +1071,7 @@ class SearchWindow(QWidget):
         ):
             self.set_mode(self._next_mode())  # Tab switches modes from the instruction box too
             return True
-        if obj is self.list.viewport() and isinstance(event, QMouseEvent):
-            return self._handle_list_mouse(event)
-        if obj is self.list.viewport() and event.type() == QEvent.Type.ToolTip:
-            return self._show_reveal_tip(event)  # type: ignore[arg-type]
         return super().eventFilter(obj, event)
-
-    def _watch_list_mouse(self) -> None:
-        self.list.setMouseTracking(True)  # the folder button shows a hand cursor on hover
-        self.list.viewport().installEventFilter(self)
-
-    def _reveal_row_at(self, pos: QPoint) -> int:
-        """The row whose "show in folder" button is under ``pos``, or -1."""
-        item = self.list.itemAt(pos)
-        row = item.data(ROW_ROLE) if item is not None else None
-        if item is None or self._mode is not Mode.SEARCH or not isinstance(row, ResultRow):
-            return -1
-        box = ResultDelegate.reveal_box(self.list.visualItemRect(item), row, self.list.font())
-        return self.list.row(item) if box.contains(pos) else -1
-
-    def _handle_list_mouse(self, event: QMouseEvent) -> bool:
-        over = self._reveal_row_at(event.position().toPoint()) >= 0
-        viewport = self.list.viewport()
-        viewport.setCursor(
-            Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor
-        )
-        if event.type() == QEvent.Type.MouseButtonPress and over:
-            if event.button() == Qt.MouseButton.LeftButton:
-                self.list.setCurrentRow(self._reveal_row_at(event.position().toPoint()))
-                self.reveal_selected()
-            return True
-        return False
-
-    def _show_reveal_tip(self, event: QHelpEvent) -> bool:
-        if self._reveal_row_at(event.pos()) < 0:
-            return False
-        QToolTip.showText(event.globalPos(), REVEAL_TIP, self.list)
-        return True
 
     def _handle_key(self, event: object) -> bool:
         key = event.key()  # type: ignore[attr-defined]
@@ -1563,7 +1100,7 @@ class SearchWindow(QWidget):
             else:
                 self.submit()
             return True
-        self._remember(self.input.text())  # a search the user acted on is worth keeping
+        self._recent.remember(self.input.text())  # a search the user acted on is worth keeping
         if ctrl:
             self.reveal_selected()
         elif shift:

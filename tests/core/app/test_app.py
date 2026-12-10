@@ -122,12 +122,6 @@ def test_native_filter_dispatches_only_our_hotkey(qapp: QApplication) -> None:
 
 
 # ------------------------------------------------------------------- controller
-def test_guess_project_from_editor_titles() -> None:
-    assert controller.guess_project("a.py - my-proj - Visual Studio Code") == "my-proj"
-    assert controller.guess_project("x - repo - Cursor") == "repo"
-    assert controller.guess_project("Some random window") is None
-
-
 def test_foreground_title_never_raises() -> None:
     assert isinstance(controller.foreground_title(), str)
 
@@ -371,8 +365,10 @@ class TestWindow:
         rect = win.list.visualItemRect(item)
         box = ResultDelegate.reveal_box(rect, item.data(ROW_ROLE), win.list.font())
         assert rect.contains(box)
-        assert win._reveal_row_at(box.center()) == 1
-        assert win._reveal_row_at(rect.center()) == -1  # the rest of the row is not the button
+        assert win._reveal_filter.row_at(box.center()) == 1
+        assert (
+            win._reveal_filter.row_at(rect.center()) == -1
+        )  # the rest of the row is not the button
         win.list.setCurrentRow(1)
         win.reveal_selected()
         assert calls[-1][1][:2] == ["explorer", "/select,"]  # type: ignore[index]

@@ -6,6 +6,7 @@ from importlib import metadata
 from pathlib import Path
 
 from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.llm.pricing import check_monthly_budget, model_label
 from localdoc_finder.application.models.benchmark import BenchResult, load_results
 from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.settings import CloudProviderSettings, Settings, SettingsError
@@ -28,10 +29,8 @@ from localdoc_finder.infrastructure.updates import UpdateKind, UpdateOutcome, Up
 
 PACKAGE_NAME = "localdoc-finder"
 NO_UPDATES = "Updates are not available in this build."
-_TOKENS_PER_K = 1000
 ROUTED_ROLES = (ROLE_CHAT,)  # what Settings lets the user point at the cloud
 ROUTING_POLICIES = ("local", "auto", "cloud")
-_CENTS_THRESHOLD_USD = 0.1  # below this a price is shown to three decimals
 ProviderFactory = Callable[[str, CloudProviderSettings, str], OpenAICompatibleProvider]
 
 
@@ -42,10 +41,6 @@ class KeyStatus:
     has_key: bool
     active: bool = False
     preset: str = CUSTOM
-
-
-def _usd(amount: float) -> str:
-    return f"${amount:.2f}" if amount >= _CENTS_THRESHOLD_USD else f"${amount:.3f}"
 
 
 @dataclass(frozen=True)
@@ -59,14 +54,7 @@ class CloudModel:
     @property
     def label(self) -> str:
         """``id · 128k ctx · $0.15 / $0.60 per 1M``, with the parts that are known."""
-        parts = [self.id]
-        if self.context:
-            parts.append(f"{self.context // _TOKENS_PER_K}k ctx")
-        if self.price == (0.0, 0.0):
-            parts.append("free")
-        elif self.price is not None:
-            parts.append(f"{_usd(self.price[0])} / {_usd(self.price[1])} per 1M")
-        return " · ".join(parts)
+        return model_label(self.id, self.context, self.price)
 
 
 def app_version() -> str:
@@ -374,8 +362,7 @@ class SettingsController:
         self._on_changed()
 
     def set_monthly_budget(self, usd: float | None) -> None:
-        if usd is not None and usd <= 0:
-            raise SettingsError("the monthly budget must be above zero (or off)")
+        check_monthly_budget(usd)
         set_setting(self._path, ["cloud", "monthly_budget_usd"], usd)
         self._on_changed()
 

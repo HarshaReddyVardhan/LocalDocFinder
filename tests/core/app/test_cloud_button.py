@@ -444,7 +444,7 @@ def test_closing_the_menu_changes_nothing(
 def test_manage_opens_settings_on_the_cloud_tab(
     parts: tuple[SearchWindow, CloudAssistant, list[CloudPreview]], switcher: FakeSwitcher
 ) -> None:
-    from localdoc_finder.entrypoints.app.window import MANAGE_CLOUD
+    from localdoc_finder.entrypoints.app.popup_menus import MANAGE_CLOUD
 
     window, _, _ = parts
     requested: list[int] = []
