@@ -96,6 +96,17 @@ class TestCloudConsent:
         assert not consent.granted
         assert not consent.session_granted
 
+    def test_a_remembered_grant_is_restored_and_reported(self) -> None:
+        changes: list[bool] = []
+        consent = CloudConsent(remembered=True, on_remember_change=changes.append)
+        assert consent.session_granted
+        consent.grant_session()  # already remembered: nothing to store again
+        consent.revoke_session()
+        consent.revoke_session()
+        assert changes == [False]
+        consent.grant_session()
+        assert changes == [False, True]
+
     def test_a_session_grant_lets_requests_through_the_provider(self, env: Env) -> None:
         provider, _, gate, _ = make(env, consent=False)
         gate.grant_session()

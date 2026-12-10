@@ -52,14 +52,21 @@ class CloudConsent:
     """Opt-in. Nothing is sent to the cloud until the user grants it.
 
     Two grants exist. The *request* grant covers one request and is withdrawn when it ends. The
-    *session* grant is the user's explicit "don't ask again until LocalDoc Finder restarts"; it
-    lives as long as this object (the app keeps one for its whole run) or until
-    ``revoke_session``.
+    *session* grant is the user's "don't ask again"; it lives until ``revoke_session`` (Settings →
+    Cloud & Privacy), and the app keeps it across restarts through ``on_remember_change``.
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        remembered: bool = False,
+        on_remember_change: Callable[[bool], None] | None = None,
+    ) -> None:
+        """``remembered`` restores a "don't ask again" the user gave earlier; the hook is told
+        whenever it is given or withdrawn, so the caller can keep it across restarts."""
         self._request = False
-        self._session = False
+        self._session = remembered
+        self._on_remember_change = on_remember_change
 
     @property
     def granted(self) -> bool:
@@ -73,14 +80,20 @@ class CloudConsent:
         self._request = True
 
     def grant_session(self) -> None:
+        changed = not self._session
         self._session = True
+        if changed and self._on_remember_change is not None:
+            self._on_remember_change(True)
 
     def revoke(self) -> None:
         """End the per-request consent; a session consent the user chose stays."""
         self._request = False
 
     def revoke_session(self) -> None:
+        changed = self._session
         self._request = self._session = False
+        if changed and self._on_remember_change is not None:
+            self._on_remember_change(False)
 
 
 def _restore_strings(data: Any, restore: Callable[[str], str]) -> Any:  # noqa: ANN401

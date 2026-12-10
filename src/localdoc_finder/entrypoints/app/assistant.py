@@ -200,6 +200,11 @@ class AssistantService:
         cloud = self._cloud()
         return str(cloud.router.destination(ROLE_CHAT)) if cloud is not None else None
 
+    def consent_remembered(self) -> bool:
+        """True once the user said "don't ask again": cloud requests then go without a dialog."""
+        cloud = self._cloud()
+        return cloud is not None and cloud.consent.session_granted
+
     def needs_cloud_consent(self) -> bool:
         """Whether a normal Chat request would go to the cloud (because of the user's
         routing) without the user having agreed yet. May reach Ollama: not for the UI thread."""

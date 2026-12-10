@@ -52,6 +52,9 @@ class FakeAssistant:
     def revoke_consent(self) -> None:
         self.calls.append(("revoke_consent", None))
 
+    def consent_remembered(self) -> bool:
+        return False
+
     def maintain(self) -> str | None:
         self.calls.append(("maintain", None))
         return self.maintain_result
@@ -413,9 +416,20 @@ class TestChat:
         window.set_mode(Mode.CHAT)
         window.dismiss()
         assert not window.isVisible()
-        assert window.mode is Mode.SEARCH
-        wait_for(qapp, lambda: ("end", "left chat mode") in assistant.calls)
-        assert ("end", "left chat mode") in assistant.calls
+        assert window.mode is Mode.CHAT  # the conversation is still there on the next summon
+        wait_for(qapp, lambda: ("end", "closed") in assistant.calls)
+        assert ("end", "closed") in assistant.calls
+
+    def test_chat_is_an_ordinary_window_and_search_a_launcher(
+        self, parts: tuple[SearchWindow, FakeAssistant, list]
+    ) -> None:
+        window, _, _ = parts
+        on_top = Qt.WindowType.WindowStaysOnTopHint
+        assert window.windowFlags() & on_top
+        window.set_mode(Mode.CHAT)
+        assert not window.windowFlags() & on_top
+        window.set_mode(Mode.SEARCH)
+        assert window.windowFlags() & on_top
 
     def test_esc_in_search_mode_also_releases_a_lingering_session(
         self, qapp: QApplication, parts: tuple[SearchWindow, FakeAssistant, list]

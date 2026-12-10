@@ -170,9 +170,8 @@ def test_source_rows_show_hint_actions_and_collapse_when_narrow(
     assert row.folder.text() == "Data Mining \u203a PDFS"  # type: ignore[union-attr]
     assert row.toolTip() == r"D:\Uni\Data Mining\PDFS\a.pdf"  # type: ignore[union-attr]
     buttons = row.findChildren(QPushButton, "sourceAction")  # type: ignore[union-attr]
-    assert [b.text() for b in buttons] == ["Open", "Copy path", "Show in folder"]
-    row.resize(300, 40)  # type: ignore[union-attr]
-    assert all(len(b.text()) == 1 or b.text() == "📁" for b in buttons)
+    assert [b.property("action") for b in buttons] == ["Open", "Copy path", "Show in folder"]
+    assert all(len(b.text()) == 1 or b.text() == "📁" for b in buttons)  # quiet icons
     assert all(b.toolTip() for b in buttons)
     buttons[1].click()
     assert QGuiApplication.clipboard().text().endswith("a.pdf")

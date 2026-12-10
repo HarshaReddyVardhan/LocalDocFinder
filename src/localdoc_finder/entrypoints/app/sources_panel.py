@@ -1,7 +1,7 @@
 """The chat's sources: one row per cited file with Open, Copy path and Show in folder buttons.
 
 Row text is the file name and location, then the last two folders; the full path is a tooltip.
-Below ``COMPACT_BELOW`` pixels the buttons shrink to icons so a narrow popup keeps them all.
+The buttons are quiet icons (their tooltips name them) that show a border on hover.
 """
 
 from collections.abc import Callable
@@ -26,8 +26,7 @@ from localdoc_finder.entrypoints.app.chat_log import source_title
 from localdoc_finder.entrypoints.app.result_layout import folder_hint
 from localdoc_finder.entrypoints.app.theme import TOKENS, Scheme
 
-COMPACT_BELOW = 470  # row width in pixels under which the buttons show icons only
-MAX_PANEL_HEIGHT = 190
+MAX_PANEL_HEIGHT = 130
 FOLDER_HINT_DEPTH = 2  # the last two folders; the full path is the tooltip
 
 
@@ -50,9 +49,9 @@ def sources_style(scheme: Scheme) -> str:
 QLabel#sourcesTitle {{ color:{t.muted}; font-size:12px; padding:2px 2px 0 2px; }}
 QLabel#sourceName {{ color:{t.ink}; }}
 QLabel#sourceFolder {{ color:{t.muted}; font-size:12px; }}
-QPushButton#sourceAction {{ background:{t.field}; color:{t.ink_2}; border:1px solid {t.rule_2};
-    border-radius:5px; padding:2px 9px; min-height:0; font-size:12px; }}
-QPushButton#sourceAction:hover {{ background:{t.paper_3}; color:{t.ink}; }}
+QPushButton#sourceAction {{ background:transparent; color:{t.muted}; border:1px solid transparent;
+    border-radius:5px; padding:2px 6px; min-height:0; font-size:13px; }}
+QPushButton#sourceAction:hover {{ background:{t.paper_3}; color:{t.ink}; border-color:{t.rule_2}; }}
 QPushButton#sourceAction:pressed {{ background:{t.rule}; }}
 QPushButton#sourceAction:focus {{ border-color:{t.accent}; }}
 QFrame#sourceRow {{ background:transparent; }}
@@ -93,7 +92,7 @@ class SourceRow(QFrame):
         for button in self.buttons:
             row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
         self._compact: bool | None = None
-        self._set_compact(False)
+        self._set_compact(True)  # icons only: three labelled buttons per row read as clutter
 
     def _button(self, action: SourceAction) -> QPushButton:
         button = QPushButton(action.label)
@@ -115,10 +114,6 @@ class SourceRow(QFrame):
     @property
     def compact(self) -> bool:
         return bool(self._compact)
-
-    def resizeEvent(self, event: object) -> None:  # noqa: N802
-        super().resizeEvent(event)  # type: ignore[arg-type]
-        self._set_compact(self.width() < COMPACT_BELOW)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:

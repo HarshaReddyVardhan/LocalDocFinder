@@ -26,13 +26,15 @@ TOP_FRACTION = 0.18  # the card opens this far down the screen, where launchers 
 class CardWindow(QWidget):
     """Draws the shadowed card, lets a press on the bare card drag the window, and places it."""
 
+    _LAUNCHER_FLAGS = (
+        Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint
+    )
+    # A docked card is an ordinary window: a taskbar button, behind other apps when they are used.
+    _DOCKED_FLAGS = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window
+
     def __init__(self) -> None:
-        super().__init__(
-            None,
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.Tool
-            | Qt.WindowType.WindowStaysOnTopHint,
-        )
+        super().__init__(None, self._LAUNCHER_FLAGS)
+        self._docked = False
         self._scheme: Scheme = scheme_in_use()
         self._placed = False  # the user dragged the card somewhere: summon keeps it there
         self._drag_from: QPoint | None = None
@@ -79,6 +81,16 @@ class CardWindow(QWidget):
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         self._drag_from = None
         super().mouseReleaseEvent(event)
+
+    def set_docked(self, docked: bool) -> None:
+        """Launcher (always on top, no taskbar button) or ordinary window; keeps visibility."""
+        if docked == self._docked:
+            return
+        self._docked = docked
+        was_visible = self.isVisible()
+        self.setWindowFlags(self._DOCKED_FLAGS if docked else self._LAUNCHER_FLAGS)  # hides it
+        if was_visible:
+            self.show()
 
     def _place(self) -> None:
         """Centred near the top of the screen under the mouse, unless the user moved it."""

@@ -473,6 +473,7 @@ class SearchWindow(CardWindow):
     def _apply_mode(self) -> None:
         searching = self._mode is Mode.SEARCH
         mode = self._mode
+        self.set_docked(not searching)  # a chat or comparison is a window to come back to
         self._refresh_mode_bar()
         self.status.clear()  # the last mode's message would read as this one's
         self._refresh_placeholder()
@@ -715,14 +716,13 @@ class SearchWindow(CardWindow):
         self.status.setText((f"project: {self._project}" if self._project else "") + mode)
 
     def dismiss(self) -> None:
-        """Esc: hide the window and release the chat model."""
+        """Esc: hide the window and release the chat model. The mode and the conversation stay,
+        so the next summon continues where the user left off."""
         self.hide()
         self._maintain.stop()
         if self.compare_panel is not None:
             self.compare_panel.stop()
-        if self._mode is Mode.CHAT:
-            self.set_mode(Mode.SEARCH)
-        elif self._assistant is not None:
+        if self._assistant is not None:
             self._end_chat("closed")
 
     def _on_battery(self) -> bool:
@@ -953,7 +953,10 @@ class SearchWindow(CardWindow):
             )
             return
         assert isinstance(preview, CloudPreview)
-        answer = self._in_dialog(lambda: self.cloud_confirm(preview))
+        if assistant.consent_remembered():  # agreed once already: no dialog, no wait
+            answer = CloudAnswer(send=True)
+        else:
+            answer = self._in_dialog(lambda: self.cloud_confirm(preview))
         if not answer.send:
             self.status.setText("cancelled: nothing was sent")
             return

@@ -71,6 +71,7 @@ EXIT_BAD_SETTINGS = 2
 
 TRAY_ICON_FILE = Path(__file__).with_name("assets") / "icon.png"  # drawn by packaging/make_icon.py
 APP_USER_MODEL_ID = "LocalDocFinder.App"
+CONSENT_META_KEY = "cloud_consent_remembered"  # "1" once the user agreed to cloud requests
 RESTART_TO_UPDATE = "Restart to update"
 
 
@@ -116,9 +117,18 @@ class ContextFactory:
         self._cache: SkillContext | None = None
         self._lock = threading.Lock()  # built on a worker thread; two must not race
         self._activity = SystemActivity()
-        # One for the whole run, so a "don't ask again" outlives context rebuilds; a restart
-        # starts with none.
-        self.consent = CloudConsent()
+        # One for the whole run, so a "don't ask again" outlives context rebuilds. The first yes
+        # is kept in the state db: the user is asked once, not on every launch.
+        self.consent = CloudConsent(
+            remembered=state.get_meta(CONSENT_META_KEY) == "1",
+            on_remember_change=self._store_consent,
+        )
+
+    def _store_consent(self, remembered: bool) -> None:
+        if remembered:
+            self._state.set_meta(CONSENT_META_KEY, "1")
+        else:
+            self._state.delete_meta(CONSENT_META_KEY)
 
     def __call__(self) -> SkillContext:
         with self._lock:

@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox
 
 from localdoc_finder.entrypoints.app.assistant import CloudPreview
 
-REMEMBER_TEXT = "Don't ask again until LocalDoc Finder restarts"
+REMEMBER_TEXT = "Don't ask again (undo in Settings → Cloud & Privacy)"
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,7 @@ def confirm_cloud_dialog(preview: CloudPreview) -> CloudAnswer:
     box.setInformativeText("Nothing is sent until you press Send.")
     box.setDetailedText(preview.text)  # the "View what will be sent" panel
     remember = QCheckBox(REMEMBER_TEXT)
+    remember.setChecked(True)  # asked once, then never again, unless the user unticks it
     box.setCheckBox(remember)
     send = box.addButton("Send", QMessageBox.ButtonRole.AcceptRole)
     box.addButton(QMessageBox.StandardButton.Cancel)
