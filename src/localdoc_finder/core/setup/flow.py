@@ -40,6 +40,7 @@ from localdoc_finder.core.setup.plan import (
     plan_setup,
 )
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ SETUP_COMPLETED_KEY = "setup_completed_at"
 DOWNLOADS_DIRNAME = "downloads"
 
 
-class SetupError(RuntimeError):
+class SetupError(LdfError, RuntimeError):
     """Setup cannot continue; the message tells the user what to do."""
 
 

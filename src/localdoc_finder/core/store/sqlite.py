@@ -17,6 +17,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, NamedTuple, Self
 
+from localdoc_finder.domain.errors import LdfError
+
 logger = logging.getLogger(__name__)
 
 _MAX_ATTEMPTS = 3
@@ -168,7 +170,7 @@ class UsageTotal:
     cost_usd: float
 
 
-class StateError(RuntimeError):
+class StateError(LdfError, RuntimeError):
     """The state database is unusable (for example, written by a newer version)."""
 
 

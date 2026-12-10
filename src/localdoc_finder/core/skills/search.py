@@ -38,6 +38,7 @@ from localdoc_finder.core.skills.base import (
 )
 from localdoc_finder.core.store.lance import CHUNKS, Row, sql_quote
 from localdoc_finder.core.store.search_columns import chunk_body, search_text
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +62,7 @@ _PLURAL_LIKE_MIN_CHARS = 4
 _FULL_RELEVANCE = 100  # a filter-only listing: every row matches the filters exactly
 
 
-class SearchDisabledError(RuntimeError):
+class SearchDisabledError(LdfError, RuntimeError):
     """Search is turned off while on battery (``search_on_battery = false``)."""
 
 

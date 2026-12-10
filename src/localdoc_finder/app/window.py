@@ -256,7 +256,7 @@ class _WarmJob(QRunnable):
     def run(self) -> None:
         try:
             self._service.warm()
-        except Exception:  # warm-up is an optimisation only
+        except Exception:  # noqa: BLE001  # warm-up is an optimisation only
             return
 
 
@@ -284,7 +284,7 @@ class _StreamJob(QRunnable):
                 if self._cancelled.is_set():
                     break
                 self._signals.streamed.emit(self._generation, event)
-        except Exception as exc:  # unexpected: show it rather than die silently in the pool
+        except Exception as exc:  # noqa: BLE001  # unexpected: show it rather than die silently in the pool
             self._signals.streamed.emit(self._generation, Failed(f"{type(exc).__name__}: {exc}"))
         finally:
             close = getattr(self._events, "close", None)
@@ -306,7 +306,7 @@ class _CloudProbeJob(QRunnable):
             available = self._assistant.cloud_available()
             if available:
                 destination = self._assistant.cloud_destination() or ""
-        except Exception:  # no index yet, say: the button is optional
+        except Exception:  # noqa: BLE001  # no index yet, say: the button is optional
             available = False
         self._signals.cloud_checked.emit(self._token, available, destination)
 
@@ -321,7 +321,7 @@ class _ConsentJob(QRunnable):
     def run(self) -> None:
         try:
             needs = self._assistant.needs_cloud_consent()
-        except Exception:  # the request itself will report the real problem
+        except Exception:  # noqa: BLE001  # the request itself will report the real problem
             needs = False
         self._signals.consent_checked.emit(self._generation, needs)
 
@@ -336,7 +336,7 @@ class _PreviewJob(QRunnable):
     def run(self) -> None:
         try:
             self._signals.preview_ready.emit(self._build(), "")
-        except Exception as exc:  # e.g. a private pinned file: shown, not raised
+        except Exception as exc:  # noqa: BLE001  # e.g. a private pinned file: shown, not raised
             self._signals.preview_ready.emit(None, str(exc))
 
 
@@ -351,7 +351,7 @@ class _CallJob(QRunnable):
         try:
             result = self._call()  # type: ignore[operator]
             self._signals.status.emit(str(result) if result else self._ok)
-        except Exception as exc:  # report, never crash the pool thread
+        except Exception as exc:  # noqa: BLE001  # report, never crash the pool thread
             self._signals.status.emit(f"{type(exc).__name__}: {exc}")
 
 
@@ -952,7 +952,7 @@ class SearchWindow(QWidget):
     def _on_battery(self) -> bool:
         try:
             return self._service.on_battery()
-        except Exception:  # no index or model server yet: the status line is cosmetic
+        except Exception:  # noqa: BLE001  # no index or model server yet: the status line is cosmetic
             return False
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
@@ -983,7 +983,7 @@ class SearchWindow(QWidget):
         """Pick an earlier search from a menu and run it again."""
         try:
             queries = self._service.recent_queries()
-        except Exception as exc:  # cosmetic; a broken history must not break searching
+        except Exception as exc:  # noqa: BLE001  # cosmetic; a broken history must not break searching
             logger.warning("search history unavailable: %s", exc)
             self.status.setText("search history is unavailable")
             return
@@ -1009,7 +1009,7 @@ class SearchWindow(QWidget):
             return
         try:
             self._service.record_query(query)
-        except Exception as exc:  # cosmetic; see show_recent
+        except Exception as exc:  # noqa: BLE001  # cosmetic; see show_recent
             logger.warning("could not save the search: %s", exc)
 
     def _search_menu(self, queries: list[str]) -> str | None:

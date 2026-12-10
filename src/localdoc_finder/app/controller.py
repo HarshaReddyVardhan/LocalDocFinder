@@ -33,7 +33,7 @@ def foreground_title() -> str:
         buffer = ctypes.create_unicode_buffer(512)
         user32.GetWindowTextW(user32.GetForegroundWindow(), buffer, 512)
         return str(buffer.value)
-    except Exception:  # cosmetic feature; never break the hotkey over it
+    except Exception:  # noqa: BLE001  # cosmetic feature; never break the hotkey over it
         return ""
 
 
@@ -231,6 +231,6 @@ class SearchService:
             found = self.skill.search(query, current_project=project, vector=vector)
             results = self._with_indexed_at(found)
             message = ""
-        except Exception as exc:  # search disabled, model server down, empty index ...
+        except Exception as exc:  # noqa: BLE001  # search disabled, model server down, empty index ...
             results, message = [], f"{type(exc).__name__}: {exc}"
         return SearchOutcome(results, (time.perf_counter() - started) * 1000, message)

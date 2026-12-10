@@ -50,6 +50,7 @@ dev = [
     "mypy>=1.11",
     "pre-commit>=3.8",
     "pip-audit>=2.7",
+    "import-linter>=2.1",
     "types-psutil",
     "types-PyYAML",
 ]
@@ -74,6 +75,7 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = [
     "E", "W", "F", "I", "B", "UP", "SIM", "C4", "PTH", "RET", "PL", "RUF", "S", "T20", "N", "ANN",
+    "BLE",  # blind except only at worker/UI boundaries, each with a noqa and a reason
 ]
 ignore = [
     "PLR2004",  # magic-value compares in tests/guards
@@ -83,7 +85,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "ANN", "PLR0913"]
+"tests/**" = ["S", "ANN", "PLR0913", "BLE"]  # thread tests collect any exception to assert on
 "scripts/**" = ["S603", "S607"]  # dev tooling shelling out to git
 
 [tool.ruff.lint.isort]
@@ -103,6 +105,47 @@ disallow_untyped_calls = false  # pymupdf is only partially typed
 [[tool.mypy.overrides]]
 module = ["pathspec.*", "pyarrow.*", "lancedb.*", "pynvml.*", "winrt.*", "fitz.*"]
 ignore_missing_imports = true
+
+# ---------------------------------------------------------------- import-linter
+# Layer rules from docs/ARCHITECTURE_REWRITE.md. Run with `lint-imports`.
+[tool.importlinter]
+root_package = "localdoc_finder"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers depend one way"
+type = "layers"
+layers = [
+    "localdoc_finder.entrypoints",
+    "localdoc_finder.infrastructure",
+    "localdoc_finder.application",
+    "localdoc_finder.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure"
+type = "forbidden"
+source_modules = ["localdoc_finder.domain"]
+forbidden_modules = [
+    "localdoc_finder.core",
+    "localdoc_finder.app",
+    "PySide6",
+    "lancedb",
+    "ollama",
+    "openai",
+    "keyring",
+    "psutil",
+]
+
+[[tool.importlinter.contracts]]
+name = "Core has no UI"
+type = "forbidden"
+source_modules = ["localdoc_finder.core"]
+forbidden_modules = ["localdoc_finder.app", "PySide6"]
+ignore_imports = [
+    # Self-test checks that Qt starts; it moves to entrypoints in rewrite step 6.
+    "localdoc_finder.core.selftest -> PySide6",
+]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

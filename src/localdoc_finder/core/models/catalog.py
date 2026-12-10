@@ -6,6 +6,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from localdoc_finder.domain.errors import LdfError
+
 CATALOG_FILENAME = "models_catalog.toml"
 
 ROLE_EMBED = "embed"
@@ -25,7 +27,7 @@ ROLES = (
 )
 
 
-class CatalogError(ValueError):
+class CatalogError(LdfError, ValueError):
     """The catalog file is unreadable or inconsistent."""
 
 

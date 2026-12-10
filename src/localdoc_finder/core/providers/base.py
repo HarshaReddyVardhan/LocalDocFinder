@@ -6,6 +6,8 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 import numpy as np
 
+from localdoc_finder.domain.errors import LdfError
+
 EmbedKind = Literal["query", "doc"]
 
 CAP_EMBEDDING = "embedding"
@@ -15,7 +17,7 @@ CAP_TOOLS = "tools"
 CAP_THINKING = "thinking"
 
 
-class ProviderError(RuntimeError):
+class ProviderError(LdfError, RuntimeError):
     """A provider call failed."""
 
 

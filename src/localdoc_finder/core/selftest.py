@@ -41,7 +41,7 @@ def check_import(name: str) -> CheckResult:
     """Import one module; report any failure (a missing DLL raises OSError, not ImportError)."""
     try:
         importlib.import_module(name)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # self-test reports every failure
         return CheckResult(name, f"{type(exc).__name__}: {exc}")
     return CheckResult(name)
 
@@ -55,7 +55,7 @@ def check_qt_application() -> CheckResult:
 
         app = QApplication.instance() or QApplication([])
         del app
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # self-test reports every failure
         return CheckResult(name, f"{type(exc).__name__}: {exc}")
     return CheckResult(name)
 

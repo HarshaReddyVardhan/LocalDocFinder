@@ -14,6 +14,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
+from localdoc_finder.domain.errors import LdfError
+
 logger = logging.getLogger(__name__)
 
 INSTALLER_URL = "https://ollama.com/download/OllamaSetup.exe"
@@ -35,7 +37,7 @@ class OllamaState(StrEnum):
     MISSING = "missing"
 
 
-class OllamaSetupError(RuntimeError):
+class OllamaSetupError(LdfError, RuntimeError):
     """Installing or starting Ollama failed; the message is safe to show to the user."""
 
 

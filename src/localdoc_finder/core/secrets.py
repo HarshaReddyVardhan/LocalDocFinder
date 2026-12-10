@@ -6,6 +6,8 @@ from typing import Protocol
 import keyring
 from keyring.errors import KeyringError, PasswordDeleteError
 
+from localdoc_finder.domain.errors import LdfError
+
 logger = logging.getLogger(__name__)
 
 SERVICE_NAME = "LocalDocFinder"
@@ -13,7 +15,7 @@ OLD_SERVICE_NAME = "VectorEmbed"  # keys saved before the rename move over when 
 _MASK = "[API KEY]"
 
 
-class KeyStoreError(RuntimeError):
+class KeyStoreError(LdfError, RuntimeError):
     """The credential store could not be read or written."""
 
 

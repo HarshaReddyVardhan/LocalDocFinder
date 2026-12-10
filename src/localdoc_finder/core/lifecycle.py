@@ -16,6 +16,7 @@ import psutil
 from localdoc_finder.core.autostart import Autostart
 from localdoc_finder.core.process import clear_stop_request, request_stop, self_command
 from localdoc_finder.core.store.sqlite import STATE_FILENAME
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ _DETACHED = 0x00000008 | 0x08000000  # DETACHED_PROCESS | CREATE_NO_WINDOW
 _QUOTE = "'"
 
 
-class DataDeletionRefusedError(RuntimeError):
+class DataDeletionRefusedError(LdfError, RuntimeError):
     """The folder asked to be wiped does not look like our data folder."""
 
 

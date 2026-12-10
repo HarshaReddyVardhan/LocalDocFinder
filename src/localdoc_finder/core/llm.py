@@ -35,6 +35,7 @@ from localdoc_finder.core.providers.base import (
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.settings import ChatSettings
 from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +59,7 @@ TOO_BIG_FOR_LOCAL = (
 )
 
 
-class ChatBlockedError(RuntimeError):
+class ChatBlockedError(LdfError, RuntimeError):
     """Chat cannot run right now (for example on battery with no cloud provider)."""
 
 
@@ -67,7 +68,7 @@ class ConsentRequiredError(ChatBlockedError):
     caller must ask the user, not quietly change where the question goes."""
 
 
-class NoChatModelError(RuntimeError):
+class NoChatModelError(LdfError, RuntimeError):
     """No installed model can serve the role; the message says what to pull."""
 
 

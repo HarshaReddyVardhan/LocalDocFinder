@@ -17,6 +17,7 @@ import numpy as np
 
 from localdoc_finder.core.providers.base import ChatChunk, ChatOptions, EmbedKind, Message
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ EMBED_SAMPLE_TEXT = (
 _RESULTS_KEY = "speed_test_results"
 
 
-class BenchmarkError(RuntimeError):
+class BenchmarkError(LdfError, RuntimeError):
     """The model could not be measured (no output, or the provider failed)."""
 
 

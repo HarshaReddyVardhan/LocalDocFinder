@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from localdoc_finder.core.process import self_command
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ def run_powershell(script: str) -> int:
     return result.returncode
 
 
-class AutostartError(RuntimeError):
+class AutostartError(LdfError, RuntimeError):
     """The scheduled tasks could not be changed."""
 
 

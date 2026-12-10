@@ -48,6 +48,7 @@ from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill
 from localdoc_finder.core.store.lance import CHUNKS, LanceStore
 from localdoc_finder.core.store.sqlite import QueueItem, StateDb
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ PERCENTILES = (10, 25, 50, 75, 90)
 _SAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 
 
-class EvaluationError(ValueError):
+class EvaluationError(LdfError, ValueError):
     """The evaluation spec is invalid."""
 
 

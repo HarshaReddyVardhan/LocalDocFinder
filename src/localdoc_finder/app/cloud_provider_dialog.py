@@ -60,7 +60,7 @@ class ModelsJob(QRunnable):
             result = ModelsResult(self._owner, self._fetch())
         except _KNOWN_ERRORS as exc:
             result = ModelsResult(self._owner, [], str(exc))
-        except Exception as exc:  # unexpected: say so rather than leave the UI waiting
+        except Exception as exc:  # noqa: BLE001  # unexpected: say so rather than leave the UI waiting
             # Only the type is logged and shown: the text of a stray exception may hold the key.
             logger.warning("cloud model listing crashed: %s", type(exc).__name__)
             result = ModelsResult(self._owner, [], f"unexpected error ({type(exc).__name__})")

@@ -20,6 +20,7 @@ from localdoc_finder.core.model_names import same_model
 from localdoc_finder.core.number_terms import joined_numbers, with_joined_numbers
 from localdoc_finder.core.store.search_columns import SQL_COLUMNS
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -121,16 +122,16 @@ def document_schema(dim: int) -> pa.Schema:
     )
 
 
-class ModelMismatchError(RuntimeError):
+class ModelMismatchError(LdfError, RuntimeError):
     """The index was built with another embedding model or dimension than the one configured."""
 
 
-class IndexRebuildingError(RuntimeError):
+class IndexRebuildingError(LdfError, RuntimeError):
     """The configured embedder differs from the one that built the index; until the rebuild
     replaces the old vectors, a query vector cannot be compared with them."""
 
 
-class IndexSchemaError(RuntimeError):
+class IndexSchemaError(LdfError, RuntimeError):
     """The index was written by a newer version of the app than this one."""
 
 

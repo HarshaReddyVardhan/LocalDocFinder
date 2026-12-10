@@ -8,12 +8,13 @@ from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_EMBED, ROLES, Ca
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.starter import StarterPlan, pick_starter
+from localdoc_finder.domain.errors import LdfError
 
 DISK_HEADROOM_MB = 2048  # free space to keep after the downloads (index, temp files)
 EXTRA_ROLES = tuple(role for role in ROLES if role not in (ROLE_EMBED, ROLE_CHAT))
 
 
-class SetupPlanError(ValueError):
+class SetupPlanError(LdfError, ValueError):
     """The requested setup is not possible (unknown role, locked embedder)."""
 
 

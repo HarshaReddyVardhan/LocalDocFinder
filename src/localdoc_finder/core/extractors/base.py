@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeAlias
 from localdoc_finder.core.registry import Registry, discover_modules
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.settings import ChunkingSettings, ImageSettings, ScopeSettings
+from localdoc_finder.domain.errors import LdfError
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -36,7 +37,7 @@ class Chunk:
     low_content: bool = False
 
 
-class ExtractError(Exception):
+class ExtractError(LdfError):
     """A file could not be turned into text (corrupt, encrypted, ...). Never retried."""
 
 

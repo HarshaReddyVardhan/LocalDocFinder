@@ -48,6 +48,7 @@ from localdoc_finder.core.skills.base import (
     register_skill,
 )
 from localdoc_finder.core.tokens import estimate_tokens, fit_to_budget
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ EXTRACT_SYSTEM = (
 CUT_NOTE = "\n[... notes shortened to fit the context ...]"
 
 
-class CompareError(RuntimeError):
+class CompareError(LdfError, RuntimeError):
     """The comparison cannot run; the message says why in plain words."""
 
 

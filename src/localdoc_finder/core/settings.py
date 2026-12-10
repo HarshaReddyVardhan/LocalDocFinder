@@ -25,6 +25,7 @@ from localdoc_finder.core.file_kinds import PRESET_KINDS, FileKind
 from localdoc_finder.core.model_names import model_family, same_model
 from localdoc_finder.core.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.core.providers.presets import PRESETS
+from localdoc_finder.domain.errors import LdfError
 
 SCHEMA_VERSION = 8
 APP_DIR_NAME = "LocalDocFinder"  # the Velopack install folder; uninstall deletes all of it
@@ -143,7 +144,7 @@ MIGRATIONS: dict[int, Migration] = {
 }
 
 
-class SettingsError(ValueError):
+class SettingsError(LdfError, ValueError):
     """Raised when settings cannot be read, migrated or validated."""
 
 

@@ -30,6 +30,13 @@ repos:
         types: [python]
         pass_filenames: false
         files: ^src/
+      - id: import-linter
+        name: import contracts
+        entry: .venv\\Scripts\\lint-imports.exe
+        language: system
+        types: [python]
+        pass_filenames: false
+        files: ^src/
       - id: pytest
         name: pytest
         entry: .venv\Scripts\python.exe -m pytest -q

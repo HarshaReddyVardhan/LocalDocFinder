@@ -11,13 +11,14 @@ from pathlib import Path
 from localdoc_finder.core.extractors.base import ExtractError, ExtractorSet
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.store.lance import DOCUMENTS, LanceStore, sql_quote
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
 _RECENT_DOCUMENTS = 16  # extracted documents kept in memory
 
 
-class DocumentError(RuntimeError):
+class DocumentError(LdfError, RuntimeError):
     """A document cannot be loaded (secret, missing or unreadable)."""
 
 

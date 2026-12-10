@@ -9,10 +9,12 @@ import pkgutil
 from collections.abc import Callable, Iterator
 from typing import Generic, TypeVar
 
+from localdoc_finder.domain.errors import LdfError
+
 T = TypeVar("T")
 
 
-class RegistryError(KeyError):
+class RegistryError(LdfError, KeyError):
     """Unknown name, or a duplicate registration."""
 
 

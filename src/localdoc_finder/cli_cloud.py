@@ -18,13 +18,14 @@ from localdoc_finder.core.secrets import KeyStore
 from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.settings_io import set_setting
 from localdoc_finder.core.store.sqlite import StateDb
+from localdoc_finder.domain.errors import LdfError
 
 POLICIES = ("local", "cloud", "auto")
 Printer = Callable[[str], None]
 ProviderFactory = Callable[[str, Settings, str], OpenAICompatibleProvider]
 
 
-class CloudCommandError(RuntimeError):
+class CloudCommandError(LdfError, RuntimeError):
     """Bad arguments to a cloud command."""
 
 

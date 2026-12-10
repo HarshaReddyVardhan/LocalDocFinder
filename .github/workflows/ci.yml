@@ -21,6 +21,8 @@ jobs:
         run: uv run ruff check .
       - name: Types
         run: uv run mypy
+      - name: Layer contracts
+        run: uv run lint-imports
       - name: Tests (coverage floor 80%)
         run: uv run pytest
       - name: Dependency audit

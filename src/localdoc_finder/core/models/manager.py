@@ -16,13 +16,14 @@ from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.settings import embedding_identity
 from localdoc_finder.core.settings_io import set_setting, set_settings
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb
+from localdoc_finder.domain.errors import LdfError
 
 logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[[PullProgress], None]
 
 
-class ModelChangeError(RuntimeError):
+class ModelChangeError(LdfError, RuntimeError):
     """A requested model change is not allowed (unknown role, missing confirmation)."""
 
 
