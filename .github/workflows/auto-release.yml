@@ -1,0 +1,69 @@
+name: auto-release
+
+# Every push to main that passes CI cuts a patch release (0.9.0 -> 0.9.1).
+# For a minor or major release, bump pyproject.toml yourself, commit
+# "chore: release X.Y.0" and push the tag vX.Y.0; release.yml handles that path.
+on:
+  push:
+    branches: [main]
+
+# One release at a time; a newer push waits instead of racing for the same version.
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  ci:
+    # Skip release-bump commits: they only change the version.
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore: release') }}
+    uses: ./.github/workflows/ci.yml
+
+  bump:
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - name: Work out the next patch version
+        id: next
+        run: |
+          last=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
+          if [ -z "$last" ]; then echo "No release tag yet; push v0.1.0 by hand first."; exit 1; fi
+          if [ "$(git rev-list -n 1 "$last")" = "$(git rev-parse HEAD)" ]; then
+            echo "HEAD is already tagged $last; nothing to release."; exit 0
+          fi
+          # Only user-facing commits warrant a release (see release-process.md).
+          if ! git log "$last"..HEAD --format=%s | grep -qE '^(feat|fix|perf|refactor)(\(.+\))?!?:'; then
+            echo "No feat/fix/perf/refactor commits since $last; skipping."; exit 0
+          fi
+          IFS=. read -r major minor patch <<< "${last#v}"
+          echo "tag=v$major.$minor.$((patch + 1))" >> "$GITHUB_OUTPUT"
+      - name: Bump version, lockfile, commit and tag
+        if: steps.next.outputs.tag != ''
+        run: |
+          version="${{ steps.next.outputs.tag }}"
+          version="${version#v}"
+          sed -i "0,/^version = \".*\"/s//version = \"$version\"/" pyproject.toml
+          uv lock
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: release $version"
+          git tag "${{ steps.next.outputs.tag }}"
+          git push origin HEAD:main "${{ steps.next.outputs.tag }}"
+
+  release:
+    # Tags pushed with GITHUB_TOKEN do not trigger release.yml, so call it directly.
+    needs: bump
+    if: needs.bump.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.bump.outputs.tag }}
+    permissions:
+      contents: write
