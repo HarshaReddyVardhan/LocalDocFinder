@@ -408,8 +408,8 @@ class TestWindow:
             FakeAssistant(),  # type: ignore[arg-type]
         )
         win.show()
-        win.set_mode(Mode.ASK)
-        assert win.mode_bar.current_title() == "Ask"
+        win.set_mode(Mode.CHAT)
+        assert win.mode_bar.current_title() == "Chat"
         assert not win.answer.isHidden()
         assert win.height() == EXPANDED_HEIGHT
         win.set_mode(Mode.SEARCH)

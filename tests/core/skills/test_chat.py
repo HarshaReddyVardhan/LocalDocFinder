@@ -5,6 +5,8 @@ from tests.core.conftest import Chat, Env
 
 from localdoc_finder.core.documents import DocumentError
 from localdoc_finder.core.prompt_safety import fence_for
+from localdoc_finder.core.rag import CITATION_REMINDER, NOT_FOUND
+from localdoc_finder.core.rag import SYSTEM_PROMPT as RAG_SYSTEM_PROMPT
 from localdoc_finder.core.skills.base import SkillContext, create_skill
 from localdoc_finder.core.skills.chat import (
     ChatInput,
@@ -155,7 +157,48 @@ class TestFallbackRetrieval:
         )
         env.store.maintain()
         skill.run(ChatInput(message="how do we retry failed payments"))
-        assert "retry failed payments" in messages_of(chat)[0]["content"]
+        system, user = messages_of(chat)
+        assert system["content"].startswith(RAG_SYSTEM_PROMPT)  # Ask's citation rules
+        assert "We retry failed payments" in user["content"]  # the numbered sources
+        assert user["content"].endswith(CITATION_REMINDER)
+
+    def test_retrieved_answers_have_checked_citations(
+        self, skill: ChatSkill, chat: Chat, env: Env
+    ) -> None:
+        env.indexer.index_paths(
+            [write(env, "notes.md", "# Notes\n\nWe retry failed payments with backoff.\n")]
+        )
+        env.store.maintain()
+        chat.client.chat_reply = ["With backoff [1][7]."]
+        turn = skill.run(ChatInput(message="how do we retry failed payments"))
+        assert isinstance(turn, ChatTurn)
+        assert [Path(s.path).name for s in turn.cited] == ["notes.md"]
+        assert turn.invalid_citations == {7}
+        footer = turn.footer()
+        assert footer.startswith("\n\nSources:\n[1] ")
+        assert "ignored citations to sources that do not exist: [7]" in footer
+        stored = skill.ctx.state.messages(turn.session_id)
+        assert stored[0].content == "how do we retry failed payments"  # not the packed prompt
+
+    def test_nothing_found_is_answered_without_calling_the_model(
+        self, skill: ChatSkill, chat: Chat
+    ) -> None:
+        turn = skill.run(ChatInput(message="anything at all"))
+        assert isinstance(turn, ChatTurn)
+        assert turn.reply == NOT_FOUND
+        assert turn.not_found
+        assert turn.footer() == ""
+        assert chat.chat_calls() == []
+        assert [m.role for m in skill.ctx.state.messages(turn.session_id)] == ["user", "assistant"]
+
+    def test_pinned_chats_have_no_sources_footer(
+        self, skill: ChatSkill, chat: Chat, env: Env
+    ) -> None:
+        resume = write(env, "resume.txt", RESUME)
+        turn = skill.run(ChatInput(message="What is missing?", pin=[resume]))
+        assert isinstance(turn, ChatTurn)
+        assert turn.footer() == ""
+        assert len(chat.chat_calls()) == 1
 
     def test_a_follow_up_retrieves_with_the_earlier_question(
         self, skill: ChatSkill, chat: Chat, monkeypatch: pytest.MonkeyPatch

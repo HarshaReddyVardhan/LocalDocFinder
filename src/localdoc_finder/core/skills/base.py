@@ -74,6 +74,7 @@ class Skill(ABC):
     ui_hint: ClassVar[str] = UI_LIST
     cli_positional: ClassVar[str | None] = None  # input field taken as the CLI positional
     cli_custom: ClassVar[bool] = False  # the CLI has a hand-written command for this skill
+    window_mode: ClassVar[bool] = True  # False: another window mode already covers this skill
 
     def __init__(self, ctx: SkillContext) -> None:
         self.ctx = ctx
@@ -105,8 +106,10 @@ def load_skills() -> list[type[Skill]]:
 
 
 def panel_skills() -> list[type[Skill]]:
-    """Skills any front-end can run without special UI: one text input, a text answer."""
-    return [s for s in load_skills() if s.ui_hint == UI_PANEL and s.cli_positional]
+    """Skills the window can run as a mode of their own: one text input, a text answer."""
+    return [
+        s for s in load_skills() if s.ui_hint == UI_PANEL and s.cli_positional and s.window_mode
+    ]
 
 
 def create_skill(name: str, ctx: SkillContext) -> Skill:

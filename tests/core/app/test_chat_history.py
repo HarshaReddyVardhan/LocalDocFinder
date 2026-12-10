@@ -70,7 +70,7 @@ def test_history_is_offered_only_in_chat_mode(
     assert not win.history_button.isVisible()
     win.set_mode(Mode.CHAT)
     assert win.history_button.isVisible()
-    win.set_mode(Mode.ASK)
+    win.set_mode(Mode.SEARCH)
     assert not win.history_button.isVisible()
 
 

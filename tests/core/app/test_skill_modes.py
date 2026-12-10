@@ -84,8 +84,9 @@ def drain(events: Iterator[Event]) -> list[Event]:
 
 def test_registered_panel_skills_are_found(extra_skills: None) -> None:
     names = [skill.name for skill in panel_skills()]
-    assert {"ask", "shout", "count"} <= set(names)
+    assert {"shout", "count"} <= set(names)
     assert "search" not in names  # a list skill has its own UI
+    assert "ask" not in names  # Chat answers like Ask: no mode of its own
 
 
 def test_the_service_runs_streaming_and_plain_skills(
@@ -117,7 +118,7 @@ def test_a_new_skill_becomes_a_window_mode(
     window.show()
     shout = next(m for m in window.available_modes() if isinstance(m, SkillMode))
     assert shout.value == "shout"
-    for _ in range(3):  # Search -> Ask -> Chat -> Shout
+    for _ in range(2):  # Search -> Chat -> Shout
         QTest.keyClick(window.input, Qt.Key.Key_Tab)
     assert window.mode == shout
     assert window.mode_bar.current_title() == "Shout"

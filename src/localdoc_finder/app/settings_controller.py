@@ -181,7 +181,7 @@ class SettingsController:
         self._on_changed()
 
     def set_feature(self, name: str, enabled: bool) -> None:
-        """Switch Ask or Chat on or off; Search is always on."""
+        """Switch Chat on or off; Search is always on."""
         if name not in FEATURES:
             raise SettingsError(f"unknown feature {name!r}")
         set_setting(self._path, ["features", name], enabled)
@@ -268,7 +268,7 @@ class SettingsController:
 
     def set_cloud_routing(self, role: str, policy: str) -> None:
         """When ``role`` uses the cloud: ``local`` (only on "Answer better"), ``auto`` (when the
-        local model cannot) or ``cloud`` (always). Ask & Chat carries code questions with it."""
+        local model cannot) or ``cloud`` (always). Chat carries code questions with it."""
         if role not in ROUTED_ROLES:
             raise SettingsError(f"unknown role {role!r}")
         if policy not in ROUTING_POLICIES:

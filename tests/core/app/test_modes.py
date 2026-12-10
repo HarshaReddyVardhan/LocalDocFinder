@@ -56,10 +56,6 @@ class FakeAssistant:
         self.calls.append(("maintain", None))
         return self.maintain_result
 
-    def ask(self, question: str) -> Iterator[Event]:
-        self.calls.append(("ask", question))
-        yield from self.events
-
     def chat(self, message: str, state: ChatState) -> Iterator[Event]:
         self.calls.append(("chat", (message, state.session_id, list(state.pinned), state.scratch)))
         state.session_id = 42
@@ -95,13 +91,11 @@ def kinds(assistant: FakeAssistant) -> list[str]:
 
 
 class TestModeSwitching:
-    def test_tab_cycles_search_ask_chat(
+    def test_tab_cycles_search_chat(
         self, qapp: QApplication, parts: tuple[SearchWindow, FakeAssistant, list]
     ) -> None:
         window, assistant, _ = parts
         window.show()
-        QTest.keyClick(window.input, Qt.Key.Key_Tab)
-        assert window.mode is Mode.ASK
         QTest.keyClick(window.input, Qt.Key.Key_Tab)
         assert window.mode is Mode.CHAT
         wait_for(qapp, lambda: "begin" in kinds(assistant))
@@ -134,14 +128,14 @@ class TestModeSwitching:
         )
         window.show()
         assert window.available_modes() == [Mode.SEARCH, Mode.CHAT]
-        window.input.setText("?a question")  # Ask is off: the text stays a search
-        assert window.mode is Mode.SEARCH
         enabled.clear()
         window.reload_context()  # Settings switched the last feature off
         assert window.available_modes() == [Mode.SEARCH]
+        window.input.setText("?a question")  # Chat is off: the text stays a search
+        assert window.mode is Mode.SEARCH
         # The switched-off modes keep their pills, greyed out, so they can still be found.
         pills = {p.text(): p for p in window.mode_bar.findChildren(QPushButton, "modePill")}
-        assert not pills["Ask"].isEnabled()
+        assert "Ask" not in pills  # Ask is part of Chat
         assert not pills["Chat"].isEnabled()
         assert "Settings > Features" in pills["Chat"].toolTip()
         assert pills["Search"].isEnabled()
@@ -151,7 +145,7 @@ class TestModeSwitching:
     def test_switching_a_feature_off_leaves_its_mode(
         self, qapp: QApplication, tmp_path: Path
     ) -> None:
-        enabled: set[str] = {"ask"}
+        enabled: set[str] = {"chat"}
         window = SearchWindow(
             FakeService(),  # type: ignore[arg-type]
             Launcher(),
@@ -160,19 +154,19 @@ class TestModeSwitching:
             features=lambda: enabled,
         )
         window.show()
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         enabled.clear()
         window.reload_context()
         assert window.mode is Mode.SEARCH
 
-    def test_question_mark_prefix_switches_to_ask(
+    def test_question_mark_prefix_switches_to_chat(
         self, parts: tuple[SearchWindow, FakeAssistant, list]
     ) -> None:
         window, _, _ = parts
         window.input.setText("?how do retries work")
-        assert window.mode is Mode.ASK
+        assert window.mode is Mode.CHAT
         assert window.input.text() == "how do retries work"
-        assert window.mode_bar.current_title() == "Ask"
+        assert window.mode_bar.current_title() == "Chat"
 
     def test_mode_labels_and_placeholders_follow_the_mode(
         self, parts: tuple[SearchWindow, FakeAssistant, list]
@@ -189,11 +183,11 @@ class TestModeSwitching:
     ) -> None:
         window, _, _ = parts
         pills = window.mode_bar.findChildren(QPushButton, "modePill")
-        assert [pill.text() for pill in pills] == ["Search", "Ask", "Chat"][: len(pills)]
+        assert [pill.text() for pill in pills] == ["Search", "Chat"]
         assert window.mode_bar.current_title() == "Search"  # visible in Search mode too
-        next(pill for pill in pills if pill.text() == "Ask").click()
-        assert window.mode is Mode.ASK
-        assert window.mode_bar.current_title() == "Ask"
+        next(pill for pill in pills if pill.text() == "Chat").click()
+        assert window.mode is Mode.CHAT
+        assert window.mode_bar.current_title() == "Chat"
 
     def test_a_pill_for_an_unknown_mode_changes_nothing(
         self, parts: tuple[SearchWindow, FakeAssistant, list]
@@ -211,7 +205,7 @@ class TestWindowChrome:
         window, _, _ = parts
         window.show()
         window.isActiveWindow = lambda: False  # type: ignore[method-assign]  # a browser took it
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         window._hide_if_inactive()
         assert window.isVisible()  # reading an answer beside another app
         window.set_mode(Mode.SEARCH)
@@ -251,7 +245,7 @@ class TestWindowChrome:
     ) -> None:
         window, _, _ = parts
         window.show()
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         window.resize(window.width(), EXPANDED_HEIGHT + 120)  # the user drags the grip
         qapp.processEvents()
         window.set_mode(Mode.SEARCH)
@@ -274,16 +268,17 @@ class TestWindowChrome:
         assert corner.alpha() < 40  # outside the rounded card: (nearly) transparent shadow
 
 
-class TestAsk:
+class TestAnswersFromTheIndex:
     def test_answer_streams_and_sources_are_listed_and_clickable(
         self, qapp: QApplication, parts: tuple[SearchWindow, FakeAssistant, list]
     ) -> None:
         window, assistant, opened = parts
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
+        wait_for(qapp, lambda: window.status.text() == "chat model ready")
         window.input.setText("how do retries work")
         QTest.keyClick(window.input, Qt.Key.Key_Return)
-        wait_for(qapp, lambda: window.list.count() == 2)
-        assert ("ask", "how do retries work") in assistant.calls
+        wait_for(qapp, lambda: window.status.text() == "done")
+        assert ("chat", ("how do retries work", None, [], "")) in assistant.calls
         text = window.answer.toPlainText()
         assert "Hello world [1]." in text
         assert "Sources:" in text
@@ -300,7 +295,7 @@ class TestAsk:
         self, parts: tuple[SearchWindow, FakeAssistant, list]
     ) -> None:
         window, assistant, _ = parts
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         window.submit()
         assert assistant.calls == []
 
@@ -309,7 +304,7 @@ class TestAsk:
     ) -> None:
         window, assistant, _ = parts
         assistant.events = [Failed("on battery: plug in to chat")]
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         window.input.setText("q")
         window.submit()
         wait_for(qapp, lambda: "plug in" in window.status.text())
@@ -319,7 +314,7 @@ class TestAsk:
         self, parts: tuple[SearchWindow, FakeAssistant, list]
     ) -> None:
         window, _, _ = parts
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         window._generation = 3
         window._on_event(2, Delta("old"))
         assert window.answer.toPlainText() == ""
@@ -330,7 +325,7 @@ class TestAsk:
         self, parts: tuple[SearchWindow, FakeAssistant, list]
     ) -> None:
         window, _, _ = parts
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         from localdoc_finder.app.controller import SearchOutcome
 
         window._on_outcome(window._generation, SearchOutcome([result()], 1.0))
@@ -565,7 +560,7 @@ class TestStreamingRender:
         self, qapp: QApplication, parts: tuple[SearchWindow, FakeAssistant, list]
     ) -> None:
         window, _, _ = parts
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         renders: list[int] = []
         original = window.answer.setMarkdown
         window.answer.setMarkdown = lambda text: renders.append(len(text)) or original(text)  # type: ignore[method-assign]
@@ -580,7 +575,7 @@ class TestStreamingRender:
         self, qapp: QApplication, parts: tuple[SearchWindow, FakeAssistant, list]
     ) -> None:
         window, _, _ = parts
-        window.set_mode(Mode.ASK)
+        window.set_mode(Mode.CHAT)
         window._on_event(window._generation, Delta("first "))
         window._on_event(window._generation, Delta("second"))  # held back by the throttle
         window._on_event(window._generation, Finished([], ""))
@@ -634,7 +629,7 @@ class TestDialogsAndQuitting:
         release = threading.Event()
         closed = threading.Event()
 
-        def slow_ask(question: str) -> Iterator[Event]:
+        def slow_ask(question: str, state: ChatState) -> Iterator[Event]:
             try:
                 yield Delta("started")
                 release.wait(5)
@@ -642,8 +637,8 @@ class TestDialogsAndQuitting:
             finally:
                 closed.set()
 
-        assistant.ask = slow_ask  # type: ignore[method-assign]
-        window.set_mode(Mode.ASK)
+        assistant.chat = slow_ask  # type: ignore[method-assign,assignment]
+        window.set_mode(Mode.CHAT)
         window.input.setText("q")
         window.submit()
         wait_for(qapp, lambda: "started" in window.answer.toPlainText())

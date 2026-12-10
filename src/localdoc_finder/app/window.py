@@ -1,8 +1,8 @@
 """The hotkey popup: a search bar and an Explorer-style result list, nothing else.
 
 Search : type; Enter opens, Ctrl+Enter reveals, Shift+Enter opens in VS Code, Ctrl+T chats with it
-Ask    : start with ``?`` or press Tab; Enter asks; answers stream with clickable [n] citations
-Chat   : Tab again, or Ctrl+T on a result; Ctrl+V pastes long text as a scratch document
+Chat   : start with ``?``, press Tab, or Ctrl+T on a result; with nothing pinned it answers from
+         the index with clickable [n] citations; Ctrl+V pastes long text as a scratch document
 Compare: Tab again; add documents and say what to look for (starters include resume vs job)
 Esc closes the window and unloads the model; Tab (or a click on a pill) switches the mode. The
 window is a rounded card that can be dragged anywhere and resized; Search hides when it loses the
@@ -137,27 +137,27 @@ STREAM_STOP_WAIT_SECONDS = 10.0  # how long ending a chat waits for the answer t
 SCRATCH_MIN_CHARS = 200  # pasted text longer than this (or multi-line) becomes a scratch document
 PLACEHOLDERS = {
     "search": "Search your files…   (? to ask, Tab for modes)",
-    "ask": "Ask a question about your files…  (Enter to ask)",
-    "chat": "Chat about the pinned documents…  (Enter to send, Ctrl+V pastes a document)",
+    "chat": "Ask about your files, or chat about pinned ones…  (Enter to send)",
     "compare": "",  # the panel has its own instruction box; the search bar is hidden here
 }
 CHAT_KEY_HINT = "   Ctrl+T chat"  # dropped from the Search hints while Chat is off
 KEY_HINTS = {
     "search": f"↵ open   Ctrl+↵ reveal   Shift+↵ VS Code{CHAT_KEY_HINT}   Esc close",
-    "ask": "↵ ask   Ctrl+↵ open source   Esc close",
     "chat": "↵ send   Ctrl+V paste a document   drop files to pin   Esc close",
     "compare": "Ctrl+↵ compare   drop files to add   Esc close",
 }
 SKILL_KEY_HINTS = "↵ run   Esc close"
 ANSWER_PLACEHOLDERS = {
-    "ask": "Answers appear here, with [n] links to the files they came from.",
-    "chat": "Drop files here, or press Ctrl+T on a search result, to chat about them.",
+    "chat": (
+        "Ask anything about your files: answers come with [n] links to the files they came "
+        "from. To chat about particular files, drop them here or press Ctrl+T on a search "
+        "result; Ctrl+V pastes a document."
+    ),
 }
 
 
 class Mode(enum.Enum):
     SEARCH = "search"
-    ASK = "ask"
     CHAT = "chat"
     COMPARE = "compare"
 
@@ -177,7 +177,7 @@ class SkillMode:
 
 AnyMode = Mode | SkillMode
 CITE_SCHEME = "cite"
-CLOUD_MODES = (Mode.ASK, Mode.CHAT, Mode.COMPARE)  # modes with a Model menu and a cloud probe
+CLOUD_MODES = (Mode.CHAT, Mode.COMPARE)  # modes with a Model menu and a cloud probe
 CLEAR_HISTORY = ""  # what the recent-searches menu answers for "Clear history" (never a query)
 MANAGE_CLOUD = "manage-cloud"  # what the model menu answers for its "Manage…" entry
 _CITATION = re.compile(r"(?<!\\)\[(\d+)\](?!\()")  # not escaped, and not a link's own text
@@ -727,13 +727,13 @@ class SearchWindow(QWidget):
         """Every mode this window can show, switched on or not, in Tab order."""
         modes: list[AnyMode] = [Mode.SEARCH]
         if self._assistant is not None:
-            modes += [Mode.ASK, Mode.CHAT]
+            modes.append(Mode.CHAT)
         if self.compare_panel is not None:
             modes.append(Mode.COMPARE)
         return modes + list(self._skill_modes)
 
     def available_modes(self) -> list[AnyMode]:
-        """Search always; Ask and Chat only when the user switched them on."""
+        """Search and Compare always; Chat only when the user switched it on."""
         enabled = self._features()
         return [m for m in self.all_modes() if self._is_on(m, enabled)]
 
@@ -836,7 +836,7 @@ class SearchWindow(QWidget):
         return layout.sizeHint().height() if layout is not None else EXPANDED_HEIGHT
 
     def _check_cloud_async(self) -> None:
-        """The cloud button shows in Ask/Chat when a provider with a key is configured.
+        """The cloud button shows in Chat when a provider with a key is configured.
 
         Found out in the background: the answer may need the whole skill context built first.
         """
@@ -1133,17 +1133,17 @@ class SearchWindow(QWidget):
 
     # ------------------------------------------------------------------ input
     def _on_text(self, text: str) -> None:
-        if self._mode is Mode.SEARCH and text.startswith("?") and self._has_mode(Mode.ASK):
+        if self._mode is Mode.SEARCH and text.startswith("?") and self._has_mode(Mode.CHAT):
             self.input.blockSignals(True)
             self.input.setText(text[1:].lstrip())
             self.input.blockSignals(False)
-            self.set_mode(Mode.ASK)
+            self.set_mode(Mode.CHAT)
             return
         if self._mode is Mode.SEARCH:
             self._timer.start()
 
     def submit(self) -> None:
-        """Enter in Ask/Chat mode: send the text to the model."""
+        """Enter in Chat or a skill mode: send the text to the model."""
         text = self.input.text().strip()
         if not text or self._assistant is None:
             return
@@ -1167,11 +1167,7 @@ class SearchWindow(QWidget):
     def _send_locally_routed(self, text: str) -> None:
         """Send as the settings route it (the local model, unless routing says otherwise)."""
         assert self._assistant is not None
-        if self._mode is Mode.ASK:
-            events = self._assistant.ask(text)
-        else:
-            events = self._assistant.chat(text, self._chat)
-        self._start_stream(events)
+        self._start_stream(self._assistant.chat(text, self._chat))
 
     def _on_consent_checked(self, generation: int, needs_consent: bool) -> None:
         if generation != self._generation:  # a newer question replaced this one
@@ -1183,7 +1179,7 @@ class SearchWindow(QWidget):
 
     def answer_better(self) -> None:
         """Re-ask the last question in the cloud, after showing exactly what would be sent."""
-        if not self._last_text or self._mode not in (Mode.ASK, Mode.CHAT):
+        if not self._last_text or self._mode is not Mode.CHAT:
             return
         self._start_preview(self._last_text, forced=True)
 
@@ -1191,18 +1187,17 @@ class SearchWindow(QWidget):
         """Prepare what a cloud request would send. ``forced`` is the user's "Answer better"; the
         other kind is a request their routing sends to the cloud anyway."""
         assistant = self._assistant
-        if assistant is None or self._mode not in (Mode.ASK, Mode.CHAT):
+        if assistant is None or self._mode is not Mode.CHAT:
             return
         mode, chat = self._mode, self._chat
         self._pending_cloud = (mode, question, forced, self._generation)
         self.status.setText("preparing what will be sent…")
         self.cloud_button.setEnabled(False)
-        build = (
-            (lambda: assistant.cloud_preview_ask(question, escalate=forced))
-            if mode is Mode.ASK
-            else (lambda: assistant.cloud_preview_chat(question, chat, escalate=forced))
+        self._pool.start(
+            _PreviewJob(
+                lambda: assistant.cloud_preview_chat(question, chat, escalate=forced), self._signals
+            )
         )
-        self._pool.start(_PreviewJob(build, self._signals))
 
     def _on_preview(self, preview: object, error: str) -> None:
         """The preview is ready: show it, and send only what the user approves."""
@@ -1232,13 +1227,8 @@ class SearchWindow(QWidget):
         self.answer.clear()
         self.status.setText(f"asking {preview.destination}…")
         remember = answer.remember
-        if self._mode is Mode.ASK:  # the very request that was previewed
-            ask = assistant.ask_escalated if forced else assistant.ask_routed
-            events = ask(question, remember)
-        else:
-            chat = assistant.chat_escalated if forced else assistant.chat_routed
-            events = chat(question, self._chat, remember)
-        self._start_stream(events)
+        chat = assistant.chat_escalated if forced else assistant.chat_routed
+        self._start_stream(chat(question, self._chat, remember))  # the very request previewed
 
     def _on_event(self, generation: int, event: Event) -> None:
         if generation != self._generation:
@@ -1292,7 +1282,8 @@ class SearchWindow(QWidget):
             where = f" ({source.location})" if source.location else ""
             label = f"[{source.n}] {Path(source.path).name}{where}\n{source.path}"
             self.list.addItem(QListWidgetItem(label))
-        suffix = f"  ·  {self._chat.describe()}" if self._mode is Mode.CHAT else ""
+        pinned = self._chat.describe() if self._mode is Mode.CHAT else ""
+        suffix = f"  ·  {pinned}" if pinned else ""
         self.status.setText("done" + suffix)
 
     # ------------------------------------------------------------------ search

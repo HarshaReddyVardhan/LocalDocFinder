@@ -39,14 +39,16 @@ def drain(events: object) -> tuple[str, list[object]]:
     return text, others
 
 
-class TestAsk:
+class TestAnswersFromTheIndex:
+    """Chat with nothing pinned answers from the index, as Ask did."""
+
     def test_streams_deltas_then_finishes_with_cited_sources_first(
         self, service: AssistantService, chat: Chat, env: Env
     ) -> None:
         env.indexer.index_paths([write(env, "decisions.md", NOTES)])
         env.store.maintain()
         chat.client.chat_reply = ["We use ", "backoff [1]."]
-        text, (finished,) = drain(service.ask("how do we retry failed payments"))
+        text, (finished,) = drain(service.chat("how do we retry failed payments", ChatState()))
         assert text == "We use backoff [1]."
         assert isinstance(finished, Finished)
         assert finished.sources[0].n == 1
@@ -58,12 +60,12 @@ class TestAsk:
         env.indexer.index_paths([write(env, "decisions.md", NOTES)])
         env.store.maintain()
         power_state.on_ac = False
-        _, (failed,) = drain(service.ask("retry failed payments"))
+        _, (failed,) = drain(service.chat("retry failed payments", ChatState()))
         assert isinstance(failed, Failed)
         assert "plug in" in failed.message
 
     def test_nothing_indexed_is_a_not_found_answer(self, service: AssistantService) -> None:
-        text, (finished,) = drain(service.ask("anything"))
+        text, (finished,) = drain(service.chat("anything", ChatState()))
         assert "Not found" in text
         assert isinstance(finished, Finished)
 
@@ -173,9 +175,9 @@ class TestAnswerBetter:
     ) -> None:
         service = AssistantService(lambda: skill_ctx)
         assert not service.cloud_available()
-        assert service.cloud_preview_ask("q") is None
         assert service.cloud_preview_chat("q", ChatState()) is None
-        _, (failed,) = drain(service.escalated(service.ask("q")))
+        assert service.cloud_preview_chat("q", ChatState()) is None
+        _, (failed,) = drain(service.escalated(service.chat("q", ChatState())))
         assert isinstance(failed, Failed)
         assert "no cloud provider" in failed.message
 
@@ -185,7 +187,7 @@ class TestAnswerBetter:
         self.index(env)
         service = AssistantService(lambda: skill_ctx)
         assert service.cloud_available()
-        preview = service.cloud_preview_ask("how do we retry failed payments")
+        preview = service.cloud_preview_chat("how do we retry failed payments", ChatState())
         assert preview is not None
         assert preview.destination == "OpenRouter / vendor/chat"
         assert preview.badge.startswith("☁ Sending 1 excerpt")
@@ -203,14 +205,16 @@ class TestAnswerBetter:
         self.index(env)
         service = AssistantService(lambda: skill_ctx)
         local_by_default.inner.reply = ["Cloud answer [1]."]
-        text, (finished,) = drain(service.escalated(service.ask("how do we retry failed payments")))
+        text, (finished,) = drain(
+            service.escalated(service.chat("how do we retry failed payments", ChatState()))
+        )
         assert text == "Cloud answer [1]."
         assert isinstance(finished, Finished)
         assert not local_by_default.consent.granted  # consent covered that one request only
         assert local_by_default.inner.sent
         assert chat.chat_calls() == []
         assert not local_by_default.router.escalate  # back to local for the next request
-        drain(service.ask("how do we retry failed payments"))
+        drain(service.chat("how do we retry failed payments", ChatState()))
         assert chat.chat_calls()  # now handled by the local model
 
     def test_the_preview_is_exactly_the_text_that_is_sent(
@@ -219,10 +223,10 @@ class TestAnswerBetter:
         self.index(env)
         service = AssistantService(lambda: skill_ctx)
         question = "how do we retry failed payments ext:md"  # a filter the preview must honour
-        preview = service.cloud_preview_ask(question)
+        preview = service.cloud_preview_chat(question, ChatState())
         assert preview is not None
         local_by_default.inner.reply = ["Cloud answer."]
-        drain(service.ask_escalated(question))
+        drain(service.chat_escalated(question, ChatState()))
         sent = Outbound(local_by_default.inner.sent[-1])  # exactly what reached the provider
         assert preview.text == local_by_default.privacy.preview(sent)
         assert "123-45-6789" not in preview.text
@@ -232,9 +236,9 @@ class TestAnswerBetter:
     ) -> None:
         self.index(env)
         service = AssistantService(lambda: skill_ctx)
-        service.cloud_preview_ask("how do we retry failed payments")
+        service.cloud_preview_chat("how do we retry failed payments", ChatState())
         local_by_default.inner.reply = ["ok"]
-        drain(service.ask_escalated("what is the refund policy"))
+        drain(service.chat_escalated("what is the refund policy", ChatState()))
         sent = Outbound(local_by_default.inner.sent[-1])  # exactly what reached the provider
         assert "refund policy" in local_by_default.privacy.preview(sent)
 
@@ -324,11 +328,11 @@ class TestRoutedConsent:
         self.index(env)
         service = AssistantService(lambda: skill_ctx)
         question = "how do we retry failed payments"
-        preview = service.cloud_preview_ask(question, escalate=False)
+        preview = service.cloud_preview_chat(question, ChatState(), escalate=False)
         assert preview is not None
         assert not routed.router.escalate
         routed.inner.reply = ["Cloud answer."]
-        text, (finished,) = drain(service.ask_routed(question))
+        text, (finished,) = drain(service.chat_routed(question, ChatState()))
         assert text == "Cloud answer."
         assert isinstance(finished, Finished)
         assert routed.inner.sent
@@ -340,7 +344,7 @@ class TestRoutedConsent:
         self.index(env)
         service = AssistantService(lambda: skill_ctx)
         routed.inner.reply = ["ok"]
-        drain(service.ask_routed("how do we retry failed payments", remember=True))
+        drain(service.chat_routed("how do we retry failed payments", ChatState(), remember=True))
         assert routed.consent.session_granted
         assert not service.needs_cloud_consent()  # the next request goes without a dialog
         service.revoke_consent()  # hiding the popup or ending a chat keeps the user's choice
@@ -352,7 +356,7 @@ class TestRoutedConsent:
         self.index(env)
         service = AssistantService(lambda: skill_ctx)
         routed.inner.reply = ["ok"]
-        drain(service.ask_escalated("how do we retry failed payments", remember=True))
+        drain(service.chat_escalated("how do we retry failed payments", ChatState(), remember=True))
         assert routed.consent.session_granted
 
     def test_a_chat_turn_can_be_routed_and_remembered(
@@ -381,7 +385,7 @@ class TestRoutedConsent:
         routed.consent.grant()
         routed.inner.error = ProviderUnavailableError("OpenRouter unavailable: rate limit")
         service = AssistantService(lambda: skill_ctx)
-        text, (finished,) = drain(service.ask("how do we retry failed payments"))
+        text, (finished,) = drain(service.chat("how do we retry failed payments", ChatState()))
         assert text
         assert isinstance(finished, Finished)
         assert "OpenRouter unavailable: rate limit; answered locally with" in finished.note

@@ -1,4 +1,4 @@
-"""One checkbox per job the active provider can do: Search and Ask & Chat."""
+"""One checkbox per job the active provider can do: Search and Chat."""
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
@@ -8,7 +8,7 @@ from localdoc_finder.core.models.catalog import ROLE_CHAT
 
 AUTO_TIP = "cloud when this PC can't"
 JOB_TIPS = {
-    ROLE_CHAT: "Ask, Chat and questions about code are answered by the cloud model",
+    ROLE_CHAT: "Chat and questions about code are answered by the cloud model",
 }
 SEARCH_TIP = "The cloud reads your documents and queries to find results; the index is rebuilt"
 
@@ -45,7 +45,7 @@ class JobsBox(QWidget):
         super().__init__()
         self.title = QLabel("")
         self.search = JobCheck("Search")
-        self.chat = JobCheck("Ask && Chat")
+        self.chat = JobCheck("Chat")
         self.search_model = ModelPicker("Search model")
         self.search_model.star.setVisible(False)  # favourites are for chat models
         self.search_hint = QLabel(SEARCH_TIP)

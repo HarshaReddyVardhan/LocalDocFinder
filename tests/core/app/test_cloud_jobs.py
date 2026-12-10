@@ -306,7 +306,7 @@ class TestChecksFollowRouting:
 
     def test_the_title_names_the_provider(self, tab: CloudTab) -> None:
         assert tab.jobs.title.text() == "Use OpenAI for"
-        assert tab.jobs.chat.text() == "Ask && Chat"
+        assert tab.jobs.chat.text() == "Chat"
 
     def test_ticking_ask_and_chat_saves_cloud_for_chat_and_code_chat(
         self, tab: CloudTab, controller: SettingsController

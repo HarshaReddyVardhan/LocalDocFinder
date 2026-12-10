@@ -51,14 +51,14 @@ def test_search_only_downloads_just_the_embedder_and_leaves_features_off(
     result = harness.flow().run(SetupOptions())
     assert harness.host.pulled == ["qwen3-embedding:0.6b"]
     assert result.chat_model is None
-    assert harness.saved()["features"] == {"ask": False, "chat": False}
+    assert harness.saved()["features"] == {"chat": False}
     assert "models" not in harness.saved()
 
 
 def test_chosen_features_are_saved_on(harness: Harness) -> None:
     harness.flow().run(SetupOptions(choices=SetupChoices(features=("chat",))))
     assert "qwen3.5:9b" in harness.host.pulled
-    assert harness.saved()["features"] == {"ask": False, "chat": True}
+    assert harness.saved()["features"] == {"chat": True}
 
 
 def test_rerun_skips_installed_models(tmp_path: Path) -> None:

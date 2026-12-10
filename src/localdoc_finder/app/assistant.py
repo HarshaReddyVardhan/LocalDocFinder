@@ -1,4 +1,4 @@
-"""Qt-free service behind the Ask and Chat modes: streams events, owns the model lifecycle."""
+"""Qt-free service behind the Chat and Compare modes: streams events, owns the model lifecycle."""
 
 import logging
 from collections.abc import Callable, Iterator
@@ -14,7 +14,7 @@ from localdoc_finder.core.providers.base import Message, ProviderError
 from localdoc_finder.core.rag import Source
 from localdoc_finder.core.registry import RegistryError
 from localdoc_finder.core.runtime import CloudContext
-from localdoc_finder.core.skills.ask import AskRun, AskSkill, gateway_of, privacy_of
+from localdoc_finder.core.skills.ask import gateway_of, privacy_of
 from localdoc_finder.core.skills.base import SkillContext, create_skill
 from localdoc_finder.core.skills.chat import ChatInput, ChatSkill, PreparedTurn, SessionSummary
 from localdoc_finder.core.skills.compare import (
@@ -99,7 +99,7 @@ class PreparedCompare:
 class _Previewed:
     """The request the user is looking at; sending it must use this object, not a rebuild."""
 
-    kind: str  # "ask" or "chat"
+    kind: str  # "chat"
     key: str  # the question or message it was prepared for
     payload: object
 
@@ -192,7 +192,7 @@ class AssistantService:
         return str(cloud.router.destination(ROLE_CHAT)) if cloud is not None else None
 
     def needs_cloud_consent(self) -> bool:
-        """Whether a normal Ask or Chat request would go to the cloud (because of the user's
+        """Whether a normal Chat request would go to the cloud (because of the user's
         routing) without the user having agreed yet. May reach Ollama: not for the UI thread."""
         cloud = self._cloud()
         if cloud is None or cloud.consent.granted:
@@ -215,20 +215,6 @@ class AssistantService:
             ranking,
         )
 
-    def cloud_preview_ask(self, question: str, *, escalate: bool = True) -> CloudPreview | None:
-        """The request an escalated Ask would send; ``None`` if no cloud is configured.
-
-        The prepared answer is kept, and ``ask_escalated`` sends that same object, so what the
-        user inspected is exactly what leaves. ``escalate=False`` previews a request that the
-        user's routing already sends to the cloud (``ask_routed`` sends it).
-        """
-        cloud = self._cloud()
-        if cloud is None:
-            return None
-        run = self._prepare_cloud_ask(cloud, question, escalate)
-        self._previewed = _Previewed("ask", question, run)
-        return self._preview(cloud, run.messages, len(run.result.sources), run.ranking_line)
-
     def cloud_preview_chat(
         self, message: str, state: ChatState, *, escalate: bool = True
     ) -> CloudPreview | None:
@@ -244,14 +230,6 @@ class AssistantService:
     @staticmethod
     def _scope(cloud: CloudContext, escalate: bool) -> AbstractContextManager[None]:
         return cloud.router.escalated() if escalate else nullcontext()
-
-    def _prepare_cloud_ask(
-        self, cloud: CloudContext, question: str, escalate: bool = True
-    ) -> AskRun:
-        # escalated so private files are filtered as for a cloud request; the prepared run keeps
-        # its cloud route, nothing else does
-        with self._scope(cloud, escalate):
-            return AskSkill(self.ctx).prepare(question, session=self.session_active)
 
     def _prepare_cloud_turn(
         self, cloud: CloudContext, message: str, state: ChatState, escalate: bool = True
@@ -273,33 +251,6 @@ class AssistantService:
         if previewed is not None and (previewed.kind, previewed.key) == (kind, key):
             return previewed.payload
         return None
-
-    def ask_escalated(self, question: str, remember: bool = False) -> Iterator[Event]:
-        """Answer in the cloud with exactly the request the user previewed (or prepare it now).
-        ``remember`` keeps the user's consent for the rest of the session."""
-        yield from self._ask_in_cloud(question, forced=True, remember=remember)
-
-    def ask_routed(self, question: str, remember: bool = False) -> Iterator[Event]:
-        """Like ``ask_escalated`` for a request the user's routing sends to the cloud anyway:
-        the route stays a routed one, so a cloud failure can fall back to the local model."""
-        yield from self._ask_in_cloud(question, forced=False, remember=remember)
-
-    def _ask_in_cloud(self, question: str, *, forced: bool, remember: bool) -> Iterator[Event]:
-        cloud = self._cloud()
-        if cloud is None:
-            yield Failed("no cloud provider is configured")
-            return
-        previewed = self._take_previewed("ask", question)
-        try:
-            run = (
-                previewed
-                if isinstance(previewed, AskRun)
-                else self._prepare_cloud_ask(cloud, question, forced)
-            )
-        except _KNOWN_ERRORS as exc:
-            yield Failed(str(exc))
-            return
-        yield from self._consented(self._ask_events(run), forced, remember)
 
     def chat_escalated(
         self, message: str, state: ChatState, remember: bool = False
@@ -349,24 +300,6 @@ class AssistantService:
             cloud.consent.revoke()  # covers this one request; a session consent stays
 
     # ------------------------------------------------------------------ streaming
-    def ask(self, question: str) -> Iterator[Event]:
-        try:
-            run = AskSkill(self.ctx).prepare(question, session=self.session_active)
-        except _KNOWN_ERRORS as exc:
-            yield Failed(str(exc))
-            return
-        yield from self._ask_events(run)
-
-    def _ask_events(self, run: AskRun) -> Iterator[Event]:
-        try:
-            for text in run.deltas():
-                yield Delta(text)
-            result = run.result
-            ordered = result.cited + [s for s in result.sources if s not in result.cited]
-            yield Finished(ordered, run.footer())
-        except _KNOWN_ERRORS as exc:
-            yield Failed(str(exc))
-
     def chat(self, message: str, state: ChatState) -> Iterator[Event]:
         try:
             skill = ChatSkill(self.ctx)
@@ -484,7 +417,8 @@ class AssistantService:
             for text in deltas:
                 yield Delta(text)
             notes = turn.notes()
-            note = "\n\n" + "\n".join(notes) if notes else ""
-            yield Finished(note=note, session_id=turn.session_id)
+            note = turn.footer() + ("\n\n" + "\n".join(notes) if notes else "")
+            listed = turn.cited + [s for s in turn.sources if s not in turn.cited]
+            yield Finished(listed, note, turn.session_id)
         except _KNOWN_ERRORS as exc:
             yield Failed(str(exc))

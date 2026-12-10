@@ -207,8 +207,8 @@ class TestServer:
         assert all(t.annotations and t.annotations.read_only_hint for t in tools)
 
     def test_tools_for_features_that_are_off_are_not_offered(self, service: Service) -> None:
-        tools = asyncio.run(build_server(lambda: service, frozenset({"ask"})).list_tools())
-        assert {t.name for t in tools} == {"search", "ask"}
+        tools = asyncio.run(build_server(lambda: service, frozenset({"chat"})).list_tools())
+        assert {t.name for t in tools} == {"search", "ask"}  # Ask is part of Chat
         tools = asyncio.run(build_server(lambda: service, frozenset()).list_tools())
         assert {t.name for t in tools} == {"search"}
 

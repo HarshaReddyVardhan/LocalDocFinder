@@ -74,7 +74,7 @@ def test_a_clicked_citation_opens_code_in_the_editor_and_a_pdf_in_its_app(
         Finished([source(1), pdf_source(2)]),
     ]
     window.show()
-    window.set_mode(Mode.ASK)
+    window.set_mode(Mode.CHAT)
     window.input.setText("how?")
     window.submit()
     wait_for(qapp, lambda: bool(window._sources))

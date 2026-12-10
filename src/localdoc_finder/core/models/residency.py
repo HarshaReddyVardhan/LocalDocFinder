@@ -121,7 +121,7 @@ class MemoryPlan:
         if self.embed_mb is not None and self.embed_mb < self.budget_mb:
             room = self.budget_mb - self.embed_mb
             tips.append(f"Pick a chat model under {_gb(room)} to keep both loaded.")
-        tips.append("Send Ask & Chat to a cloud provider: the embedder then stays loaded.")
+        tips.append("Send Chat to a cloud provider: the embedder then stays loaded.")
         if self.on_gpu:
             tips.append("Or embed searches on the CPU, so the chat model keeps the GPU.")
         return tuple(tips)

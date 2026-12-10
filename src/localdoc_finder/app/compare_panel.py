@@ -2,7 +2,7 @@
 
 All decisions are in ``CompareController``; this wires widgets to it and runs its slow steps
 (reading documents, the model) on worker threads. Nothing leaves for a cloud model before the
-same "what will be sent" dialog Ask and Chat use.
+same "what will be sent" dialog Chat uses.
 """
 
 import logging

@@ -162,7 +162,7 @@ class CloudTab(SettingsTab):
     def _build_models_box(self) -> None:
         self.models_title = section_title("")
         self.jobs = JobsBox()
-        self.chat_picker = ModelPicker("Ask & Chat model")
+        self.chat_picker = ModelPicker("Chat model")
         self.refresh_models = QPushButton("Refresh list")
         self.models_status = QLabel("")
         self.models_status.setWordWrap(True)

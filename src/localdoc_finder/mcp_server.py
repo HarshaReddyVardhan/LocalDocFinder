@@ -20,7 +20,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from localdoc_finder.core import runtime
-from localdoc_finder.core.features import FEATURES, enabled_features
+from localdoc_finder.core.features import FEATURES, enabled_features, is_enabled
 from localdoc_finder.core.privacy.mask import mask_sensitive
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.settings import Settings
@@ -149,7 +149,7 @@ def build_server(
 ) -> MCPServer:
     """The MCP server; the service (and with it the index and models) is built on first use.
 
-    ``ask`` is offered only when that feature is on; ``search`` always is.
+    ``ask`` is offered only when Chat is on; ``search`` always is.
     """
     lock = threading.Lock()  # tools run on worker threads; one request at a time owns the GPU
     cache: list[Service] = []
@@ -181,7 +181,7 @@ def build_server(
         with service() as svc:
             return svc.search(query, limit, current_project, include_weak)
 
-    if "ask" in features:
+    if is_enabled("ask", features):
 
         @server.tool(annotations=read_only)
         def ask(question: Query, limit: Limit | None = None) -> AskResponse:

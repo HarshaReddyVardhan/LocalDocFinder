@@ -68,7 +68,7 @@ class TestAskPerRequestConsent:
     def test_the_preview_lists_the_rerank_set_and_says_what_happens(
         self, service: AssistantService, routed: CloudRig
     ) -> None:
-        preview = service.cloud_preview_ask(QUERY, escalate=False)
+        preview = service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
         assert preview is not None
         assert preview.ranking.startswith("The cloud model first ranks these ")
         assert preview.ranking.endswith("passages, then answers from the best of them.")
@@ -83,9 +83,9 @@ class TestAskPerRequestConsent:
         loser = "retry_failed_payments" if plain[0].endswith("decisions.md") else "Decisions"
         routed.inner.json_fn = favour(loser)
         routed.inner.reply = ["Cloud answer."]
-        preview = service.cloud_preview_ask(QUERY, escalate=False)
+        preview = service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
         assert preview is not None
-        text, (finished,) = drain(service.ask_routed(QUERY))
+        text, (finished,) = drain(service.chat_routed(QUERY, ChatState()))
         rerank, answer = routed.inner.sent
         assert is_rerank(rerank)
         assert not is_rerank(answer)
@@ -102,8 +102,8 @@ class TestAskPerRequestConsent:
         self, service: AssistantService, routed: CloudRig
     ) -> None:
         routed.inner.json_fn = favour("Decisions")
-        service.cloud_preview_ask(QUERY, escalate=False)
-        _, (finished,) = drain(service.ask_routed(QUERY))
+        service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
+        _, (finished,) = drain(service.chat_routed(QUERY, ChatState()))
         assert isinstance(finished, Finished)
         match = RANKED_NOTE.search(finished.note)
         assert match is not None
@@ -113,21 +113,21 @@ class TestAskPerRequestConsent:
     def test_the_answer_uses_only_what_was_previewed_not_a_new_retrieval(
         self, env: Env, service: AssistantService, routed: CloudRig
     ) -> None:
-        service.cloud_preview_ask(QUERY, escalate=False)
+        service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
         newer = env.root / "newer.md"
         newer.write_text("# Newer\n\nretry failed payments NEWER-MARKER\n", encoding="utf-8")
         env.indexer.index_paths([str(newer)])
         env.store.maintain()
-        drain(service.ask_routed(QUERY))
+        drain(service.chat_routed(QUERY, ChatState()))
         sent = "\n".join(m.content for batch in routed.inner.sent for m in batch)
         assert "NEWER-MARKER" not in sent
 
     def test_private_files_are_in_neither_the_preview_nor_any_request(
         self, service: AssistantService, routed: CloudRig
     ) -> None:
-        preview = service.cloud_preview_ask(QUERY, escalate=False)
+        preview = service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
         assert preview is not None
-        drain(service.ask_routed(QUERY))
+        drain(service.chat_routed(QUERY, ChatState()))
         sent = "\n".join(m.content for batch in routed.inner.sent for m in batch)
         assert "secret strategy" not in preview.text
         assert "secret strategy" not in sent
@@ -137,8 +137,8 @@ class TestAskPerRequestConsent:
     ) -> None:
         plain = plain_order(skill_ctx)
         routed.inner.json_data = "not scores"
-        service.cloud_preview_ask(QUERY, escalate=False)
-        _, (finished,) = drain(service.ask_routed(QUERY))
+        service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
+        _, (finished,) = drain(service.chat_routed(QUERY, ChatState()))
         assert isinstance(finished, Finished)
         assert len(rerank_requests(routed)) == 1
         assert len(answer_requests(routed)) == 1  # the answer is still written
@@ -148,14 +148,18 @@ class TestAskPerRequestConsent:
         self, service: AssistantService, routed: CloudRig
     ) -> None:
         routed.inner.json_fn = favour("Decisions")
-        drain(service.ask_routed(QUERY))  # prepared at send time, after the consent is granted
+        drain(
+            service.chat_routed(QUERY, ChatState())
+        )  # prepared at send time, after the consent is granted
         assert is_rerank(routed.inner.sent[0])
         assert len(routed.inner.sent) == 2
 
     def test_a_declined_preview_sends_nothing(
         self, service: AssistantService, routed: CloudRig
     ) -> None:
-        service.cloud_preview_ask(QUERY, escalate=False)  # the user presses Cancel: nothing follows
+        service.cloud_preview_chat(
+            QUERY, ChatState(), escalate=False
+        )  # the user presses Cancel: nothing follows
         assert routed.inner.sent == []
         assert not routed.consent.granted
 
@@ -176,7 +180,7 @@ class TestAskAlreadyConsented:
     ) -> None:
         routed.consent.grant_session()
         routed.inner.json_fn = favour("Decisions")
-        _, (finished,) = drain(service.ask_routed(QUERY))
+        _, (finished,) = drain(service.chat_routed(QUERY, ChatState()))
         assert isinstance(finished, Finished)
         assert RANKED_NOTE.search(finished.note) is not None
 
@@ -184,7 +188,7 @@ class TestAskAlreadyConsented:
         self, service: AssistantService, routed: CloudRig
     ) -> None:
         routed.consent.grant_session()
-        preview = service.cloud_preview_ask(QUERY, escalate=False)
+        preview = service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
         assert preview is not None
         assert preview.ranking == ""
 
@@ -208,9 +212,9 @@ class TestChatPerRequestConsent:
         assert isinstance(finished, Finished)
         for passage in passages_of(rerank):
             assert body_of(passage) in preview.text
-        system = answer[0].content  # type: ignore[attr-defined]
-        assert "secret strategy" not in system
-        assert system.index("Decisions") < system.index("retry_failed_payments")  # ranked first
+        sources = answer[-1].content  # type: ignore[attr-defined]  # numbered, as in Ask
+        assert "secret strategy" not in sources
+        assert sources.index("Decisions") < sources.index("retry_failed_payments")  # ranked first
         assert RANKED_NOTE.search(finished.note) is not None
 
     def test_each_follow_up_turn_is_previewed_and_reranked_again(
