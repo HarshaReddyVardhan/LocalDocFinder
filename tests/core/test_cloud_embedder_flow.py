@@ -42,6 +42,7 @@ from localdoc_finder.application.settings import (
 from localdoc_finder.application.skills.search import SearchSkill
 from localdoc_finder.entrypoints import runtime, worker
 from localdoc_finder.entrypoints.worker import WorkerOptions, WorkerParts, run_worker
+from localdoc_finder.infrastructure.providers import openai_compat
 from localdoc_finder.infrastructure.providers.cloud_embed import CloudEmbedder, EmbeddingBudgetError
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 from localdoc_finder.infrastructure.store.lance import LanceStore
@@ -108,7 +109,7 @@ class CloudWorld:
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> FakeCloudClient:
     fake = FakeCloudClient()
-    monkeypatch.setattr(runtime, "OpenAICompatibleProvider", lambda *_a: make_backend(fake))
+    monkeypatch.setattr(openai_compat, "OpenAICompatibleProvider", lambda *_a: make_backend(fake))
     return fake
 
 

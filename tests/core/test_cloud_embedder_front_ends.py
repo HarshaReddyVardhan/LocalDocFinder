@@ -25,6 +25,7 @@ from localdoc_finder.application.settings import (
 )
 from localdoc_finder.domain.models.hardware import Hardware
 from localdoc_finder.entrypoints import cli, cli_cloud, runtime, worker
+from localdoc_finder.infrastructure.providers import openai_compat
 from localdoc_finder.infrastructure.providers.cloud_embed import CloudEmbedder
 from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
@@ -176,7 +177,9 @@ class TestWorkerWiring:
         self, env: Env, monkeypatch: pytest.MonkeyPatch, settings: Settings
     ) -> worker.WorkerParts:
         client = FakeCloudClient()
-        monkeypatch.setattr(runtime, "OpenAICompatibleProvider", lambda *_a: make_backend(client))
+        monkeypatch.setattr(
+            openai_compat, "OpenAICompatibleProvider", lambda *_a: make_backend(client)
+        )
         monkeypatch.setattr(runtime, "KeyringStore", lambda: MemoryKeyStore({"openai": "sk-key"}))
         monkeypatch.setattr(
             runtime,
