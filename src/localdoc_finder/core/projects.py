@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pathspec
 
+from localdoc_finder.application.settings import ScopeSettings
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import ScopeSettings
 
 logger = logging.getLogger(__name__)
 

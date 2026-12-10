@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from localdoc_finder.application.settings import embedding_identity
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware, probe_hardware
 from localdoc_finder.core.models.residency import (
@@ -27,7 +28,6 @@ from localdoc_finder.core.providers.base import (
     ModelInfo,
     ProviderError,
 )
-from localdoc_finder.core.settings import embedding_identity
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import (
     ROLE_CAPTION,

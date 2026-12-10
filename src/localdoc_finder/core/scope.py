@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable
 from enum import StrEnum
 from pathlib import Path
 
-from localdoc_finder.core.settings import ScopeSettings
+from localdoc_finder.application.settings import ScopeSettings
 from localdoc_finder.domain.file_kinds import FileKind
 from localdoc_finder.domain.scope.protection import SystemProtection
 

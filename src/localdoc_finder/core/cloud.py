@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any
 
+from localdoc_finder.application.settings import CloudSettings
 from localdoc_finder.core.health import month_start
 from localdoc_finder.core.llm import ChatBlockedError, ChatTarget, ConsentRequiredError
 from localdoc_finder.core.models.registry import ModelRegistry
@@ -32,7 +33,6 @@ from localdoc_finder.core.providers.base import (
     ProviderError,
     Usage,
 )
-from localdoc_finder.core.settings import CloudSettings
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
 from localdoc_finder.domain.prompts.tokens import estimate_tokens

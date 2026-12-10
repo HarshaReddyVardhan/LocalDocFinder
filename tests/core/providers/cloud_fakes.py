@@ -6,8 +6,8 @@ from typing import Any
 
 from tests.core.fakes import text_vector
 
+from localdoc_finder.application.settings import CloudProviderSettings
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.settings import CloudProviderSettings
 
 NATIVE_DIM = 16
 

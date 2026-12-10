@@ -108,11 +108,11 @@ from localdoc_finder.app.theme import (
     settings_icon,
     style_check_boxes,
 )
+from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.core.documents import DocumentError
-from localdoc_finder.core.features import FEATURES
 from localdoc_finder.core.rag import CODE_KINDS, Source
 from localdoc_finder.core.result_view import SortOrder, refine
-from localdoc_finder.core.settings import SettingsError
 from localdoc_finder.core.skills.base import panel_skills
 from localdoc_finder.core.skills.chat import SessionSummary
 from localdoc_finder.core.skills.search import SearchResult

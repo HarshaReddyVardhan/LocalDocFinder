@@ -5,12 +5,17 @@ import pytest
 from tests.core.conftest import GPU
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.settings import (
+    ImageSettings,
+    ScopeSettings,
+    Settings,
+    StorageSettings,
+)
 from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.secrets import MemoryKeyStore
-from localdoc_finder.core.settings import ImageSettings, ScopeSettings, Settings, StorageSettings
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
 
@@ -109,7 +114,7 @@ def test_provider_factory_uses_the_configured_host(tmp_path: Path) -> None:
 
 class TestCloudWiring:
     def cloud_settings(self, tmp_path: Path) -> Settings:
-        from localdoc_finder.core.settings import CloudProviderSettings, CloudSettings
+        from localdoc_finder.application.settings import CloudProviderSettings, CloudSettings
 
         cloud = CloudSettings(
             providers={
@@ -202,7 +207,7 @@ class TestCloudWiring:
 
 
 def test_mask_ids_locally_installs_the_local_filter(tmp_path: Path) -> None:
-    from localdoc_finder.core.settings import PrivacySettings
+    from localdoc_finder.application.settings import PrivacySettings
 
     for enabled in (False, True):
         settings = make_settings(tmp_path, privacy=PrivacySettings(mask_ids_locally=enabled))
@@ -247,7 +252,7 @@ class TestOpenStoreApproval:
 
 class TestRerankerWiring:
     def build(self, tmp_path: Path, installed: dict[str, dict[str, object]], **search: object):  # type: ignore[no-untyped-def]
-        from localdoc_finder.core.settings import SearchSettings
+        from localdoc_finder.application.settings import SearchSettings
 
         settings = make_settings(tmp_path, search=SearchSettings(**search))  # type: ignore[arg-type]
         with StateDb(tmp_path / "state.db") as state:
@@ -268,8 +273,8 @@ class TestRerankerWiring:
         assert self.build(tmp_path, {}, rerank=True) is None
 
     def test_unreachable_ollama_at_startup_means_no_reranker(self, tmp_path: Path) -> None:
+        from localdoc_finder.application.settings import SearchSettings
         from localdoc_finder.core.providers.base import ProviderUnavailableError
-        from localdoc_finder.core.settings import SearchSettings
 
         class Down:
             name = "ollama"

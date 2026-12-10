@@ -38,8 +38,8 @@ def test_every_package_error_is_an_ldf_error() -> None:
 
 
 def test_existing_bases_are_kept() -> None:
+    from localdoc_finder.application.settings import SettingsError
     from localdoc_finder.core.providers.base import ProviderError
-    from localdoc_finder.core.settings import SettingsError
 
     assert issubclass(ProviderError, RuntimeError)
     assert issubclass(SettingsError, ValueError)

@@ -14,11 +14,10 @@ from localdoc_finder.app import main as app_main
 from localdoc_finder.app.settings_controller import SettingsController
 from localdoc_finder.app.setup_controller import SetupController
 from localdoc_finder.app.setup_wizard import ModelsPage, SetupWizard, TermsPage
-from localdoc_finder.core.features import FEATURES
+from localdoc_finder.application.features import FEATURES
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.models.benchmark import BenchKind
 from localdoc_finder.core.models.hardware import Hardware
-from localdoc_finder.core.settings import Settings
-from localdoc_finder.core.settings_io import set_settings
 from localdoc_finder.core.setup.flow import (
     SETUP_COMPLETED_KEY,
     SetupEvent,
@@ -32,6 +31,7 @@ from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.setup.plan import SetupChoices
 from localdoc_finder.core.terms import accept_terms, terms_accepted
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.infrastructure.settings_io import set_settings
 
 GPU4 = Hardware("GTX 1650", 4096, 3500, 16000, 8000, 8, True)
 NO_GPU = Hardware(None, 0, 0, 16000, 8000, 8, True)

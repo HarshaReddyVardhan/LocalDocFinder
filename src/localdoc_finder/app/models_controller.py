@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.core.health import HealthSnapshot, collect_health, format_health
 from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.models.manager import ModelManager, ProgressCallback
@@ -16,10 +17,9 @@ from localdoc_finder.core.models.registry import (
 from localdoc_finder.core.models.residency import MemoryPlan, PlacementChoice
 from localdoc_finder.core.models.starter import StarterPick, pick_starter
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.settings import SettingsError, load_settings
-from localdoc_finder.core.settings_io import set_setting
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED
+from localdoc_finder.infrastructure.settings_io import load_settings, set_setting
 
 
 @dataclass(frozen=True)

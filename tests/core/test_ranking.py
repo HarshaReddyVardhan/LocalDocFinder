@@ -1,5 +1,6 @@
 import pytest
 
+from localdoc_finder.application.settings import SearchSettings
 from localdoc_finder.core.ranking import (
     FileEvidence,
     NameMatch,
@@ -11,7 +12,6 @@ from localdoc_finder.core.ranking import (
     vouched_for,
 )
 from localdoc_finder.core.retrieval import scaled_similarity
-from localdoc_finder.core.settings import SearchSettings
 
 CFG = SearchSettings()
 FLOOR = 0.5

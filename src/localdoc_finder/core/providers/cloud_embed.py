@@ -21,6 +21,7 @@ from typing import Protocol
 
 import numpy as np
 
+from localdoc_finder.application.settings import EmbeddingSettings
 from localdoc_finder.core.health import month_start
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.providers.base import (
@@ -32,7 +33,6 @@ from localdoc_finder.core.providers.base import (
     Usage,
     normalise_vectors,
 )
-from localdoc_finder.core.settings import EmbeddingSettings
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.prompts.tokens import estimate_tokens
 

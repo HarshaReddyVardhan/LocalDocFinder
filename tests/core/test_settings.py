@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core import settings as s
+from localdoc_finder.application import settings as s
+from localdoc_finder.infrastructure import settings_io
 
 OLD_MATCH_TOML = """\
 schema_version = 5
@@ -44,7 +45,7 @@ def write_toml(tmp_path: Path, text: str) -> Path:
 
 
 def test_defaults_when_file_missing(tmp_path: Path) -> None:
-    cfg = s.load_settings(tmp_path / "nope.toml")
+    cfg = settings_io.load_settings(tmp_path / "nope.toml")
     assert cfg.schema_version == s.SCHEMA_VERSION
     assert cfg.power.require_ac_power is True
     assert cfg.power.chat_on_battery is False
@@ -52,13 +53,13 @@ def test_defaults_when_file_missing(tmp_path: Path) -> None:
 
 
 def test_data_dir_defaults_under_localappdata(tmp_path: Path) -> None:
-    cfg = s.load_settings(tmp_path / "nope.toml")
+    cfg = settings_io.load_settings(tmp_path / "nope.toml")
     assert cfg.storage.data_dir == tmp_path / "appdata" / s.DATA_DIR_NAME
 
 
 def test_toml_overrides_defaults(tmp_path: Path) -> None:
     path = write_toml(tmp_path, '[power]\nac_settle_seconds = 5\n[embedding]\nmodel = "bge-m3"\n')
-    cfg = s.load_settings(path)
+    cfg = settings_io.load_settings(path)
     assert cfg.power.ac_settle_seconds == 5
     assert cfg.embedding.model == "bge-m3"
     assert cfg.power.poll_seconds == 30  # untouched fields keep defaults
@@ -68,7 +69,7 @@ def test_env_beats_toml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     path = write_toml(tmp_path, "[power]\nrequire_ac_power = true\n")
     monkeypatch.setenv("LDF_POWER__REQUIRE_AC_POWER", "false")
     monkeypatch.setenv("LDF_LOG_LEVEL", "DEBUG")
-    cfg = s.load_settings(path)
+    cfg = settings_io.load_settings(path)
     assert cfg.power.require_ac_power is False
     assert cfg.log_level == "DEBUG"
 
@@ -77,34 +78,34 @@ def test_dotenv_file_is_read(tmp_path: Path) -> None:
     (tmp_path / ".env").write_text(
         "LDF_OLLAMA_HOST=http://example:1\nUNRELATED=1\n", encoding="utf-8"
     )
-    assert s.load_settings(tmp_path / "nope.toml").ollama_host == "http://example:1"
+    assert settings_io.load_settings(tmp_path / "nope.toml").ollama_host == "http://example:1"
 
 
 def test_unknown_key_is_rejected(tmp_path: Path) -> None:
     path = write_toml(tmp_path, "[power]\nrequire_ac = false\n")  # typo
     with pytest.raises(s.SettingsError, match="invalid settings"):
-        s.load_settings(path)
+        settings_io.load_settings(path)
 
 
 def test_out_of_range_value_is_rejected(tmp_path: Path) -> None:
     path = write_toml(tmp_path, "[idle]\ncpu_percent = 250\n")
     with pytest.raises(s.SettingsError):
-        s.load_settings(path)
+        settings_io.load_settings(path)
 
 
 def test_malformed_toml_is_a_settings_error(tmp_path: Path) -> None:
     with pytest.raises(s.SettingsError, match="cannot read"):
-        s.load_settings(write_toml(tmp_path, "[power\n"))
+        settings_io.load_settings(write_toml(tmp_path, "[power\n"))
 
 
 def test_settings_are_immutable(tmp_path: Path) -> None:
-    cfg = s.load_settings(tmp_path / "nope.toml")
+    cfg = settings_io.load_settings(tmp_path / "nope.toml")
     with pytest.raises(ValueError, match="frozen"):
         cfg.log_level = "DEBUG"  # type: ignore[misc]  # asserting immutability
 
 
 def test_profile_for_known_and_unknown_model(tmp_path: Path) -> None:
-    emb = s.load_settings(tmp_path / "nope.toml").embedding
+    emb = settings_io.load_settings(tmp_path / "nope.toml").embedding
     assert emb.profile_for("nomic-embed-text").query == "search_query: "
     assert emb.profile_for("qwen3-embedding:0.6b").query.startswith("Instruct:")
     assert emb.profile_for("some-new-model") == s.EmbeddingProfile()
@@ -223,12 +224,12 @@ def test_default_settings_path_honours_data_dir_env(
     monkeypatch.setenv("LDF_STORAGE__DATA_DIR", str(tmp_path / "custom"))
     (tmp_path / "custom").mkdir()
     (tmp_path / "custom" / s.SETTINGS_FILENAME).write_text("[power]\npoll_seconds = 9\n")
-    assert s.load_settings().power.poll_seconds == 9
+    assert settings_io.load_settings().power.poll_seconds == 9
 
 
 def test_unknown_top_level_key_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(s.SettingsError, match="unknown settings keys"):
-        s.load_settings(write_toml(tmp_path, 'log_levle = "DEBUG"\n'))
+        settings_io.load_settings(write_toml(tmp_path, 'log_levle = "DEBUG"\n'))
 
 
 def test_a_dotenv_in_the_working_folder_is_ignored(
@@ -240,7 +241,7 @@ def test_a_dotenv_in_the_working_folder_is_ignored(
     monkeypatch.chdir(repo)
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    cfg = s.load_settings(data_dir / "settings.toml")
+    cfg = settings_io.load_settings(data_dir / "settings.toml")
     assert cfg.ollama_host == "http://127.0.0.1:11434"
 
 
@@ -253,7 +254,7 @@ def test_the_dotenv_beside_settings_toml_is_read(
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     (data_dir / ".env").write_text("LDF_OLLAMA_HOST=http://example:2\n", encoding="utf-8")
-    assert s.load_settings(data_dir / "settings.toml").ollama_host == "http://example:2"
+    assert settings_io.load_settings(data_dir / "settings.toml").ollama_host == "http://example:2"
 
 
 def test_v5_match_settings_are_dropped_silently(tmp_path: Path) -> None:
@@ -264,7 +265,7 @@ def test_v5_match_settings_are_dropped_silently(tmp_path: Path) -> None:
         "[features]\nask = true\nmatch = true\n"
         "[match]\nrecall_k = 20\nmust_weight = 3.0\n",
     )
-    cfg = s.load_settings(path)
+    cfg = settings_io.load_settings(path)
     assert cfg.features.chat  # Ask was on; it is part of Chat now
     assert not hasattr(cfg, "match")
     assert "match" not in s.FeatureSettings.model_fields
@@ -278,7 +279,7 @@ def test_old_match_role_keys_load_and_are_dropped(tmp_path: Path) -> None:
         tmp_path,
         OLD_MATCH_TOML,
     )
-    cfg = s.load_settings(path)
+    cfg = settings_io.load_settings(path)
     assert cfg.models.overrides == {"chat": "llama3.2"}
     assert cfg.cloud.routing == {"chat": "auto"}
     assert cfg.cloud.providers["openrouter"].models == {"chat": "vendor/chat"}

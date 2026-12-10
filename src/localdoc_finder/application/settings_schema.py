@@ -11,7 +11,7 @@ from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from localdoc_finder.core.settings import Settings, SettingsError
+from localdoc_finder.application.settings import Settings, SettingsError
 
 OptionKind = Literal["bool", "choice", "text"]
 

@@ -13,7 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
-from localdoc_finder.core.features import FEATURES
+from localdoc_finder.application.features import FEATURES
 from localdoc_finder.core.models.benchmark import (
     BenchmarkError,
     BenchResult,
@@ -23,7 +23,6 @@ from localdoc_finder.core.models.benchmark import (
 )
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.providers.base import ModelInfo, ProviderError, PullProgress
-from localdoc_finder.core.settings_io import set_setting, set_settings
 from localdoc_finder.core.setup.ollama_install import (
     INSTALLED_SIZE_MB,
     INSTALLER_SIZE_MB,
@@ -41,6 +40,7 @@ from localdoc_finder.core.setup.plan import (
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
+from localdoc_finder.infrastructure.settings_io import set_setting, set_settings
 
 logger = logging.getLogger(__name__)
 

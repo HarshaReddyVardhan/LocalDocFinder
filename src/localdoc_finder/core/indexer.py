@@ -16,13 +16,13 @@ from typing import Any, Protocol
 import numpy as np
 import xxhash
 
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.doctypes.base import DocInfo, DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import Chunk, ExtractError, ExtractorSet
 from localdoc_finder.core.extractors.image import remove_thumbnail
 from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.providers.base import EmbedKind
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.store.lance import DOCUMENTS, LanceStore, Row, sql_quote
 from localdoc_finder.core.store.sqlite import QueueItem, StateDb
 from localdoc_finder.domain import hooks

@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from tests.core.setup.fakes import Harness
 
-from localdoc_finder.core.features import FEATURES
+from localdoc_finder.application.features import FEATURES
 from localdoc_finder.core.models.benchmark import (
     BenchKind,
     BenchmarkError,

@@ -4,9 +4,9 @@ import pytest
 from tests.core.conftest import Chat, CloudRig, Env
 
 from localdoc_finder import cli
+from localdoc_finder.application.settings import PrivacySettings
 from localdoc_finder.core import runtime
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.settings import PrivacySettings
 from localdoc_finder.core.skills.base import SkillContext
 
 OFFER_A = "Offer A: salary 90000 EUR, 25 days holiday."

@@ -28,8 +28,8 @@ from localdoc_finder.app.compare_controller import STARTER_PROMPTS, CompareContr
 from localdoc_finder.app.compare_panel import ComparePanel
 from localdoc_finder.app.controller import Launcher
 from localdoc_finder.app.window import Mode, SearchWindow
+from localdoc_finder.application.settings import PrivacySettings
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.settings import PrivacySettings
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.compare import (
     Citation,

@@ -106,7 +106,7 @@ def test_announcing_shows_the_restart_action_and_a_message(
 
 
 def test_auto_check_setting_is_read_fresh(tmp_path: Path) -> None:
-    from localdoc_finder.core.settings_io import set_setting
+    from localdoc_finder.infrastructure.settings_io import set_setting
 
     path = tmp_path / "settings.toml"
     enabled = app_main.auto_check_enabled(path)

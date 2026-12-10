@@ -6,10 +6,10 @@ watcher stays a small process that never loads ML libraries: its idle memory is 
 
 from pathlib import Path
 
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.scope_roots import resolve_roots
-from localdoc_finder.core.settings import Settings
 
 LOGS_DIRNAME = "logs"
 THUMBS_DIRNAME = "thumbs"

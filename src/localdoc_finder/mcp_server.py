@@ -19,10 +19,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
+from localdoc_finder.application.features import FEATURES, enabled_features, is_enabled
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core import runtime
-from localdoc_finder.core.features import FEATURES, enabled_features, is_enabled
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.skills.ask import AskSkill, gateway_of, privacy_of
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill

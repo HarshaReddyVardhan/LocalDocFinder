@@ -22,8 +22,9 @@ _ENTRIES: dict[str, tuple[str, tuple[str, ...]]] = {
 
 
 def _run_velopack_hooks() -> None:
+    from localdoc_finder.application.settings import SettingsError
     from localdoc_finder.core.lifecycle import run_startup_hooks
-    from localdoc_finder.core.settings import SettingsError, load_settings
+    from localdoc_finder.infrastructure.settings_io import load_settings
 
     def autostart_enabled() -> bool:
         try:

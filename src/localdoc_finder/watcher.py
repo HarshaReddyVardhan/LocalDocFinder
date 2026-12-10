@@ -22,6 +22,7 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 from watchdog.observers.api import ObservedWatch
 
+from localdoc_finder.application.settings import Settings, SettingsError
 from localdoc_finder.core.idle import IdleGate
 from localdoc_finder.core.logging_setup import configure_logging, rotate_if_large
 from localdoc_finder.core.models.hardware import on_ac_power
@@ -31,9 +32,9 @@ from localdoc_finder.core.process import self_command, single_instance, stop_req
 from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.scope_roots import resolve_roots
-from localdoc_finder.core.settings import Settings, SettingsError, load_settings
 from localdoc_finder.core.store.sqlite import CHAT_LOCK, INDEXING_PAUSED_KEY, PROGRESS_KEY, StateDb
 from localdoc_finder.core.wiring import build_projects, build_scope, log_dir
+from localdoc_finder.infrastructure.settings_io import load_settings
 
 logger = logging.getLogger("watcher")
 

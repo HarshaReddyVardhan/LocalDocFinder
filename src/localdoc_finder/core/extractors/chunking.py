@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
+from localdoc_finder.application.settings import ChunkingSettings
 from localdoc_finder.core.extractors.base import Chunk, ExtractContext, ExtractError
-from localdoc_finder.core.settings import ChunkingSettings
 
 _BINARY_SNIFF_BYTES = 8192
 

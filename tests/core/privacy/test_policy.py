@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
+from localdoc_finder.application.settings import PrivacySettings, ScopeSettings
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.providers.base import Message
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import PrivacySettings, ScopeSettings
 
 RESUME = (
     "Jane Doe\njane.doe@example.com | +1 415 555 0132\n"

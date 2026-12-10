@@ -2,14 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core import data_migration
-from localdoc_finder.core.data_migration import migrate_legacy_data, rename_data_dir
-from localdoc_finder.core.settings import (
+from localdoc_finder.application.settings import (
     DATA_DIR_NAME,
     OLD_NAME_INSTALL_DIR_NAME,
     default_data_dir,
     legacy_data_dir,
 )
+from localdoc_finder.infrastructure import data_migration
+from localdoc_finder.infrastructure.data_migration import migrate_legacy_data, rename_data_dir
 
 
 def make_legacy(root: Path) -> Path:

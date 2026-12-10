@@ -6,6 +6,7 @@ import ollama
 import pytest
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.settings import EmbeddingProfile, EmbeddingSettings
 from localdoc_finder.core.providers import ollama as om
 from localdoc_finder.core.providers.base import (
     CAP_EMBEDDING,
@@ -20,7 +21,6 @@ from localdoc_finder.core.providers.base import (
     ProviderUnavailableError,
     Usage,
 )
-from localdoc_finder.core.settings import EmbeddingProfile, EmbeddingSettings
 
 QUERY_PREFIX = "Q: "
 DOC_PREFIX = "D: "

@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from localdoc_finder.application.settings import ScopeSettings
 from localdoc_finder.core import scope
 from localdoc_finder.core.scope import AiNoteSource, ScopePolicy, glob_to_regex
-from localdoc_finder.core.settings import ScopeSettings
 
 Make = Callable[..., str]
 

@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from localdoc_finder.core.settings import SearchSettings
+from localdoc_finder.application.settings import SearchSettings
 from localdoc_finder.domain.ranking.search_columns import name_words
 
 _MIN_TERM_CHARS = 3

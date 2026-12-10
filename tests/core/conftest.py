@@ -6,6 +6,15 @@ import pytest
 from tests.core.fakes import DIM, FakeCloudInner, FakeEmbedder
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.settings import (
+    CloudProviderSettings,
+    CloudSettings,
+    EmbeddingSettings,
+    PowerSettings,
+    ScopeSettings,
+    Settings,
+    StorageSettings,
+)
 from localdoc_finder.core.cloud import CloudChatProvider, CloudConsent, CloudRouter
 from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
 from localdoc_finder.core.documents import DocumentLoader
@@ -20,15 +29,6 @@ from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.runtime import CloudContext
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import (
-    CloudProviderSettings,
-    CloudSettings,
-    EmbeddingSettings,
-    PowerSettings,
-    ScopeSettings,
-    Settings,
-    StorageSettings,
-)
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.store.lance import LanceStore
 from localdoc_finder.core.store.sqlite import StateDb

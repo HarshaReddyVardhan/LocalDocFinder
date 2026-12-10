@@ -62,13 +62,13 @@ def test_unfrozen_runs_skip_the_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_autostart_follows_the_users_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdoc_finder.application.settings import Settings, SettingsError
     from localdoc_finder.core import lifecycle
-    from localdoc_finder.core.settings import Settings, SettingsError
 
     seen: list[bool] = []
     monkeypatch.setattr(lifecycle, "run_startup_hooks", lambda *, enabled: seen.append(enabled()))
     monkeypatch.setattr(
-        "localdoc_finder.core.settings.load_settings",
+        "localdoc_finder.infrastructure.settings_io.load_settings",
         lambda: Settings(app={"start_with_windows": False}),  # type: ignore[arg-type]
     )
     entry._run_velopack_hooks()
@@ -76,6 +76,6 @@ def test_autostart_follows_the_users_setting(monkeypatch: pytest.MonkeyPatch) ->
     def broken() -> Settings:
         raise SettingsError("bad file")
 
-    monkeypatch.setattr("localdoc_finder.core.settings.load_settings", broken)
+    monkeypatch.setattr("localdoc_finder.infrastructure.settings_io.load_settings", broken)
     entry._run_velopack_hooks()
     assert seen == [False, True]  # an unreadable settings file must not block registration

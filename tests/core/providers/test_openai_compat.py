@@ -6,6 +6,7 @@ import httpx
 import openai
 import pytest
 
+from localdoc_finder.application.settings import CloudProviderSettings
 from localdoc_finder.core.providers.base import (
     ChatChunk,
     ChatOptions,
@@ -18,7 +19,6 @@ from localdoc_finder.core.providers.base import (
     Usage,
 )
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.core.settings import CloudProviderSettings
 
 KEY = "sk-secret-key-1234567890abcdef"
 REQUEST = httpx.Request("POST", "https://example.invalid/v1/chat/completions")

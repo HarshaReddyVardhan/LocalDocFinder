@@ -10,6 +10,12 @@ import openai
 import pytest
 from tests.core.providers.cloud_fakes import NATIVE_DIM, FakeCloudClient, make_backend
 
+from localdoc_finder.application.settings import (
+    EmbeddingProfile,
+    EmbeddingSettings,
+    PrivacySettings,
+    ScopeSettings,
+)
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.providers import cloud_embed
 from localdoc_finder.core.providers.base import (
@@ -24,12 +30,6 @@ from localdoc_finder.core.providers.cloud_embed import (
     UnavailableBackend,
 )
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import (
-    EmbeddingProfile,
-    EmbeddingSettings,
-    PrivacySettings,
-    ScopeSettings,
-)
 from localdoc_finder.core.store.sqlite import StateDb
 
 MODEL = "text-embedding-3-small"

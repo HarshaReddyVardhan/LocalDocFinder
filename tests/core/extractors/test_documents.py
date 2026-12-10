@@ -6,9 +6,9 @@ import pymupdf
 import pytest
 from tests.core.extractors.conftest import FakeOcr, Writer, png_bytes
 
+from localdoc_finder.application.settings import ChunkingSettings, ImageSettings
 from localdoc_finder.core.extractors import pdf as pdf_mod
 from localdoc_finder.core.extractors.base import ExtractError, ExtractorSet
-from localdoc_finder.core.settings import ChunkingSettings, ImageSettings
 
 Build = Callable[..., ExtractorSet]
 

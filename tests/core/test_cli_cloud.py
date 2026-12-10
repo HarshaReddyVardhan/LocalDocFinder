@@ -8,9 +8,10 @@ import pytest
 from tests.core.conftest import Env
 
 from localdoc_finder import cli, cli_cloud
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.core.secrets import MemoryKeyStore
-from localdoc_finder.core.settings import Settings, load_settings
+from localdoc_finder.infrastructure.settings_io import load_settings
 
 
 @pytest.fixture(autouse=True)

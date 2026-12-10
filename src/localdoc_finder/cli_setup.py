@@ -7,8 +7,8 @@ import argparse
 import sys
 from collections.abc import Callable
 
-from localdoc_finder.core.features import FEATURES, enabled_features
-from localdoc_finder.core.settings import Settings
+from localdoc_finder.application.features import FEATURES, enabled_features
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.setup.flow import (
     SetupEvent,
     SetupOptions,

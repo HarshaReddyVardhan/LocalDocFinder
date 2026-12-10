@@ -3,8 +3,8 @@
 import time
 from collections.abc import Callable
 
+from localdoc_finder.application.settings import PowerSettings
 from localdoc_finder.core.models.hardware import on_ac_power
-from localdoc_finder.core.settings import PowerSettings
 
 REASON_BATTERY = "battery, queue only"
 REASON_UNPLUGGED = "unplugged"

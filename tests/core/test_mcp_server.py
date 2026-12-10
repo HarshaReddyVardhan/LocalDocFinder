@@ -6,10 +6,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from tests.core.conftest import Chat, Env, Power
 
 from localdoc_finder import mcp_server
+from localdoc_finder.application.settings import PrivacySettings
 from localdoc_finder.core.llm import CHAT_LOCK
 from localdoc_finder.core.privacy.policy import PrivacyFilter
 from localdoc_finder.core.rag import NOT_FOUND
-from localdoc_finder.core.settings import PrivacySettings
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.mcp_server import Service, build_server
 
@@ -163,14 +163,14 @@ class TestNoCloud:
     def test_the_context_has_no_cloud_route(
         self, env: Env, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from localdoc_finder.core import runtime
-        from localdoc_finder.core.secrets import MemoryKeyStore
-        from localdoc_finder.core.settings import (
+        from localdoc_finder.application.settings import (
             CloudProviderSettings,
             CloudSettings,
             Settings,
             StorageSettings,
         )
+        from localdoc_finder.core import runtime
+        from localdoc_finder.core.secrets import MemoryKeyStore
 
         settings = Settings(
             storage=StorageSettings(data_dir=env.data_dir),

@@ -16,6 +16,16 @@ from tests.core.providers.cloud_fakes import NATIVE_DIM, FakeCloudClient, make_b
 from tests.core.test_worker import FakeGate, Unloader
 
 from localdoc_finder import worker
+from localdoc_finder.application.settings import (
+    CloudProviderSettings,
+    CloudSettings,
+    EmbeddingSettings,
+    PowerSettings,
+    PrivacySettings,
+    ScopeSettings,
+    Settings,
+    StorageSettings,
+)
 from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS, DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet
@@ -27,16 +37,6 @@ from localdoc_finder.core.providers.base import ProviderError, ProviderUnavailab
 from localdoc_finder.core.providers.cloud_embed import CloudEmbedder, EmbeddingBudgetError
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.secrets import MemoryKeyStore
-from localdoc_finder.core.settings import (
-    CloudProviderSettings,
-    CloudSettings,
-    EmbeddingSettings,
-    PowerSettings,
-    PrivacySettings,
-    ScopeSettings,
-    Settings,
-    StorageSettings,
-)
 from localdoc_finder.core.skills.search import SearchSkill
 from localdoc_finder.core.store.lance import CHUNKS, DOCUMENTS, LanceStore, ModelMismatchError
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb

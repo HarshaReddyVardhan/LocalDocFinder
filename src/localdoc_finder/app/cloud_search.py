@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from localdoc_finder.app.models_controller import ModelsController
 from localdoc_finder.app.settings_controller import CloudModel, SettingsController
-from localdoc_finder.core.settings import SettingsError
+from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.domain.cloud_presets import preset_for
 
 SENT_TEXT = (

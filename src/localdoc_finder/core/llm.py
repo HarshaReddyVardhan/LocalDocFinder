@@ -18,6 +18,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
+from localdoc_finder.application.settings import ChatSettings
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.models.residency import MemoryPlan, Placement, PlacementChoice
 from localdoc_finder.core.power import PowerGate
@@ -32,7 +33,6 @@ from localdoc_finder.core.providers.base import (
     Usage,
 )
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.settings import ChatSettings
 from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLE_CHAT

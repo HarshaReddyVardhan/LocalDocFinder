@@ -6,7 +6,7 @@ downloads one only when a feature that uses it is wanted, and the front-ends hid
 
 from collections.abc import Collection
 
-from localdoc_finder.core.settings import FeatureSettings, Settings
+from localdoc_finder.application.settings import FeatureSettings, Settings
 
 FEATURES: tuple[str, ...] = tuple(FeatureSettings.model_fields)  # chat
 FEATURE_TITLES = {

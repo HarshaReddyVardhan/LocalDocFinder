@@ -170,7 +170,7 @@ def after_install(autostart: Autostart, enabled: Callable[[], bool]) -> None:
 def stop_everything() -> None:
     """Stop our other processes the polite way and free the GPU; used by the install hooks."""
     from localdoc_finder.core.ollama_http import unload_model
-    from localdoc_finder.core.settings import load_settings
+    from localdoc_finder.infrastructure.settings_io import load_settings
 
     settings = load_settings()
     stop_other_instances(

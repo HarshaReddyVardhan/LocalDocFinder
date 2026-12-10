@@ -99,7 +99,7 @@ def test_health_shows_the_configured_monthly_budget(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from localdoc_finder.core.settings import CloudSettings
+    from localdoc_finder.application.settings import CloudSettings
 
     capped = env.settings.model_copy(update={"cloud": CloudSettings(monthly_budget_usd=5.0)})
     monkeypatch.setattr(cli, "load_settings", lambda: capped)

@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.core import settings as s
+from localdoc_finder.application import settings as s
+from localdoc_finder.infrastructure import settings_io
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +47,7 @@ def test_embedding_provider_must_be_a_configured_cloud_provider(tmp_path: Path) 
         tmp_path, '[embedding]\nprovider = "openai"\nmodel = "text-embedding-3-small"\n'
     )
     with pytest.raises(s.SettingsError, match=r"embedding\.provider is 'openai'"):
-        s.load_settings(path)
+        settings_io.load_settings(path)
 
 
 def test_embedding_provider_is_accepted_when_configured(tmp_path: Path) -> None:
@@ -55,11 +56,11 @@ def test_embedding_provider_is_accepted_when_configured(tmp_path: Path) -> None:
         '[embedding]\nprovider = "openai"\nmodel = "text-embedding-3-small"\n'
         '[cloud.providers.openai]\nbase_url = "https://api.openai.com/v1"\n',
     )
-    assert s.load_settings(path).embedding.identity == "openai:text-embedding-3-small"
+    assert settings_io.load_settings(path).embedding.identity == "openai:text-embedding-3-small"
 
 
 def test_a_blank_embedding_provider_means_local(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LDF_EMBEDDING__PROVIDER", "")
-    assert s.load_settings(tmp_path / "nope.toml").embedding.provider is None
+    assert settings_io.load_settings(tmp_path / "nope.toml").embedding.provider is None

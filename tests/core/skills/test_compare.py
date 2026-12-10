@@ -6,9 +6,9 @@ from pydantic import ValidationError
 from tests.core.conftest import Chat, CloudRig, Env
 from tests.core.fakes import FakeCloudInner
 
+from localdoc_finder.application.settings import PrivacySettings
 from localdoc_finder.core.llm import ChatBlockedError
 from localdoc_finder.core.privacy.policy import PrivacyFilter
-from localdoc_finder.core.settings import PrivacySettings
 from localdoc_finder.core.skills.base import SkillContext, create_skill, panel_skills
 from localdoc_finder.core.skills.compare import (
     PLAN_MAP_REDUCE,

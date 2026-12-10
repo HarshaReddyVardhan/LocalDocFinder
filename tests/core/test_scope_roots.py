@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
+from localdoc_finder.application.settings import ScopeSettings
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.scope_roots import resolve_roots
-from localdoc_finder.core.settings import ScopeSettings
 from localdoc_finder.domain.file_kinds import FileKind
 from localdoc_finder.domain.scope.protection import SystemProtection
 

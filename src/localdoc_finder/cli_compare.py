@@ -12,10 +12,10 @@ from collections.abc import Callable
 
 from pydantic import ValidationError
 
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core import runtime
 from localdoc_finder.core.llm import ChatBlockedError, NoChatModelError
 from localdoc_finder.core.providers.base import ProviderError
-from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.skills.compare import (
     CompareError,
     CompareInput,

@@ -6,7 +6,6 @@ a local ``.env`` file, ``settings.toml``, built-in defaults. The TOML file carri
 """
 
 import os
-import tomllib
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal
@@ -20,7 +19,6 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from localdoc_finder.core.data_migration import migrate_legacy_data, rename_data_dir
 from localdoc_finder.domain.cloud_presets import PRESETS
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.file_kinds import PRESET_KINDS, FileKind
@@ -150,7 +148,7 @@ class SettingsError(LdfError, ValueError):
 
 def default_data_dir() -> Path:
     """Where the index, queue and logs live; under LOCALAPPDATA, a directory scope never indexes."""
-    new = _local_base() / DATA_DIR_NAME
+    new = local_base() / DATA_DIR_NAME
     old = old_name_data_dir()
     # Until the old folder could be renamed (an old copy still had it open) keep using it.
     return old if old.is_dir() and not new.exists() else new
@@ -158,15 +156,15 @@ def default_data_dir() -> Path:
 
 def old_name_data_dir() -> Path:
     """The data folder of releases published under the old name, Vector Embed."""
-    return _local_base() / OLD_NAME_DATA_DIR_NAME
+    return local_base() / OLD_NAME_DATA_DIR_NAME
 
 
 def legacy_data_dir() -> Path:
     """Where releases before the data/install split kept their data (the install folder)."""
-    return _local_base() / OLD_NAME_INSTALL_DIR_NAME
+    return local_base() / OLD_NAME_INSTALL_DIR_NAME
 
 
-def _local_base() -> Path:
+def local_base() -> Path:
     base = os.environ.get("LOCALAPPDATA")
     return Path(base) if base else Path.home()
 
@@ -820,40 +818,3 @@ def migrate(
         version += 1
         data["schema_version"] = version
     return data
-
-
-def load_settings(path: Path | None = None) -> Settings:
-    """Load settings from ``path`` (default ``<data dir>/settings.toml``); missing is fine."""
-    toml_path = path if path is not None else _default_settings_path()
-    raw: RawSettings = {}
-    if toml_path.is_file():
-        try:
-            with toml_path.open("rb") as handle:
-                raw = tomllib.load(handle)
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            raise SettingsError(f"cannot read {toml_path}: {exc}") from exc
-    try:
-        data = migrate(raw)
-        unknown = sorted(set(data) - set(Settings.model_fields))
-        if unknown:
-            raise SettingsError(f"unknown settings keys in {toml_path}: {', '.join(unknown)}")
-        # A repo's own .env must not steer the app (an Ollama host or cloud URL, for instance),
-        # so only the .env beside settings.toml counts.
-        # ``_env_file`` is a runtime option of pydantic-settings that its stubs do not declare.
-        data.pop("settings_file", None)  # the file cannot name itself; it is recorded below
-        return Settings(
-            **{**data, "_env_file": toml_path.parent / ".env", "settings_file": toml_path}
-        )
-    except ValueError as exc:  # pydantic.ValidationError subclasses ValueError
-        if isinstance(exc, SettingsError):
-            raise
-        raise SettingsError(f"invalid settings in {toml_path}: {exc}") from exc
-
-
-def _default_settings_path() -> Path:
-    override = os.environ.get("LDF_STORAGE__DATA_DIR")
-    if override:
-        return Path(override) / SETTINGS_FILENAME
-    rename_data_dir(old_name_data_dir(), _local_base() / DATA_DIR_NAME)
-    migrate_legacy_data(legacy_data_dir(), default_data_dir())
-    return default_data_dir() / SETTINGS_FILENAME

@@ -451,7 +451,7 @@ def test_manage_opens_settings_on_the_cloud_tab(
 def test_settings_errors_are_shown_not_raised(
     parts: tuple[SearchWindow, CloudAssistant, list[CloudPreview]], switcher: FakeSwitcher
 ) -> None:
-    from localdoc_finder.core.settings import SettingsError
+    from localdoc_finder.application.settings import SettingsError
 
     window, _, _ = parts
     switcher.error = SettingsError("settings.toml is broken")

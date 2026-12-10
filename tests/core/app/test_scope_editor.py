@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QApplication
 from tests.core.setup.fakes import Harness
 
 from localdoc_finder.app.scope_editor import ScopeEditor
-from localdoc_finder.core.settings import ScopeSettings
+from localdoc_finder.application.settings import ScopeSettings
 from localdoc_finder.domain.file_kinds import FileKind
 from localdoc_finder.domain.scope.protection import SystemProtection
 

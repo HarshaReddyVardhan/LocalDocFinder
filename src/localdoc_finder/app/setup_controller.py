@@ -9,8 +9,8 @@ import threading
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.providers.base import ProviderError
-from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.setup.flow import (
     EnvironmentProbe,
     SetupCancelled,

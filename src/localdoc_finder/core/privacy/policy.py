@@ -13,9 +13,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from localdoc_finder.application.settings import PrivacySettings
 from localdoc_finder.core.providers.base import Message
 from localdoc_finder.core.scope import ScopePolicy, glob_to_regex
-from localdoc_finder.core.settings import PrivacySettings
 from localdoc_finder.domain.privacy.detectors import Finding
 from localdoc_finder.domain.privacy.mask import PersonalRedactor, mask_sensitive
 from localdoc_finder.domain.prompts.tokens import estimate_tokens

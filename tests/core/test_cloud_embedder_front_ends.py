@@ -11,6 +11,14 @@ from tests.core.providers.cloud_fakes import FakeCloudClient, make_backend
 from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder import cli, cli_cloud, worker
+from localdoc_finder.application.settings import (
+    CloudProviderSettings,
+    CloudSettings,
+    EmbeddingSettings,
+    PrivacySettings,
+    ScopeSettings,
+    Settings,
+)
 from localdoc_finder.core import doctor, runtime
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.privacy.policy import PrivacyFilter
@@ -19,14 +27,6 @@ from localdoc_finder.core.providers.cloud_embed import CloudEmbedder
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.secrets import MemoryKeyStore
-from localdoc_finder.core.settings import (
-    CloudProviderSettings,
-    CloudSettings,
-    EmbeddingSettings,
-    PrivacySettings,
-    ScopeSettings,
-    Settings,
-)
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY
 
 MODEL = "text-embedding-3-small"
@@ -145,7 +145,7 @@ class TestCloudModelsCommand:
 
 
 def _load(env: Env) -> dict[str, object]:
-    from localdoc_finder.core.settings import load_settings
+    from localdoc_finder.infrastructure.settings_io import load_settings
 
     loaded = load_settings(env.data_dir / "settings.toml")
     return {**loaded.model_dump(), "storage": env.settings.storage.model_dump()}

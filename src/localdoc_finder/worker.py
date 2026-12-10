@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core import runtime
 from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import ExtractorSet
@@ -29,7 +30,6 @@ from localdoc_finder.core.projects import Projects
 from localdoc_finder.core.providers.base import Interrupted, ProviderError
 from localdoc_finder.core.reconcile import reconcile
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import Settings, load_settings
 from localdoc_finder.core.store.lance import IndexSchemaError, LanceStore, ModelMismatchError
 from localdoc_finder.core.store.sqlite import (
     CHAT_LOCK,
@@ -37,6 +37,7 @@ from localdoc_finder.core.store.sqlite import (
     INDEXING_PAUSED_KEY,
     StateDb,
 )
+from localdoc_finder.infrastructure.settings_io import load_settings
 
 logger = logging.getLogger("worker")
 

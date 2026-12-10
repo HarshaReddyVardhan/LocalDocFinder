@@ -19,7 +19,20 @@ from typing import Any
 
 import tomli_w
 
-from localdoc_finder.core.settings import SCHEMA_VERSION, Settings, SettingsError, migrate
+from localdoc_finder.application.settings import (
+    DATA_DIR_NAME,
+    SCHEMA_VERSION,
+    SETTINGS_FILENAME,
+    RawSettings,
+    Settings,
+    SettingsError,
+    default_data_dir,
+    legacy_data_dir,
+    local_base,
+    migrate,
+    old_name_data_dir,
+)
+from localdoc_finder.infrastructure.data_migration import migrate_legacy_data, rename_data_dir
 
 LOCK_TIMEOUT_SECONDS = 10.0
 LOCK_POLL_SECONDS = 0.05
@@ -131,3 +144,40 @@ def _replace_with_retry(temp: Path, path: Path) -> None:
             if attempt == REPLACE_ATTEMPTS - 1:
                 raise
             time.sleep(REPLACE_RETRY_SECONDS * (attempt + 1))
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    """Load settings from ``path`` (default ``<data dir>/settings.toml``); missing is fine."""
+    toml_path = path if path is not None else _default_settings_path()
+    raw: RawSettings = {}
+    if toml_path.is_file():
+        try:
+            with toml_path.open("rb") as handle:
+                raw = tomllib.load(handle)
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            raise SettingsError(f"cannot read {toml_path}: {exc}") from exc
+    try:
+        data = migrate(raw)
+        unknown = sorted(set(data) - set(Settings.model_fields))
+        if unknown:
+            raise SettingsError(f"unknown settings keys in {toml_path}: {', '.join(unknown)}")
+        # A repo's own .env must not steer the app (an Ollama host or cloud URL, for instance),
+        # so only the .env beside settings.toml counts.
+        # ``_env_file`` is a runtime option of pydantic-settings that its stubs do not declare.
+        data.pop("settings_file", None)  # the file cannot name itself; it is recorded below
+        return Settings(
+            **{**data, "_env_file": toml_path.parent / ".env", "settings_file": toml_path}
+        )
+    except ValueError as exc:  # pydantic.ValidationError subclasses ValueError
+        if isinstance(exc, SettingsError):
+            raise
+        raise SettingsError(f"invalid settings in {toml_path}: {exc}") from exc
+
+
+def _default_settings_path() -> Path:
+    override = os.environ.get("LDF_STORAGE__DATA_DIR")
+    if override:
+        return Path(override) / SETTINGS_FILENAME
+    rename_data_dir(old_name_data_dir(), local_base() / DATA_DIR_NAME)
+    migrate_legacy_data(legacy_data_dir(), default_data_dir())
+    return default_data_dir() / SETTINGS_FILENAME

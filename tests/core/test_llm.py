@@ -6,6 +6,13 @@ from typing import Any, ClassVar
 import pytest
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.settings import (
+    ChatSettings,
+    EmbeddingSettings,
+    PowerSettings,
+    PrivacySettings,
+    ScopeSettings,
+)
 from localdoc_finder.core import llm
 from localdoc_finder.core.llm import (
     ChatBlockedError,
@@ -33,13 +40,6 @@ from localdoc_finder.core.providers.base import (
 )
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import (
-    ChatSettings,
-    EmbeddingSettings,
-    PowerSettings,
-    PrivacySettings,
-    ScopeSettings,
-)
 from localdoc_finder.core.skills.base import PLACEMENT_KEY, SkillContext
 from localdoc_finder.core.store.sqlite import CHAT_LOCK, StateDb
 from localdoc_finder.domain.models.catalog import load_catalog

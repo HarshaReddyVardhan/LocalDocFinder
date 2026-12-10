@@ -18,6 +18,8 @@ from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
 from localdoc_finder import mcp_server, watcher, worker
+from localdoc_finder.application.features import enabled_features, is_enabled
+from localdoc_finder.application.settings import Settings, SettingsError
 from localdoc_finder.cli_cloud import CloudCommandError, add_cloud_parsers, run_cloud, run_keys
 from localdoc_finder.cli_compare import add_compare_parser, run_compare
 from localdoc_finder.cli_setup import add_setup_parser, run_setup
@@ -35,7 +37,6 @@ from localdoc_finder.core.evaluation import (
     load_spec,
 )
 from localdoc_finder.core.extractors.ocr import WindowsOcr
-from localdoc_finder.core.features import enabled_features, is_enabled
 from localdoc_finder.core.health import collect_health, format_health
 from localdoc_finder.core.llm import LlmGateway
 from localdoc_finder.core.logging_setup import configure_logging
@@ -50,13 +51,13 @@ from localdoc_finder.core.providers.base import ProviderError
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.rerank import Reranker
 from localdoc_finder.core.secrets import KeyringStore, KeyStoreError
-from localdoc_finder.core.settings import Settings, SettingsError, load_settings
 from localdoc_finder.core.setup.flow import SetupError
 from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.setup.plan import SetupPlanError
 from localdoc_finder.core.skills.base import Skill, load_skills
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
+from localdoc_finder.infrastructure.settings_io import load_settings
 
 logger = logging.getLogger("cli")
 

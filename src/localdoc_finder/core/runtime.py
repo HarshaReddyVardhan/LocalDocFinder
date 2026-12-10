@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.core.cloud import CloudChatProvider, CloudConsent, CloudRouter
 from localdoc_finder.core.doctypes.base import PROTOTYPE_TEXTS, build_prototypes
 from localdoc_finder.core.documents import DocumentLoader
@@ -35,7 +36,6 @@ from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvide
 from localdoc_finder.core.rerank import RERANKER_KEY
 from localdoc_finder.core.scope import ScopePolicy
 from localdoc_finder.core.secrets import KeyringStore, KeyStore, KeyStoreError
-from localdoc_finder.core.settings import Settings
 from localdoc_finder.core.skills.base import PLACEMENT_KEY, SkillContext
 from localdoc_finder.core.store.lance import LanceStore
 from localdoc_finder.core.store.sqlite import EMBEDDER_APPROVED_KEY, StateDb

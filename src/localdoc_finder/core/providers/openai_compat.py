@@ -12,6 +12,7 @@ from typing import Any, TypeAlias
 import openai
 from openai import OpenAI
 
+from localdoc_finder.application.settings import CloudProviderSettings
 from localdoc_finder.core.providers.base import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
@@ -28,7 +29,6 @@ from localdoc_finder.core.providers.base import (
     Usage,
 )
 from localdoc_finder.core.secrets import scrub
-from localdoc_finder.core.settings import CloudProviderSettings
 from localdoc_finder.domain.cloud_presets import EMBEDDING_MODEL_ID, ProviderPreset, preset_for
 
 logger = logging.getLogger(__name__)

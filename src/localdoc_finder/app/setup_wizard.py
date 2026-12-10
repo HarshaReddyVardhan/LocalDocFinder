@@ -32,12 +32,12 @@ from localdoc_finder.app.settings_controller import SettingsController
 from localdoc_finder.app.settings_tabs import GeneralTab, UpdatesTab
 from localdoc_finder.app.setup_controller import SetupController
 from localdoc_finder.app.theme import scheme_in_use, style_check_boxes
-from localdoc_finder.core.features import FEATURE_TITLES, FEATURES, enabled_features
+from localdoc_finder.application.features import FEATURE_TITLES, FEATURES, enabled_features
+from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.core.models.benchmark import Verdict, judge
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.providers.base import ModelInfo
-from localdoc_finder.core.settings import SettingsError
 from localdoc_finder.core.setup.flow import (
     EnvironmentProbe,
     SetupEvent,

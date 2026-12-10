@@ -24,18 +24,13 @@ from localdoc_finder.app.theme import (
     scheme_in_use,
     secondary_text,
 )
+from localdoc_finder.application.settings import CloudProviderSettings, Settings, SettingsError
 from localdoc_finder.core.indexing_control import IndexingStatus, StartResult
 from localdoc_finder.core.models.benchmark import BenchKind, BenchResult, record_result
 from localdoc_finder.core.models.hardware import Load
-from localdoc_finder.core.settings import (
-    CloudProviderSettings,
-    Settings,
-    SettingsError,
-    load_settings,
-)
-from localdoc_finder.core.settings_io import set_setting
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.updates import UpdateKind, Updater
+from localdoc_finder.infrastructure.settings_io import load_settings, set_setting
 
 SETTINGS_MIN_WIDTH, SETTINGS_MIN_HEIGHT = MIN_WINDOW_SIZE
 

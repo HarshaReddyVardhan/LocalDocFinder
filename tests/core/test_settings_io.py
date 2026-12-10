@@ -4,8 +4,9 @@ from pathlib import Path
 import pytest
 from tests.core.test_settings import OLD_MATCH_TOML
 
-from localdoc_finder.core import settings as s
-from localdoc_finder.core.settings_io import set_setting
+from localdoc_finder.application import settings as s
+from localdoc_finder.infrastructure import settings_io
+from localdoc_finder.infrastructure.settings_io import set_setting
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +26,7 @@ def test_creates_the_file_and_nested_tables(tmp_path: Path) -> None:
         "schema_version": s.SCHEMA_VERSION,
         "models": {"overrides": {"chat": "llama3.2"}},
     }
-    assert s.load_settings(path).models.overrides == {"chat": "llama3.2"}
+    assert settings_io.load_settings(path).models.overrides == {"chat": "llama3.2"}
 
 
 def test_other_user_settings_are_preserved(tmp_path: Path) -> None:
@@ -105,7 +106,7 @@ class TestSafeWrites:
     def test_a_held_lock_times_out_with_a_clear_message(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import localdoc_finder.core.settings_io as io_module
+        import localdoc_finder.infrastructure.settings_io as io_module
 
         monkeypatch.setattr(io_module, "LOCK_TIMEOUT_SECONDS", 0.2)
         path = tmp_path / "settings.toml"
@@ -188,7 +189,7 @@ class TestSettingsFileLocation:
     def test_a_loaded_configuration_remembers_its_file(self, tmp_path: Path) -> None:
         path = tmp_path / "settings.toml"
         path.write_text('log_level = "DEBUG"\n', encoding="utf-8")
-        assert s.load_settings(path).settings_path() == path
+        assert settings_io.load_settings(path).settings_path() == path
 
     def test_a_data_dir_entry_moves_the_index_but_not_the_settings_file(
         self, tmp_path: Path
@@ -196,7 +197,7 @@ class TestSettingsFileLocation:
         elsewhere = tmp_path / "bigdisk" / "ldf"
         path = tmp_path / "settings.toml"
         path.write_text(f'[storage]\ndata_dir = "{elsewhere.as_posix()}"\n', encoding="utf-8")
-        loaded = s.load_settings(path)
+        loaded = settings_io.load_settings(path)
         assert loaded.storage.data_dir == elsewhere
         assert loaded.settings_path() == path  # saves go where they will be read from
         assert loaded.settings_path() != elsewhere / "settings.toml"
@@ -205,9 +206,11 @@ class TestSettingsFileLocation:
         elsewhere = tmp_path / "ve-data"
         path = tmp_path / "settings.toml"
         path.write_text(f'[storage]\ndata_dir = "{elsewhere.as_posix()}"\n', encoding="utf-8")
-        loaded = s.load_settings(path)
+        loaded = settings_io.load_settings(path)
         set_setting(loaded.settings_path(), ["log_level"], "WARNING")
-        assert s.load_settings(path).log_level == "WARNING"  # it used to land beside the index
+        assert (
+            settings_io.load_settings(path).log_level == "WARNING"
+        )  # it used to land beside the index
 
     def test_an_unloaded_configuration_falls_back_to_its_data_folder(self, tmp_path: Path) -> None:
         settings = s.Settings(storage=s.StorageSettings(data_dir=tmp_path / "d"))
@@ -216,7 +219,7 @@ class TestSettingsFileLocation:
     def test_the_file_cannot_name_itself_in_the_toml(self, tmp_path: Path) -> None:
         path = tmp_path / "settings.toml"
         path.write_text('settings_file = "C:/elsewhere.toml"\n', encoding="utf-8")
-        assert s.load_settings(path).settings_path() == path
+        assert settings_io.load_settings(path).settings_path() == path
 
 
 def test_old_match_settings_are_gone_after_the_next_save(tmp_path: Path) -> None:

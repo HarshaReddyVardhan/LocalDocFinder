@@ -7,6 +7,12 @@ from tests.core.conftest import CHAT_MODELS, GPU
 from tests.core.fakes import FakeEmbedder, FakeReranker
 from tests.core.providers.fakes import FakeOllamaClient
 
+from localdoc_finder.application.settings import (
+    EmbeddingProfile,
+    EmbeddingSettings,
+    ScopeSettings,
+    Settings,
+)
 from localdoc_finder.core import evaluation as ev
 from localdoc_finder.core.evaluation import (
     SWEEP_GRID,
@@ -43,12 +49,6 @@ from localdoc_finder.core.power import PowerGate
 from localdoc_finder.core.providers.ollama import OllamaProvider
 from localdoc_finder.core.rag import NOT_FOUND
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import (
-    EmbeddingProfile,
-    EmbeddingSettings,
-    ScopeSettings,
-    Settings,
-)
 from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.domain.models.catalog import load_catalog
 

@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, TypeAlias
 
+from localdoc_finder.application.settings import ChunkingSettings
 from localdoc_finder.core.extractors.base import (
     KIND_CODE,
     KIND_OUTLINE,
@@ -18,7 +19,6 @@ from localdoc_finder.core.extractors.base import (
     register_extractor,
 )
 from localdoc_finder.core.extractors.chunking import merge_small, read_source, split_text
-from localdoc_finder.core.settings import ChunkingSettings
 
 logger = logging.getLogger(__name__)
 

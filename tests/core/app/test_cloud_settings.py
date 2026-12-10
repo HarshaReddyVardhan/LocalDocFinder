@@ -13,9 +13,9 @@ from localdoc_finder.app.cloud_provider_dialog import CloudProviderDialog
 from localdoc_finder.app.cloud_switcher import CloudChoice, CloudSwitcher
 from localdoc_finder.app.cloud_tab import CloudTab
 from localdoc_finder.app.settings_controller import CloudModel, SettingsController
+from localdoc_finder.application.settings import CloudProviderSettings, SettingsError
 from localdoc_finder.core.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.core.secrets import MemoryKeyStore
-from localdoc_finder.core.settings import CloudProviderSettings, SettingsError
 
 
 @pytest.fixture

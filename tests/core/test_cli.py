@@ -8,12 +8,12 @@ from tests.core.conftest import Chat, Env
 from tests.core.providers.fakes import FakeOllamaClient
 
 from localdoc_finder import cli
+from localdoc_finder.application.settings import FeatureSettings, SettingsError
 from localdoc_finder.core import runtime
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.registry import ModelRegistry
 from localdoc_finder.core.providers.base import ModelInfo, ProviderError
 from localdoc_finder.core.providers.ollama import OllamaProvider
-from localdoc_finder.core.settings import FeatureSettings, SettingsError
 from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.skills.base import (
     SKILLS,

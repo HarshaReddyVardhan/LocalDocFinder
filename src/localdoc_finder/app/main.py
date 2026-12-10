@@ -31,10 +31,11 @@ from localdoc_finder.app.theme import apply_theme
 from localdoc_finder.app.update_scheduler import UpdateScheduler
 from localdoc_finder.app.whats_new import show_whats_new
 from localdoc_finder.app.window import SearchWindow
+from localdoc_finder.application.features import enabled_features
+from localdoc_finder.application.settings import Settings, SettingsError, default_data_dir
 from localdoc_finder.core import runtime
 from localdoc_finder.core.autostart import Autostart
 from localdoc_finder.core.cloud import CloudConsent
-from localdoc_finder.core.features import enabled_features
 from localdoc_finder.core.idle import SystemActivity
 from localdoc_finder.core.indexing_control import IndexingControl
 from localdoc_finder.core.lifecycle import start_watcher
@@ -43,12 +44,6 @@ from localdoc_finder.core.models.hardware import on_ac_power, probe_hardware
 from localdoc_finder.core.ollama_service import ensure_ollama_running
 from localdoc_finder.core.process import is_frozen, single_instance
 from localdoc_finder.core.secrets import KeyringStore
-from localdoc_finder.core.settings import (
-    Settings,
-    SettingsError,
-    default_data_dir,
-    load_settings,
-)
 from localdoc_finder.core.setup.flow import SETUP_COMPLETED_KEY
 from localdoc_finder.core.setup.ollama_install import OllamaState
 from localdoc_finder.core.setup.wiring import FlowBuilder, build_flow
@@ -57,6 +52,7 @@ from localdoc_finder.core.store.sqlite import StateDb
 from localdoc_finder.core.terms import accept_terms, terms_accepted
 from localdoc_finder.core.updates import Updater, resolve_source
 from localdoc_finder.domain.models.catalog import load_catalog
+from localdoc_finder.infrastructure.settings_io import load_settings
 
 logger = logging.getLogger("app")
 T = TypeVar("T")

@@ -8,6 +8,11 @@ import pytest
 from tests.core.conftest import Chat, Env, Power
 from tests.core.fakes import FakeCloudInner
 
+from localdoc_finder.application.settings import (
+    CloudProviderSettings,
+    CloudSettings,
+    PrivacySettings,
+)
 from localdoc_finder.core.cloud import (
     CloudChatProvider,
     CloudConsent,
@@ -23,11 +28,6 @@ from localdoc_finder.core.providers.base import (
     ModelInfo,
     ProviderUnavailableError,
     Usage,
-)
-from localdoc_finder.core.settings import (
-    CloudProviderSettings,
-    CloudSettings,
-    PrivacySettings,
 )
 
 KEY_TEXT = "Passport No: K1234567 and SSN 123-45-6789"

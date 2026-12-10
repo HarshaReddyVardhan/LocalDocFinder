@@ -1,6 +1,6 @@
 import pytest
 
-from localdoc_finder.core.features import FEATURES
+from localdoc_finder.application.features import FEATURES
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.setup.plan import (
     DISK_HEADROOM_MB,

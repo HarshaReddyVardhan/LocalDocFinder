@@ -3,7 +3,7 @@
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
-from localdoc_finder.core.features import FEATURES
+from localdoc_finder.application.features import FEATURES
 from localdoc_finder.core.models.fit import budget_mb, fits
 from localdoc_finder.core.models.hardware import Hardware
 from localdoc_finder.core.models.starter import StarterPlan, pick_starter

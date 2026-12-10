@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from localdoc_finder.app.settings_controller import SettingsController
 from localdoc_finder.app.settings_tabs import SettingsTab
-from localdoc_finder.core.features import FEATURE_TITLES, enabled_features
+from localdoc_finder.application.features import FEATURE_TITLES, enabled_features
 from localdoc_finder.core.models.manager import ProgressCallback
 from localdoc_finder.core.models.starter import StarterPick
 from localdoc_finder.core.providers.base import ProviderError

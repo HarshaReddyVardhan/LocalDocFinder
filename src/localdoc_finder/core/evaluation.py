@@ -30,6 +30,7 @@ from typing import Any, Protocol
 import numpy as np
 import yaml
 
+from localdoc_finder.application.settings import PowerSettings, SearchSettings, Settings
 from localdoc_finder.core.doctypes.base import DocTypeClassifierSet
 from localdoc_finder.core.extractors.base import ExtractContext, ExtractorSet, NullOcr, OcrEngine
 from localdoc_finder.core.indexer import Indexer
@@ -40,7 +41,6 @@ from localdoc_finder.core.providers.base import EmbedKind, Message, ProviderErro
 from localdoc_finder.core.rag import Source, format_sources
 from localdoc_finder.core.rerank import RERANKER_KEY, Reranker
 from localdoc_finder.core.scope import ScopePolicy
-from localdoc_finder.core.settings import PowerSettings, SearchSettings, Settings
 from localdoc_finder.core.skills.ask import AskSkill
 from localdoc_finder.core.skills.base import SkillContext
 from localdoc_finder.core.skills.search import SearchSkill
