@@ -8,7 +8,7 @@ from tests.core.fakes import DIM
 
 from localdoc_finder.application.indexing.reconcile import reconcile
 from localdoc_finder.application.ports.providers import Interrupted
-from localdoc_finder.application.ports.store import CHUNKS, DOCUMENTS, QueueItem
+from localdoc_finder.application.ports.store import CHUNKS, DOCUMENTS, FAILED_HASH, QueueItem
 
 PY_A = (
     "def alpha():\n    return 'alpha value ' * 3\n\n\ndef beta():\n    return 'beta value ' * 3\n"
@@ -374,6 +374,47 @@ def test_a_locked_file_keeps_its_rows_instead_of_being_deleted(
     assert env.store.count(CHUNKS) > 0  # nothing was deleted
     assert env.state.manifest_get(path) is not None
     assert env.state.queue_size() == 1
+
+
+SHARING_VIOLATION = 32  # Windows: another program has the file open
+ACCESS_DENIED = 5  # Windows: the account may not read the file at all
+
+
+def _fail_repeatedly(
+    env: "Env", monkeypatch: pytest.MonkeyPatch, path: str, winerror: int, times: int
+) -> None:
+    def locked(p: str, seq: int = 0, force: bool = False) -> object:
+        raise PermissionError(13, "cannot open", p, winerror)
+
+    monkeypatch.setattr(env.indexer, "prepare", locked)
+    env.state.enqueue(path, delay=0)
+    items = env.state.claim(10, ignore_debounce=True)
+    for _ in range(times):
+        env.indexer.process(items)
+
+
+def test_a_file_held_open_by_another_program_is_never_given_up(
+    env: "Env", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write(env, "open.md", "# Spreadsheet export kept open all week " * 5)
+    env.indexer.index_paths([path])
+    _fail_repeatedly(env, monkeypatch, path, SHARING_VIOLATION, times=5)
+    assert env.state.queue_size() == 1  # still waiting for the other program to let go
+    entry = env.state.manifest_get(path)
+    assert entry is not None
+    assert entry.content_hash != FAILED_HASH
+
+
+def test_a_file_the_account_cannot_read_is_given_up_after_three_tries(
+    env: "Env", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write(env, "secret.md", "# Another user's private notes " * 5)
+    env.indexer.index_paths([path])
+    _fail_repeatedly(env, monkeypatch, path, ACCESS_DENIED, times=3)
+    assert env.state.queue_size() == 0
+    entry = env.state.manifest_get(path)
+    assert entry is not None
+    assert entry.content_hash == FAILED_HASH
 
 
 def test_a_vanished_file_is_still_deleted(env: "Env") -> None:

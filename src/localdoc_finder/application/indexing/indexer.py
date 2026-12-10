@@ -38,6 +38,9 @@ from localdoc_finder.domain.ranking.search_columns import content_chars, file_na
 
 logger = logging.getLogger(__name__)
 
+SHARING_VIOLATIONS = frozenset({32, 33})  # Windows sharing and lock violations: the file is open
+LOCKED_RETRY_SECONDS = 300.0  # same back-off as a failed attempt, without counting one
+
 _HASH_BLOCK = 1 << 20
 _TITLE_CHARS = 120
 _DOC_SCAN_LIMIT = 100_000
@@ -309,12 +312,17 @@ class Indexer:
                     prepared.append(result)
             except FileNotFoundError:
                 deletes.append((path, item.seq))
-            except PermissionError:
-                # A sharing violation (another program has the file open) is not a deletion:
-                # keep the index rows and try again later.
-                logger.info("locked or unreadable for now: %s", path)
+            except PermissionError as exc:
+                # Neither case is a deletion: the index rows stay. A file another program holds
+                # open is fine and is retried without spending an attempt; a file the account may
+                # not read counts an attempt and is given up after a few.
                 self.stats.errors += 1
-                self.state.fail(path)
+                if getattr(exc, "winerror", None) in SHARING_VIOLATIONS:
+                    logger.info("held open by another program, retrying later: %s", path)
+                    self.state.defer(path, LOCKED_RETRY_SECONDS)
+                else:
+                    logger.info("unreadable: %s", path)
+                    self.state.fail(path)
             except Exception:  # one bad file must not stop the batch; it is retried later
                 logger.warning("failed %s", path, exc_info=True)
                 self.stats.errors += 1
