@@ -156,7 +156,7 @@ class TestOneShot:
         assert order == ["embed", "chat"]  # embedder unloaded (keep_alive=0) before the LLM loads
         assert world.calls("embed")[0]["keep_alive"] == 0
         assert world.calls("chat")[0]["keep_alive"] == 0
-        assert world.gateway._loaded == set()
+        assert world.gateway._session.loaded == set()
 
     def test_json_call(self, world: World) -> None:
         world.client.chat_json_reply = '{"ok": 1}'
@@ -211,8 +211,8 @@ class TestLease:
         world.client.chat_json_fn = lambda _kw: "{}"
         with ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(lambda _i: world.gateway.chat_json(MESSAGES, {}), range(64)))
-        assert world.gateway._one_shot_calls == 0
-        assert not world.gateway._loaded
+        assert world.gateway._session.one_shot_calls == 0
+        assert not world.gateway._session.loaded
         assert not world.state.lock_held(CHAT_LOCK)
 
     def test_the_lock_is_released_when_the_caller_abandons_the_stream(self, world: World) -> None:
@@ -220,11 +220,6 @@ class TestLease:
         next(stream)
         stream.close()
         assert not world.state.lock_held(CHAT_LOCK)
-
-    def test_other_processes_searches_move_to_the_cpu(self, world: World) -> None:
-        assert not world.gateway.query_on_cpu
-        world.state.acquire_lock(CHAT_LOCK, "other-process", 60)
-        assert world.gateway.query_on_cpu
 
     def test_the_lease_is_renewed_at_most_every_thirty_seconds(
         self, world: World, monkeypatch: pytest.MonkeyPatch
@@ -289,11 +284,10 @@ class TestSessionPinning:
 
 
 class TestSession:
-    def test_begin_takes_the_lock_and_moves_queries_to_the_cpu(self, world: World) -> None:
+    def test_begin_takes_the_lock_and_clears_the_embedder(self, world: World) -> None:
         gw = world.gateway
         gw.begin_chat()
         assert world.state.lock_held(CHAT_LOCK)
-        assert gw.query_on_cpu
         assert world.calls("embed")[0]["keep_alive"] == 0
 
     def test_second_session_is_refused(self, world: World) -> None:
@@ -310,18 +304,17 @@ class TestSession:
         gw.begin_chat()
         list(gw.stream(MESSAGES, session=True))
         assert world.calls("chat")[0]["keep_alive"] == "10m"
-        assert gw._loaded == {"qwen3.5:9b"}
+        assert gw._session.loaded == {"qwen3.5:9b"}
         gw.end_chat()
         assert [c["keep_alive"] for c in world.calls("generate")] == [0]
         assert not world.state.lock_held(CHAT_LOCK)
-        assert not gw.query_on_cpu
 
     def test_prewarm_loads_without_blocking_the_caller(self, world: World) -> None:
         world.gateway.prewarm()
         generate = world.calls("generate")[0]
         assert generate["keep_alive"] == "10m"
         assert generate["prompt"] == ""
-        assert world.gateway._loaded == {"qwen3.5:9b"}
+        assert world.gateway._session.loaded == {"qwen3.5:9b"}
 
     def test_touch_refreshes_the_lease(self, world: World) -> None:
         gw = world.gateway
@@ -337,7 +330,7 @@ class TestSession:
         assert gw.check() is None
         world.clock.now += 601
         assert gw.check() == llm.REASON_IDLE
-        assert gw._loaded == set()
+        assert gw._session.loaded == set()
         assert gw.check() is None  # nothing left to unload
 
     def test_unplugging_unloads(self, world: World) -> None:
@@ -533,8 +526,6 @@ class TestPlacement:
         assert world.gateway.placement() is Placement.BOTH_LOADED
         list(world.gateway.stream(MESSAGES))
         assert world.calls("embed") == []  # the embedder was not unloaded
-        world.state.acquire_lock(CHAT_LOCK, "other-process", 60)
-        assert not world.gateway.query_on_cpu  # searches stay on the GPU beside the chat model
 
     def test_models_that_do_not_fit_still_swap(self, world: World) -> None:
         assert world.gateway.placement() is Placement.SWAP  # 1.2 + 6.6 GB of 6.8 usable
@@ -547,7 +538,7 @@ class TestPlacement:
         assert world.calls("embed")[0]["keep_alive"] == 0
         world.gateway.placement_choice = PlacementChoice.EMBED_ON_CPU
         world.gateway.forget_placement()
-        assert world.gateway.query_on_cpu  # always, even with no chat running
+        assert world.gateway.placement() is Placement.EMBED_ON_CPU
 
     def test_the_plan_is_cached_for_a_minute(self, tmp_path: Path) -> None:
         world = World(tmp_path, SMALL_MODELS)

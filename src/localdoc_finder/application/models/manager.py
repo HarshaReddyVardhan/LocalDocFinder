@@ -9,7 +9,8 @@ import logging
 from collections.abc import Callable, Collection
 from pathlib import Path
 
-from localdoc_finder.application.models.registry import ModelRegistry, ReindexNotice
+from localdoc_finder.application.models.advice import ReindexNotice
+from localdoc_finder.application.models.registry import ModelRegistry
 from localdoc_finder.application.ports.providers import LocalModelServer, PullProgress
 from localdoc_finder.application.ports.settings import SettingsWriter
 from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY, StateStore

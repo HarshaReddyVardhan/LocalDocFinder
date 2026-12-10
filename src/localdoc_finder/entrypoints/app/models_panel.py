@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.application.models.registry import BETTER_OPTION, FLAG_OK, Report
+from localdoc_finder.application.models.advice import BETTER_OPTION, FLAG_OK, Report
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.domain.models.catalog import (

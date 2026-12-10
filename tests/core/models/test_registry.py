@@ -2,12 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from localdoc_finder.application.models.registry import (
-    FLAG_OK,
-    FLAG_UNUSED,
-    FLAG_WARNING,
-    ModelRegistry,
-)
+from localdoc_finder.application.models.advice import FLAG_OK, FLAG_UNUSED, FLAG_WARNING
+from localdoc_finder.application.models.registry import ModelRegistry
 from localdoc_finder.application.ports.providers import (
     CAP_COMPLETION,
     CAP_EMBEDDING,

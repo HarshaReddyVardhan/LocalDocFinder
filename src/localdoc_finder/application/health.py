@@ -6,7 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from localdoc_finder.application.models.registry import ModelRegistry, Report
+from localdoc_finder.application.models.advice import Report
+from localdoc_finder.application.models.registry import ModelRegistry
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.ports.store import (
     CHAT_LOCK,

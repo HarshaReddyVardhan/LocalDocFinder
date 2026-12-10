@@ -6,13 +6,9 @@ from pathlib import Path
 
 from localdoc_finder.application.health import HealthSnapshot, collect_health, format_health
 from localdoc_finder.application.llm.gateway import LlmGateway
+from localdoc_finder.application.models.advice import ReindexNotice, Report
 from localdoc_finder.application.models.manager import ModelManager, ProgressCallback
-from localdoc_finder.application.models.registry import (
-    ANSWERING_ROLES,
-    ModelRegistry,
-    ReindexNotice,
-    Report,
-)
+from localdoc_finder.application.models.registry import ANSWERING_ROLES, ModelRegistry
 from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED

@@ -168,7 +168,7 @@ Opus handles steps 5 and 7 design and any step that fails twice; Sonnet implemen
 - Term normalisation in `ranking.py`, `query_text.py` and `retrieval.fts_terms`; plural constant twice.
 - "Embed on CPU" rule three places; code-heavy role choice twice; never-send check four places; ask/chat cloud-rerank pipeline twice.
 - Two Ollama unload paths; `stream` / `chat_json` fallback duplicated.
-- Memory rules in `residency`, `registry._budget`, `fit.budget_mb`.
+- Memory rules in `residency`, `registry.memory_budget_mb`, `fit.budget_mb`.
 - Two migration frameworks with separate version stores (keep both stores; share one stepwise runner).
 - CLI: exit codes declared twice, parser wiring per `cli_*` file, `index` handled twice, `_NO_MODEL_SERVER` kept by hand.
 - `core/selftest.py:54` imports PySide6 inside `core/` (lazy, but breaks the rule): move to entrypoints.

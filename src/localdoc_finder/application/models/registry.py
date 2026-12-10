@@ -1,4 +1,4 @@
-"""Model registry: discovery, role resolution, and recommendations.
+"""Model registry: discovery, role resolution and memory fit.
 
 Features ask for a *role* (``chat``, ``embed``, ``caption`` ...), never a model name. The
 resolver picks the best installed model for the role that fits free VRAM; the user can
@@ -9,9 +9,11 @@ be mixed: changing it needs an explicit re-index.
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
 from typing import Protocol
 
+from localdoc_finder.application.models import advice
+from localdoc_finder.application.models.advice import Recommendation, ReindexNotice, Report
+from localdoc_finder.application.models.resolution import Resolution, canonical
 from localdoc_finder.application.ports.providers import (
     CAP_COMPLETION,
     CAP_EMBEDDING,
@@ -44,12 +46,6 @@ _MB = 1024 * 1024
 _SIZE_TO_VRAM = 1.15  # resident size is a little over the file size once the KV cache exists
 _REFRESHED_KEY = "models_refreshed_at"
 _RETRY_AFTER_FAILURE = 30.0  # seconds before an unreachable provider is asked again
-_SECONDS_PER_FILE = 0.5  # rough embedding throughput used for the re-index estimate
-
-FLAG_OK = "ok"
-FLAG_WARNING = "warning"
-FLAG_UNUSED = "unused"
-BETTER_OPTION = "better option available"
 # Roles that answer the user while the embedder serves searches. Captions and summaries run
 # during indexing and are never routed to the cloud, so they are not limited here.
 ANSWERING_ROLES = frozenset({ROLE_CHAT, ROLE_CODE_CHAT})
@@ -59,57 +55,6 @@ class Discoverable(Protocol):
     name: str
 
     def list_models(self) -> list[ModelInfo]: ...
-
-
-@dataclass(frozen=True)
-class Resolution:
-    role: str
-    model: str | None
-    reason: str
-
-
-@dataclass(frozen=True)
-class Flag:
-    kind: str
-    message: str
-
-
-@dataclass(frozen=True)
-class ModelRow:
-    info: ModelInfo
-    roles: tuple[str, ...]
-    flags: tuple[Flag, ...]
-
-
-@dataclass(frozen=True)
-class Recommendation:
-    role: str
-    model: str
-    reason: str
-
-    @property
-    def pull_command(self) -> str:
-        return f"ollama pull {self.model}"
-
-
-@dataclass(frozen=True)
-class ReindexNotice:
-    files: int
-    estimated_seconds: float
-    message: str
-
-
-@dataclass(frozen=True)
-class Report:
-    hardware: Hardware
-    resolutions: dict[str, Resolution]
-    rows: list[ModelRow] = field(default_factory=list)
-    recommendations: list[Recommendation] = field(default_factory=list)
-    candidates: dict[str, list[str]] = field(default_factory=dict)  # role -> models it may use
-
-
-def _canonical(name: str) -> str:
-    return name.removesuffix(":latest")
 
 
 class ModelRegistry:
@@ -227,18 +172,18 @@ class ModelRegistry:
         return list(self._installed)
 
     def _lookup(self) -> dict[str, ModelInfo]:
-        return {_canonical(m.name): m for m in self._installed}
+        return {canonical(m.name): m for m in self._installed}
 
     # ------------------------------------------------------------------ resolving
     def _needs_mb(self, info: ModelInfo) -> int | None:
-        known = self._catalog.vram_mb(info.name) or self._catalog.vram_mb(_canonical(info.name))
+        known = self._catalog.vram_mb(info.name) or self._catalog.vram_mb(canonical(info.name))
         if known is not None:
             return known
         if info.size_bytes:
             return int(info.size_bytes / _MB * _SIZE_TO_VRAM)
         return None
 
-    def _budget(self, hardware: Hardware) -> int:
+    def memory_budget_mb(self, hardware: Hardware) -> int:
         """Memory a model may use: what is free plus what our own loaded models give back.
 
         Models Ollama already holds are unloaded or reused before the next one loads, so counting
@@ -249,7 +194,10 @@ class ModelRegistry:
             return budget
         return min(budget + self._resident_vram_mb(), hardware.vram_total_mb)
 
-    def _fits(self, name: str, info: ModelInfo | None, hardware: Hardware, budget: int) -> bool:
+    def model_fits(
+        self, name: str, info: ModelInfo | None, hardware: Hardware, budget: int
+    ) -> bool:
+        """Whether the catalog model ``name`` fits ``budget`` MB on this hardware."""
         needed = self._catalog.vram_mb(name)
         if needed is None and info is not None:
             needed = self._needs_mb(info)
@@ -268,7 +216,7 @@ class ModelRegistry:
 
     def suits(self, role: str, model: str) -> bool:
         """Whether ``model`` can do ``role``'s job; a model that is not installed is not judged."""
-        info = self._lookup().get(_canonical(model))
+        info = self._lookup().get(canonical(model))
         return info is None or self._suits_role(role, info)
 
     def candidates(self, role: str) -> list[str]:
@@ -289,7 +237,7 @@ class ModelRegistry:
         chosen = pinned or self._overrides.get(role)
         if not chosen:
             return self._automatic(role, hw, installed)
-        info = installed.get(_canonical(chosen))
+        info = installed.get(canonical(chosen))
         if info is None:
             return Resolution(role, None, f"{chosen} is configured but not installed")
         if pinned or self._suits_role(role, info):
@@ -308,19 +256,19 @@ class ModelRegistry:
 
     def _automatic(self, role: str, hw: Hardware, installed: Mapping[str, ModelInfo]) -> Resolution:
         """The catalog's first choice that is installed and fits, else the best capable model."""
-        budget = self._budget(hw)
+        budget = self.memory_budget_mb(hw)
         for name in self._catalog.preferences(role):
-            info = installed.get(_canonical(name))
-            if info is not None and self._fits(name, info, hw, budget):
+            info = installed.get(canonical(name))
+            if info is not None and self.model_fits(name, info, hw, budget):
                 return Resolution(role, info.name, "preferred")
 
         fallbacks = [
             m
             for m in self._installed
             if self._suits_role(role, m)
-            and _canonical(m.name) not in self._catalog.warnings
+            and canonical(m.name) not in self._catalog.warnings
             and m.name not in self._catalog.preferences(role)
-            and self._fits(m.name, m, hw, budget)
+            and self.model_fits(m.name, m, hw, budget)
         ]
         if fallbacks:
             best = max(fallbacks, key=lambda m: m.size_bytes or 0)
@@ -332,10 +280,10 @@ class ModelRegistry:
         for the KV cache; ``None`` when it is unknown or not installed."""
         if not model:
             return None
-        known = self._catalog.vram_mb(model) or self._catalog.vram_mb(_canonical(model))
+        known = self._catalog.vram_mb(model) or self._catalog.vram_mb(canonical(model))
         if known is not None:
             return known
-        info = self._lookup().get(_canonical(model))
+        info = self._lookup().get(canonical(model))
         return self._needs_mb(info) if info is not None else None
 
     def memory_plan(
@@ -381,92 +329,16 @@ class ModelRegistry:
         hw = hardware or self._probe()
         return {role: self.resolve(role, hw) for role in ROLES}
 
-    # ------------------------------------------------------------------ recommendations
+    # ------------------------------------------------------------------ advice (see ``advice``)
     def recommendations(
         self, resolutions: Mapping[str, Resolution], hardware: Hardware
     ) -> list[Recommendation]:
-        installed = self._lookup()
-        budget = self._budget(hardware)
-        out: list[Recommendation] = []
-        for role, resolution in resolutions.items():
-            if role == ROLE_EMBED and self._embed_provider is not None:
-                continue  # search runs in the cloud: no local embedder to recommend
-            prefs = self._catalog.preferences(role)
-            current = (
-                prefs.index(resolution.model)
-                if resolution.model in prefs
-                else len(prefs)
-                if resolution.model
-                else len(prefs) + 1
-            )
-            for rank, name in enumerate(prefs):
-                if rank >= current:
-                    break
-                if _canonical(name) in installed or not self._fits(name, None, hardware, budget):
-                    continue
-                reason = (
-                    "pull it; re-index required (embeddings are model-specific)"
-                    if role == ROLE_EMBED
-                    else BETTER_OPTION
-                )
-                out.append(Recommendation(role, name, reason))
-                break
-        return out
+        return advice.recommendations(self, resolutions, hardware)
 
     def report(self, hardware: Hardware | None = None) -> Report:
-        hw = hardware or self._probe()
-        resolutions = self.resolve_all(hw)
-        selected: dict[str, list[str]] = {}
-        for role, resolution in resolutions.items():
-            cloud_search = role == ROLE_EMBED and self._embed_provider is not None
-            if resolution.model and not cloud_search:
-                selected.setdefault(_canonical(resolution.model), []).append(role)
-        preferred = {_canonical(n) for names in self._catalog.roles.values() for n in names}
-        rows: list[ModelRow] = []
-        for info in self._installed:
-            key = _canonical(info.name)
-            roles = tuple(selected.get(key, ()))
-            flags: list[Flag] = []
-            warning = self._catalog.warnings.get(key) or self._catalog.warnings.get(info.name)
-            if warning:
-                flags.append(Flag(FLAG_WARNING, warning))
-            if not roles and key not in preferred:
-                size = f"{(info.size_bytes or 0) / (1024**3):.1f} GB"
-                flags.append(Flag(FLAG_UNUSED, f"{size}, unused; consider removing"))
-            if not flags:
-                flags.append(Flag(FLAG_OK, "ok"))
-            rows.append(ModelRow(info, roles, tuple(flags)))
-        candidates = {role: self.candidates(role) for role in ROLES}
-        return Report(hw, resolutions, rows, self.recommendations(resolutions, hw), candidates)
+        return advice.report(self, hardware or self._probe())
 
-    # ------------------------------------------------------------------ embed pinning
     def reindex_notice(
         self, new_model: str, indexed_files: int, provider: str | None = None
     ) -> ReindexNotice | None:
-        """What switching the pinned embedder costs; ``None`` if it is not a change.
-
-        ``provider`` is the cloud provider that would run the new embedder (``None``: local).
-        """
-        current = self.embed_identity
-        wanted = embedding_identity(provider, new_model)
-        if current is not None and _canonical(current) == _canonical(wanted):
-            return None
-        seconds = indexed_files * _SECONDS_PER_FILE
-        target = new_model if provider is None else f"{new_model} (cloud: {provider})"
-        sent = (
-            ""
-            if provider is None
-            else f" Every indexed chunk and every query is sent to {provider} to be embedded "
-            "(IDs masked, files under the never-send rules skipped) and billed per token."
-        )
-        return ReindexNotice(
-            files=indexed_files,
-            estimated_seconds=seconds,
-            message=(
-                f"Switching embedder to {target} requires re-indexing "
-                f"~{indexed_files} files (about {seconds / 60:.0f} min). The whole index is "
-                "rebuilt from the start: vectors from different embedders cannot be mixed, so "
-                "the current index is deleted and search is incomplete until the rebuild "
-                f"finishes (it runs while the PC is idle and plugged in).{sent}"
-            ),
-        )
+        return advice.reindex_notice(self, new_model, indexed_files, provider)

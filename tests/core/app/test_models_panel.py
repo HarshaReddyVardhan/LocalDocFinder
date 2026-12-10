@@ -12,7 +12,8 @@ from tests.core.app.test_app import FakeService
 from tests.core.app.test_modes import FakeAssistant
 from tests.core.conftest import Chat, Env
 
-from localdoc_finder.application.models.registry import BETTER_OPTION, ModelRegistry
+from localdoc_finder.application.models.advice import BETTER_OPTION
+from localdoc_finder.application.models.registry import ModelRegistry
 from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.domain.models.hardware import Hardware, Load
 from localdoc_finder.entrypoints.app.controller import Launcher

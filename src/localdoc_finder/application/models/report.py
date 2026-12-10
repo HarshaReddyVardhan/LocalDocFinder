@@ -1,6 +1,6 @@
 """Plain-text rendering of the model registry report (CLI and doctor output)."""
 
-from localdoc_finder.application.models.registry import FLAG_OK, FLAG_UNUSED, FLAG_WARNING, Report
+from localdoc_finder.application.models.advice import FLAG_OK, FLAG_UNUSED, FLAG_WARNING, Report
 
 _GB = 1024**3
 _MARK = {FLAG_OK: "ok  ", FLAG_WARNING: "warn", FLAG_UNUSED: "unused"}
