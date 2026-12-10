@@ -65,7 +65,8 @@ logger = logging.getLogger(__name__)
 SYSTEM_PROMPT = (
     "You are a careful assistant helping the user work with their own documents. Base your "
     "answers on the provided documents and the conversation; quote them when it helps. If "
-    "something is not in the documents, say so instead of guessing."
+    "something is not in the documents, say so instead of guessing. Refer to documents by "
+    "file name, never the full path, and do not write your own Sources list: the app adds it."
 )
 _SESSION_TIME_FORMAT = "%Y-%m-%d %H:%M"
 _RECENT_SESSIONS = 20
@@ -120,11 +121,13 @@ class ChatTurn:
     invalid_citations: set[int] = field(default_factory=set)
     not_found: bool = False
 
-    def footer(self) -> str:
-        """The sources a retrieved answer cited, as Ask lists them; ``""`` for pinned chats."""
+    def footer(self, *, compact: bool = False) -> str:
+        """The sources a retrieved answer cited, as Ask lists them; ``""`` for pinned chats.
+
+        ``compact`` (the app) groups them by file name instead of repeating full paths."""
         if not self.sources or self.not_found:
             return ""
-        return sources_footer(self.cited, self.invalid_citations, self.sources)
+        return sources_footer(self.cited, self.invalid_citations, self.sources, compact=compact)
 
     def notes(self) -> list[str]:
         """Parenthesised notes for after the reply."""
@@ -151,8 +154,13 @@ class PreparedTurn:
     sources: list[Source] = field(default_factory=list)  # the numbered passages being sent
     retrieved: bool = False  # nothing pinned: the context was found in the index
     # A cloud rerank that waits for the user's yes: ``messages`` then hold every passage the
-    # preview shows, and the send reranks first and narrows them (``ChatSkill._finish_rerank``).
+    # preview shows, and the send reranks first and narrows them (``ChatSkill.finish_rerank``).
     rerank: "_Rerank | None" = None
+
+    @property
+    def pending_rerank(self) -> int:
+        """Passages a send-time cloud rerank will still rate, so a UI can say so. 0: none."""
+        return len(self.rerank.plan.passages) if self.rerank else 0
 
     @property
     def ranking_line(self) -> str:
@@ -410,11 +418,12 @@ class ChatSkill(Skill):
         except (ChatBlockedError, NoChatModelError):
             return None
 
-    def _finish_rerank(self, prepared: "PreparedTurn") -> None:
+    def finish_rerank(self, prepared: "PreparedTurn") -> None:
         """Rerank the previewed passages (the user has agreed by now); answer from the best.
 
         The reply is built from the very passages that were previewed, in the new order; the
-        retrieval is not run again.
+        retrieval is not run again. Safe to call early (a UI does, to show a "ranking" step
+        before the wait): the stream then finds nothing left to do.
         """
         pending = prepared.rerank
         if pending is None:
@@ -429,7 +438,7 @@ class ChatSkill(Skill):
         prepared.ranked, prepared.used = outcome.ranked, len(sources)
 
     def _generate(self, turn: ChatTurn, prepared: "PreparedTurn", keep: bool) -> Iterator[str]:
-        self._finish_rerank(prepared)
+        self.finish_rerank(prepared)
         turn.truncated, turn.ranked, turn.used = prepared.cut, prepared.ranked, prepared.used
         turn.sources = prepared.sources
         if prepared.retrieved and not prepared.sources:  # as in Ask: no model call, no cost

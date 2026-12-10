@@ -35,6 +35,8 @@ from localdoc_finder.domain.registry import RegistryError
 
 logger = logging.getLogger(__name__)
 
+STEP_SEARCHING = "searching your files…"
+STEP_WRITING = "writing the answer…"
 _KNOWN_ERRORS = (ChatBlockedError, NoChatModelError, ProviderError, DocumentError, RuntimeError)
 
 
@@ -57,7 +59,8 @@ class Failed:
 
 @dataclass(frozen=True)
 class Step:
-    """A preparation step of a comparison ("reading 2 of 5"), for the status line."""
+    """A stage of a long request, for the status line: "reading 2 of 5" in a comparison;
+    "searching your files…", "ranking 20 passages…" and "writing the answer…" in chat."""
 
     text: str
 
@@ -276,6 +279,8 @@ class AssistantService:
             yield Failed("no cloud provider is configured")
             return
         previewed = self._take_previewed("chat", message)
+        if not isinstance(previewed, PreparedTurn):
+            yield Step(STEP_SEARCHING)
         try:
             prepared = (
                 previewed
@@ -307,6 +312,7 @@ class AssistantService:
 
     # ------------------------------------------------------------------ streaming
     def chat(self, message: str, state: ChatState) -> Iterator[Event]:
+        yield Step(STEP_SEARCHING)
         try:
             skill = ChatSkill(self.ctx)
             params = ChatInput(
@@ -418,12 +424,17 @@ class AssistantService:
 
     def _turn_events(self, prepared: PreparedTurn, state: ChatState) -> Iterator[Event]:
         try:
-            turn, deltas = ChatSkill(self.ctx).start_turn(prepared)
+            skill = ChatSkill(self.ctx)
+            if prepared.pending_rerank:  # the cloud rating is a blocking call: say so first
+                yield Step(f"ranking {prepared.pending_rerank} passages…")
+                skill.finish_rerank(prepared)
+            turn, deltas = skill.start_turn(prepared)
             state.session_id = turn.session_id
+            yield Step(STEP_WRITING)
             for text in deltas:
                 yield Delta(text)
             notes = turn.notes()
-            note = turn.footer() + ("\n\n" + "\n".join(notes) if notes else "")
+            note = turn.footer(compact=True) + ("\n\n" + "\n".join(notes) if notes else "")
             listed = turn.cited + [s for s in turn.sources if s not in turn.cited]
             yield Finished(listed, note, turn.session_id)
         except _KNOWN_ERRORS as exc:

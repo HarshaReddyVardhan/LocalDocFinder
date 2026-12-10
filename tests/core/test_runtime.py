@@ -298,4 +298,4 @@ class TestRerankerWiring:
         )
         assert reranker is not None
         timeout = reranker._client._client.timeout
-        assert timeout.read == 20.0 + 60.0 and timeout.connect == 5.0
+        assert timeout.read == 6.0 + 60.0 and timeout.connect == 5.0

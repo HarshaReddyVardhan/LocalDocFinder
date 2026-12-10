@@ -23,6 +23,7 @@ from localdoc_finder.entrypoints.app.assistant import (
     Delta,
     Failed,
     Finished,
+    Step,
 )
 
 RANKED_NOTE = re.compile(r"\((\d+) passages ranked, (\d+) used\)")
@@ -33,7 +34,7 @@ def drain(events: object) -> tuple[str, list[object]]:
     for event in events:  # type: ignore[attr-defined]
         if isinstance(event, Delta):
             text += event.text
-        else:
+        elif not isinstance(event, Step):  # progress is tested on its own
             others.append(event)
     return text, others
 
@@ -249,3 +250,18 @@ class TestChatPerRequestConsent:
         assert len(rerank_requests(routed)) == 1
         assert len(answer_requests(routed)) == 1
         assert text
+
+
+def test_ranking_step_comes_before_the_cloud_rerank_runs(
+    service: AssistantService, routed: CloudRig
+) -> None:
+    service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
+    seen: list[tuple[str, int]] = []
+    for event in service.chat_routed(QUERY, ChatState()):
+        if isinstance(event, Step):
+            seen.append((event.text, len(routed.inner.sent)))
+    texts = [text for text, _ in seen]
+    assert texts[0].startswith("ranking ") and texts[0].endswith(" passages\u2026")
+    assert seen[0][1] == 0  # nothing had been sent when the step was shown
+    assert texts[-1] == "writing the answer\u2026"
+    assert seen[-1][1] == 1  # the rerank was done by then

@@ -12,6 +12,7 @@ from localdoc_finder.entrypoints.app.assistant import (
     Delta,
     Failed,
     Finished,
+    Step,
 )
 
 NOTES = "# Decisions\n\nWe retry failed payments with exponential backoff.\n"
@@ -34,7 +35,7 @@ def drain(events: object) -> tuple[str, list[object]]:
     for event in events:  # type: ignore[attr-defined]
         if isinstance(event, Delta):
             text += event.text
-        else:
+        elif not isinstance(event, Step):  # progress is tested on its own
             others.append(event)
     return text, others
 
@@ -433,3 +434,32 @@ class TestConsentLifetime:
         service.revoke_consent()
         assert not local_by_default.consent.granted
         service.revoke_consent()  # harmless twice
+
+
+class TestChatProgress:
+    def test_chat_reports_searching_then_writing_before_any_text(
+        self, service: AssistantService, chat: Chat, env: Env
+    ) -> None:
+        env.indexer.index_paths([write(env, "decisions.md", NOTES)])
+        env.store.maintain()
+        chat.client.chat_reply = ["backoff [1]."]
+        events = list(service.chat("how do we retry failed payments", ChatState()))
+        kinds = [e.text if isinstance(e, Step) else type(e).__name__ for e in events]
+        assert kinds == [
+            "searching your files\u2026",
+            "writing the answer\u2026",
+            "Delta",
+            "Finished",
+        ]
+
+    def test_the_app_footer_names_files_not_paths(
+        self, service: AssistantService, chat: Chat, env: Env
+    ) -> None:
+        path = write(env, "decisions.md", NOTES)
+        env.indexer.index_paths([path])
+        env.store.maintain()
+        chat.client.chat_reply = ["backoff [1]."]
+        _, (finished,) = drain(service.chat("how do we retry failed payments", ChatState()))
+        assert isinstance(finished, Finished)
+        assert "- [1] decisions.md" in finished.note
+        assert path not in finished.note

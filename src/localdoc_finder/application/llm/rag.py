@@ -32,7 +32,9 @@ SYSTEM_PROMPT = (
     "4. If the sources answer only part of the question, answer that part with citations "
     "and say what is missing.\n"
     f"5. Only if nothing in the sources is relevant, reply exactly: {NOT_FOUND}\n"
-    "6. Never use outside knowledge. Never invent file names, functions or line numbers."
+    "6. Never use outside knowledge. Never invent file names, functions or line numbers.\n"
+    "7. Refer to documents by file name, never the full path, and do not write your own "
+    "Sources list: the app adds it."
 )
 CITATION_REMINDER = (
     "Answer in one or two sentences, then details. Cite every fact as [n], for example [1] "
@@ -292,19 +294,61 @@ def cited_sources(answer: str, sources: Sequence[Source]) -> tuple[list[Source],
     return [by_number[n] for n in order], invalid
 
 
-def format_citations(cited: Sequence[Source]) -> str:
+def format_citations(cited: Sequence[Source], *, compact: bool = False) -> str:
+    """One line per source with its full path; ``compact`` groups them by file name instead."""
+    if compact:
+        return _compact_citations(cited)
     return "\n".join(f"[{s.n}] {s.reference()}" for s in cited)
 
 
-def sources_footer(cited: Sequence[Source], invalid: set[int], searched: Sequence[Source]) -> str:
-    """Text after an answer: the sources it cited, or a caution and what was searched."""
+def _escape_markdown(text: str) -> str:
+    return re.sub(r"([\\\[\]*_`])", r"\\\1", text)
+
+
+def _compact_citations(cited: Sequence[Source]) -> str:
+    """``- [1] [2] name.pdf — pages 50, 61`` per file, files in first-cited order."""
+    groups: dict[str, list[Source]] = {}
+    for source in cited:
+        groups.setdefault(source.path, []).append(source)
+    lines = []
+    for path, group in groups.items():
+        marks = " ".join(f"[{s.n}]" for s in group)
+        line = f"- {marks} {_escape_markdown(Path(path).name)}"
+        where = _compact_location(group)
+        lines.append(f"{line} — {where}" if where else line)
+    return "\n".join(lines)
+
+
+def _compact_location(group: Sequence[Source]) -> str:
+    """``pages 50, 61`` or ``lines 10, 42`` (each in cited order, once), else ``""``."""
+    pages = list(dict.fromkeys(s.page for s in group if s.page))
+    if pages:
+        return f"{'page' if len(pages) == 1 else 'pages'} {', '.join(map(str, pages))}"
+    lines = list(dict.fromkeys(s.start_line for s in group if s.start_line))
+    if lines:
+        return f"{'line' if len(lines) == 1 else 'lines'} {', '.join(map(str, lines))}"
+    return ""
+
+
+def sources_footer(
+    cited: Sequence[Source],
+    invalid: set[int],
+    searched: Sequence[Source],
+    *,
+    compact: bool = False,
+) -> str:
+    """Text after an answer: the sources it cited, or a caution and what was searched.
+
+    ``compact`` is for the app: file names grouped, no full paths. The CLI, MCP and eval keep the
+    full-path form.
+    """
     if cited:
         note = ""
         if invalid:
             numbers = ", ".join(f"[{n}]" for n in sorted(invalid))
             note = f"\n(ignored citations to sources that do not exist: {numbers})"
-        return "\n\nSources:\n" + format_citations(cited) + note
+        return "\n\nSources:\n" + format_citations(cited, compact=compact) + note
     return (
         "\n\n(The answer cited no sources; treat it with caution.)\nSearched:\n"
-        + format_citations(searched[:5])
+        + format_citations(searched[:5], compact=compact)
     )

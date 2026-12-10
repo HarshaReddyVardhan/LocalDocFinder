@@ -258,3 +258,57 @@ class TestCitations:
         assert rag.format_citations([source(1), source(2, page=5)]) == (
             "[1] D:/a.py:3\n[2] D:/a.py (page 5)"
         )
+
+
+class TestCompactSources:
+    def test_groups_by_file_name_in_first_cited_order(self) -> None:
+        cited = [
+            source(1, path="C:/Users/x/Data Mining/Vam.pdf", page=50, start_line=0),
+            source(2, path="D:/b.py", start_line=10),
+            source(3, path="C:/Users/x/Data Mining/Vam.pdf", page=61, start_line=0),
+            source(4, path="D:/b.py", start_line=42),
+        ]
+        assert rag.format_citations(cited, compact=True) == (
+            "- [1] [3] Vam.pdf \u2014 pages 50, 61\n- [2] [4] b.py \u2014 lines 10, 42"
+        )
+
+    def test_one_page_is_singular_and_no_location_is_omitted(self) -> None:
+        cited = [
+            source(1, path="D:/a.md", start_line=0, page=2),
+            source(2, path="D:/n.txt", start_line=0),
+        ]
+        assert rag.format_citations(cited, compact=True) == "- [1] a.md \u2014 page 2\n- [2] n.txt"
+
+    def test_markdown_in_the_file_name_is_escaped(self) -> None:
+        cited = [source(1, path="D:/x/a_[v2]*`.md", start_line=0)]
+        assert rag.format_citations(cited, compact=True) == "- [1] a\\_\\[v2\\]\\*\\`.md"
+
+    def test_the_full_path_form_is_still_the_default(self) -> None:
+        footer = rag.sources_footer([source(1)], set(), [source(1)])
+        assert footer == "\n\nSources:\n[1] D:/a.py:3"
+
+    def test_footer_variants_in_compact_form(self) -> None:
+        one = source(1, path="D:/x/a.py")
+        ignored = rag.sources_footer([one], {9}, [one], compact=True)
+        assert (
+            ignored == "\n\nSources:\n- [1] a.py \u2014 line 3\n"
+            "(ignored citations to sources that do not exist: [9])"
+        )
+        none = rag.sources_footer([], set(), [one], compact=True)
+        assert none.endswith("Searched:\n- [1] a.py \u2014 line 3")
+        assert "cited no sources" in none
+
+    def test_compact_markers_become_links(self) -> None:
+        from localdoc_finder.application.llm.citations import link_citations
+
+        cited = [source(1, path="D:/a.pdf", page=1), source(2, path="D:/a.pdf", page=2)]
+        footer = rag.sources_footer(cited, set(), cited, compact=True)
+        linked = link_citations(footer, cited)
+        assert "- [\\[1\\]](cite:1) [\\[2\\]](cite:2) a.pdf" in linked
+
+    def test_prompts_ask_for_file_names_not_paths(self) -> None:
+        from localdoc_finder.application.skills.chat import SYSTEM_PROMPT as CHAT_PROMPT
+
+        for prompt in (rag.SYSTEM_PROMPT, CHAT_PROMPT):
+            assert "never the full path" in prompt
+            assert "Sources list" in prompt
