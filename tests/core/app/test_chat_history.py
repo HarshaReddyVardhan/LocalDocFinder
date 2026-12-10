@@ -7,11 +7,11 @@ from tests.core.app.test_app import FakeService
 from tests.core.app.test_modes import FakeAssistant, wait_for
 from tests.core.conftest import Chat, Env
 
-from localdoc_finder.app.assistant import AssistantService, ChatState, Event
-from localdoc_finder.app.controller import Launcher
-from localdoc_finder.app.window import Mode, SearchWindow
 from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.application.skills.chat import SessionSummary
+from localdoc_finder.entrypoints.app.assistant import AssistantService, ChatState, Event
+from localdoc_finder.entrypoints.app.controller import Launcher
+from localdoc_finder.entrypoints.app.window import Mode, SearchWindow
 
 
 def test_reopening_restores_the_pins_and_returns_the_conversation(

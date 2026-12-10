@@ -7,8 +7,8 @@ model sends Chat to it; picking the local model brings it back to this PC.
 
 from dataclasses import dataclass
 
-from localdoc_finder.app.settings_controller import SettingsController
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
+from localdoc_finder.entrypoints.app.settings_controller import SettingsController
 
 
 @dataclass(frozen=True)

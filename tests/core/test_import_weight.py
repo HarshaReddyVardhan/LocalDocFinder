@@ -41,7 +41,7 @@ def loaded_after_importing(module: str) -> list[str]:
 
 
 def test_the_watcher_does_not_load_heavy_libraries() -> None:
-    assert loaded_after_importing("localdoc_finder.watcher") == []
+    assert loaded_after_importing("localdoc_finder.entrypoints.watcher") == []
 
 
 @pytest.mark.parametrize(

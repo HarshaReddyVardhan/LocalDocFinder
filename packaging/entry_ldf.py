@@ -2,7 +2,7 @@
 
 import sys
 
-from localdoc_finder.cli import main
+from localdoc_finder.entrypoints.cli import main
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox
 
-from localdoc_finder.app.assistant import CloudPreview
+from localdoc_finder.entrypoints.app.assistant import CloudPreview
 
 REMEMBER_TEXT = "Don't ask again until LocalDoc Finder restarts"
 

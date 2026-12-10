@@ -5,8 +5,6 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
-from localdoc_finder.app.hotkey import parse_hotkey
-from localdoc_finder.app.theme import THEME_CHOICES
 from localdoc_finder.application.features import FEATURES
 from localdoc_finder.application.models.benchmark import BenchResult, load_results
 from localdoc_finder.application.ports.store import StateStore
@@ -16,6 +14,8 @@ from localdoc_finder.domain.cloud_presets import CUSTOM, PRESETS
 from localdoc_finder.domain.file_kinds import PRESET_CUSTOM, FileKind
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT, ROLES
 from localdoc_finder.domain.scope.protection import SystemProtection
+from localdoc_finder.entrypoints.app.hotkey import parse_hotkey
+from localdoc_finder.entrypoints.app.theme import THEME_CHOICES
 from localdoc_finder.entrypoints.lifecycle import (
     ensure_data_folder,
     schedule_data_deletion,

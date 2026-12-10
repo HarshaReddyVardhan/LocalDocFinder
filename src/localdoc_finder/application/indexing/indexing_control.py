@@ -17,7 +17,7 @@ from localdoc_finder.application.ports.store import INDEXING_PAUSED_KEY, StateSt
 
 logger = logging.getLogger(__name__)
 
-WORKER_LOCK = "worker"  # the lock localdoc_finder.worker holds while it runs
+WORKER_LOCK = "worker"  # the lock localdoc_finder.entrypoints.worker holds while it runs
 REBUILD_STOP_WAIT_SECONDS = 20.0
 _POLL_SECONDS = 0.5
 

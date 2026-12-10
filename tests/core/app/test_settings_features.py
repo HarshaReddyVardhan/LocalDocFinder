@@ -5,13 +5,13 @@ from tests.core.app.test_models_panel import wait_for
 from tests.core.app.test_settings_window import FakeKeys
 from tests.core.conftest import Env
 
-from localdoc_finder.app.settings_controller import SettingsController
-from localdoc_finder.app.settings_features import FeaturesTab
 from localdoc_finder.application.features import enabled_features
 from localdoc_finder.application.models.manager import ProgressCallback
 from localdoc_finder.application.ports.providers import ProviderError, PullProgress
 from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.domain.models.starter import StarterPick
+from localdoc_finder.entrypoints.app.settings_controller import SettingsController
+from localdoc_finder.entrypoints.app.settings_features import FeaturesTab
 
 PICK = StarterPick("chat", "qwen3.5:9b", "fits your 8192 MB of VRAM", 6100, "qwen3:8b")
 

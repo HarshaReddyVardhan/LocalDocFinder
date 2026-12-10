@@ -13,7 +13,6 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
-from localdoc_finder.app.assistant import CompareReview, Event, PreparedCompare
 from localdoc_finder.application.skills.compare import (
     MIN_SOURCES,
     Citation,
@@ -23,6 +22,7 @@ from localdoc_finder.application.skills.compare import (
     SourceInfo,
 )
 from localdoc_finder.domain.prompts.compare_plan import LabelInput, label_sources
+from localdoc_finder.entrypoints.app.assistant import CompareReview, Event, PreparedCompare
 
 # (chip label, text put in the instruction box). One list, so the chips and their tests agree.
 STARTER_PROMPTS: tuple[tuple[str, str], ...] = (

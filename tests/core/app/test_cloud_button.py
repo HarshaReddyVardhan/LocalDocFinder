@@ -7,11 +7,18 @@ from PySide6.QtWidgets import QApplication
 from tests.core.app.test_app import FakeService
 from tests.core.app.test_modes import FakeAssistant
 
-from localdoc_finder.app.assistant import ChatState, CloudPreview, Delta, Event, Failed, Finished
-from localdoc_finder.app.cloud_dialog import CloudAnswer
-from localdoc_finder.app.cloud_switcher import CloudChoice
-from localdoc_finder.app.controller import Launcher
-from localdoc_finder.app.window import Mode, SearchWindow
+from localdoc_finder.entrypoints.app.assistant import (
+    ChatState,
+    CloudPreview,
+    Delta,
+    Event,
+    Failed,
+    Finished,
+)
+from localdoc_finder.entrypoints.app.cloud_dialog import CloudAnswer
+from localdoc_finder.entrypoints.app.cloud_switcher import CloudChoice
+from localdoc_finder.entrypoints.app.controller import Launcher
+from localdoc_finder.entrypoints.app.window import Mode, SearchWindow
 
 PREVIEW = CloudPreview(
     destination="OpenRouter / vendor/chat",
@@ -437,7 +444,7 @@ def test_closing_the_menu_changes_nothing(
 def test_manage_opens_settings_on_the_cloud_tab(
     parts: tuple[SearchWindow, CloudAssistant, list[CloudPreview]], switcher: FakeSwitcher
 ) -> None:
-    from localdoc_finder.app.window import MANAGE_CLOUD
+    from localdoc_finder.entrypoints.app.window import MANAGE_CLOUD
 
     window, _, _ = parts
     requested: list[int] = []

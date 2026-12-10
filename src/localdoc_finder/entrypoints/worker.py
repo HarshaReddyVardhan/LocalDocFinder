@@ -1,6 +1,6 @@
 """Incremental indexing worker. Spawned by the watcher when idle and on AC; exits when done.
 
-    python -m localdoc_finder.worker --now [--path D:\\Projects\\x] [--reconcile] [--allow-battery]
+    python -m localdoc_finder worker --now [--path D:\\Projects\\x] [--reconcile] [--allow-battery]
 
 Power is checked before every batch (and between embedding batches). If the laptop is
 unplugged the worker commits what is done, unloads the model (``keep_alive=0``) and exits.

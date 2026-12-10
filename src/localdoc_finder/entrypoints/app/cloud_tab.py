@@ -17,21 +17,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.cloud_jobs_box import JobsBox
-from localdoc_finder.app.cloud_model_picker import ModelPicker
-from localdoc_finder.app.cloud_provider_dialog import (
+from localdoc_finder.application.settings import CloudProviderSettings, SettingsError
+from localdoc_finder.domain.models.catalog import ROLE_CHAT
+from localdoc_finder.entrypoints.app.cloud_jobs_box import JobsBox
+from localdoc_finder.entrypoints.app.cloud_model_picker import ModelPicker
+from localdoc_finder.entrypoints.app.cloud_provider_dialog import (
     ModelsJob,
     ModelsResult,
     ModelsSignals,
     run_add_provider_dialog,
 )
-from localdoc_finder.app.cloud_routing_box import RoutingBox
-from localdoc_finder.app.cloud_search import CloudSearchController, SearchPlan
-from localdoc_finder.app.settings_controller import CloudModel, SettingsController
-from localdoc_finder.app.settings_tabs import SettingsTab, ask_secret
-from localdoc_finder.app.theme import scheme_in_use, section_title, style_check_boxes
-from localdoc_finder.application.settings import CloudProviderSettings, SettingsError
-from localdoc_finder.domain.models.catalog import ROLE_CHAT
+from localdoc_finder.entrypoints.app.cloud_routing_box import RoutingBox
+from localdoc_finder.entrypoints.app.cloud_search import CloudSearchController, SearchPlan
+from localdoc_finder.entrypoints.app.settings_controller import CloudModel, SettingsController
+from localdoc_finder.entrypoints.app.settings_tabs import SettingsTab, ask_secret
+from localdoc_finder.entrypoints.app.theme import scheme_in_use, section_title, style_check_boxes
 
 DEFAULT_BUDGET_USD = 10.0
 NO_PROVIDER_TEXT = "No cloud provider is configured; everything stays local."

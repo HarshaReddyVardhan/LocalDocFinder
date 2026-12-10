@@ -3,13 +3,14 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFrame, QLabel, QScrollArea, QTabWidget, QVBoxLayout, QWidget
 
-from localdoc_finder.app.cloud_search import CloudSearchController
-from localdoc_finder.app.cloud_tab import CloudTab
-from localdoc_finder.app.models_controller import ModelsController
-from localdoc_finder.app.models_panel import ModelsPanel
-from localdoc_finder.app.settings_controller import SettingsController
-from localdoc_finder.app.settings_features import FeaturesTab
-from localdoc_finder.app.settings_tabs import (
+from localdoc_finder.application.indexing.indexing_control import IndexingControl
+from localdoc_finder.entrypoints.app.cloud_search import CloudSearchController
+from localdoc_finder.entrypoints.app.cloud_tab import CloudTab
+from localdoc_finder.entrypoints.app.models_controller import ModelsController
+from localdoc_finder.entrypoints.app.models_panel import ModelsPanel
+from localdoc_finder.entrypoints.app.settings_controller import SettingsController
+from localdoc_finder.entrypoints.app.settings_features import FeaturesTab
+from localdoc_finder.entrypoints.app.settings_tabs import (
     AboutTab,
     AdvancedTab,
     GeneralTab,
@@ -18,8 +19,7 @@ from localdoc_finder.app.settings_tabs import (
     SettingsTab,
     UpdatesTab,
 )
-from localdoc_finder.app.theme import scheme_in_use, style_check_boxes
-from localdoc_finder.application.indexing.indexing_control import IndexingControl
+from localdoc_finder.entrypoints.app.theme import scheme_in_use, style_check_boxes
 
 WINDOW_TITLE = "LocalDoc Finder settings"
 WINDOW_SIZE = (720, 560)

@@ -6,8 +6,8 @@ import pytest
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from tests.core.app.test_models_panel import wait_for
 
-from localdoc_finder.app import main as app_main
-from localdoc_finder.app.update_scheduler import UpdateScheduler
+from localdoc_finder.entrypoints.app import main as app_main
+from localdoc_finder.entrypoints.app.update_scheduler import UpdateScheduler
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.updates import Updater
 
@@ -170,7 +170,7 @@ class ReleaseWithNotes(FakeManager):
 
 
 def test_whats_new_dialog_renders_the_notes(qapp: QApplication) -> None:
-    from localdoc_finder.app.whats_new import NO_NOTES, WhatsNewDialog
+    from localdoc_finder.entrypoints.app.whats_new import NO_NOTES, WhatsNewDialog
 
     dialog = WhatsNewDialog("1.1.0", "## New\n- Faster search")
     assert "Faster search" in dialog.notes.toPlainText()

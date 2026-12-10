@@ -15,7 +15,6 @@ from tests.core.fakes import DIM, FakeEmbedder, text_vector
 from tests.core.providers.cloud_fakes import NATIVE_DIM, FakeCloudClient, make_backend
 from tests.core.test_worker import FakeGate, Unloader
 
-from localdoc_finder import worker
 from localdoc_finder.application.doctypes.base import PROTOTYPE_TEXTS, DocTypeClassifierSet
 from localdoc_finder.application.extraction.base import ExtractContext, ExtractorSet
 from localdoc_finder.application.indexing.indexer import Indexer
@@ -41,12 +40,12 @@ from localdoc_finder.application.settings import (
     StorageSettings,
 )
 from localdoc_finder.application.skills.search import SearchSkill
-from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints import runtime, worker
+from localdoc_finder.entrypoints.worker import WorkerOptions, WorkerParts, run_worker
 from localdoc_finder.infrastructure.providers.cloud_embed import CloudEmbedder, EmbeddingBudgetError
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 from localdoc_finder.infrastructure.store.lance import LanceStore
 from localdoc_finder.infrastructure.store.sqlite import StateDb
-from localdoc_finder.worker import WorkerOptions, WorkerParts, run_worker
 
 MODEL = "text-embedding-3-small"
 IDENTITY = f"openai:{MODEL}"

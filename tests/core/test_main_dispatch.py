@@ -1,8 +1,8 @@
 import pytest
 
 from localdoc_finder import __main__ as entry
-from localdoc_finder import watcher, worker
-from localdoc_finder.app import main as app_main
+from localdoc_finder.entrypoints import watcher, worker
+from localdoc_finder.entrypoints.app import main as app_main
 
 
 @pytest.mark.parametrize(

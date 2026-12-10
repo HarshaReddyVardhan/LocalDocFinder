@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.theme import secondary_text
 from localdoc_finder.application.settings import ScopeSettings
 from localdoc_finder.domain.file_kinds import (
     KIND_INFO,
@@ -34,6 +33,7 @@ from localdoc_finder.domain.file_kinds import (
     FileKind,
 )
 from localdoc_finder.domain.scope.protection import SystemProtection
+from localdoc_finder.entrypoints.app.theme import secondary_text
 from localdoc_finder.infrastructure.windows.drives import fixed_drives
 
 ADD_FOLDER_TITLE = "Add a folder to index"

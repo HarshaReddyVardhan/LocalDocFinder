@@ -22,10 +22,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.domain.cloud_presets import CUSTOM, PRESETS
+from localdoc_finder.entrypoints.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.infrastructure.secrets import KeyStoreError
 
 logger = logging.getLogger(__name__)

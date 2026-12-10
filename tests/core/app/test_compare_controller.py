@@ -4,16 +4,6 @@ from typing import cast
 
 import pytest
 
-from localdoc_finder.app.assistant import CompareReview, Delta, Event, PreparedCompare
-from localdoc_finder.app.compare_controller import (
-    PRIVATE_WARNING,
-    STARTER_PROMPTS,
-    CompareController,
-    clean_path,
-    format_size,
-    link_labels,
-    starter_selection,
-)
 from localdoc_finder.application.skills.compare import (
     Citation,
     CompareError,
@@ -21,6 +11,16 @@ from localdoc_finder.application.skills.compare import (
     CompareRun,
     CompareSource,
     SourceInfo,
+)
+from localdoc_finder.entrypoints.app.assistant import CompareReview, Delta, Event, PreparedCompare
+from localdoc_finder.entrypoints.app.compare_controller import (
+    PRIVATE_WARNING,
+    STARTER_PROMPTS,
+    CompareController,
+    clean_path,
+    format_size,
+    link_labels,
+    starter_selection,
 )
 
 

@@ -10,12 +10,12 @@ from tests.core.app.test_app import FakeService
 from tests.core.app.test_modes import FakeAssistant, source, wait_for
 from tests.core.conftest import Chat, Env
 
-from localdoc_finder.app.assistant import AssistantService, ChatState, Delta, Finished
-from localdoc_finder.app.controller import Launcher
-from localdoc_finder.app.window import Mode, SearchWindow, dropped_files, link_citations
 from localdoc_finder.application.documents import DocumentError
 from localdoc_finder.application.llm.rag import Source
 from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.entrypoints.app.assistant import AssistantService, ChatState, Delta, Finished
+from localdoc_finder.entrypoints.app.controller import Launcher
+from localdoc_finder.entrypoints.app.window import Mode, SearchWindow, dropped_files, link_citations
 
 
 def pdf_source(n: int = 2) -> Source:

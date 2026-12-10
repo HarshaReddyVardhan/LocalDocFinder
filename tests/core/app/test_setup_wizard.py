@@ -10,10 +10,6 @@ from tests.core.app.test_settings_window import FakeKeys
 from tests.core.conftest import Env
 from tests.core.setup.fakes import GPU8, Harness
 
-from localdoc_finder.app import main as app_main
-from localdoc_finder.app.settings_controller import SettingsController
-from localdoc_finder.app.setup_controller import SetupController
-from localdoc_finder.app.setup_wizard import ModelsPage, SetupWizard, TermsPage
 from localdoc_finder.application.features import FEATURES
 from localdoc_finder.application.models.benchmark import BenchKind
 from localdoc_finder.application.settings import Settings
@@ -31,6 +27,10 @@ from localdoc_finder.application.setup.plan import SetupChoices
 from localdoc_finder.application.terms import accept_terms, terms_accepted
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.entrypoints.app import main as app_main
+from localdoc_finder.entrypoints.app.settings_controller import SettingsController
+from localdoc_finder.entrypoints.app.setup_controller import SetupController
+from localdoc_finder.entrypoints.app.setup_wizard import ModelsPage, SetupWizard, TermsPage
 from localdoc_finder.infrastructure.settings_io import set_settings
 
 GPU4 = Hardware("GTX 1650", 4096, 3500, 16000, 8000, 8, True)

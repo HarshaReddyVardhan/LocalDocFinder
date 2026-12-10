@@ -6,7 +6,6 @@ import pytest
 from tests.core.conftest import Env
 from tests.core.setup.fakes import Harness
 
-from localdoc_finder import cli, cli_setup
 from localdoc_finder.application.features import FEATURES
 from localdoc_finder.application.models.benchmark import BenchKind
 from localdoc_finder.application.setup.flow import (
@@ -17,6 +16,7 @@ from localdoc_finder.application.setup.flow import (
     SlowOffer,
     Stage,
 )
+from localdoc_finder.entrypoints import cli, cli_setup
 
 
 def args(**overrides: object) -> argparse.Namespace:

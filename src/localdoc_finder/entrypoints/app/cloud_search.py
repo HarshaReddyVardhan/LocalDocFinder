@@ -6,10 +6,10 @@ first (what is sent, what is rebuilt) and only applied once the user has confirm
 
 from dataclasses import dataclass
 
-from localdoc_finder.app.models_controller import ModelsController
-from localdoc_finder.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.domain.cloud_presets import preset_for
+from localdoc_finder.entrypoints.app.models_controller import ModelsController
+from localdoc_finder.entrypoints.app.settings_controller import CloudModel, SettingsController
 
 SENT_TEXT = (
     "The text of every indexed document (ID numbers masked; never-send files excluded) is sent "

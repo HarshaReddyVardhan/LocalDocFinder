@@ -9,11 +9,11 @@ from tests.core.app.test_models_panel import wait_for
 from tests.core.conftest import Env
 from tests.core.providers.test_openai_compat import KEY, FakeClient, api_error
 
-from localdoc_finder.app.cloud_provider_dialog import CloudProviderDialog
-from localdoc_finder.app.cloud_switcher import CloudChoice, CloudSwitcher
-from localdoc_finder.app.cloud_tab import CloudTab
-from localdoc_finder.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.application.settings import CloudProviderSettings, SettingsError
+from localdoc_finder.entrypoints.app.cloud_provider_dialog import CloudProviderDialog
+from localdoc_finder.entrypoints.app.cloud_switcher import CloudChoice, CloudSwitcher
+from localdoc_finder.entrypoints.app.cloud_tab import CloudTab
+from localdoc_finder.entrypoints.app.settings_controller import CloudModel, SettingsController
 from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore
 

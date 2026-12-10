@@ -5,13 +5,13 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from tests.core.conftest import Chat, Env, Power
 
-from localdoc_finder import mcp_server
 from localdoc_finder.application.llm.gateway import CHAT_LOCK
 from localdoc_finder.application.llm.rag import NOT_FOUND
 from localdoc_finder.application.privacy.policy import PrivacyFilter
 from localdoc_finder.application.settings import PrivacySettings
 from localdoc_finder.application.skills.base import SkillContext
-from localdoc_finder.mcp_server import Service, build_server
+from localdoc_finder.entrypoints import mcp_server
+from localdoc_finder.entrypoints.mcp_server import Service, build_server
 
 PAYMENTS = (
     "def retry_failed_payments(order):\n"

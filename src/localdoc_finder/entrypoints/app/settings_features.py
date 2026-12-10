@@ -19,12 +19,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.settings_controller import SettingsController
-from localdoc_finder.app.settings_tabs import SettingsTab
 from localdoc_finder.application.features import FEATURE_TITLES, enabled_features
 from localdoc_finder.application.models.manager import ProgressCallback
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.domain.models.starter import StarterPick
+from localdoc_finder.entrypoints.app.settings_controller import SettingsController
+from localdoc_finder.entrypoints.app.settings_tabs import SettingsTab
 
 logger = logging.getLogger(__name__)
 

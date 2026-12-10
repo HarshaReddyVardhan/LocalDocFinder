@@ -16,11 +16,11 @@ from watchdog.events import (
     FileMovedEvent,
 )
 
-from localdoc_finder import watcher
 from localdoc_finder.application.ports.store import INDEXING_PAUSED_KEY
+from localdoc_finder.entrypoints import watcher
+from localdoc_finder.entrypoints.watcher import ChangeHandler, Watcher, quick_reject
 from localdoc_finder.infrastructure.providers import ollama_http
 from localdoc_finder.infrastructure.windows.process import request_stop
-from localdoc_finder.watcher import ChangeHandler, Watcher, quick_reject
 
 DEBOUNCE = 30
 

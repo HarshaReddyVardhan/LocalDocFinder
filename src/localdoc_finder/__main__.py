@@ -13,10 +13,13 @@ from localdoc_finder.infrastructure.windows.process import is_frozen
 DEFAULT_ENTRY = "app"
 # entry -> (module with a ``main(argv)`` function, arguments always passed to it)
 _ENTRIES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "app": ("localdoc_finder.app.main", ()),
-    "watcher": ("localdoc_finder.watcher", ()),
-    "worker": ("localdoc_finder.worker", ()),
-    "setup": ("localdoc_finder.app.main", ("--setup",)),  # the windowed exe has no console
+    "app": ("localdoc_finder.entrypoints.app.main", ()),
+    "watcher": ("localdoc_finder.entrypoints.watcher", ()),
+    "worker": ("localdoc_finder.entrypoints.worker", ()),
+    "setup": (
+        "localdoc_finder.entrypoints.app.main",
+        ("--setup",),
+    ),  # the windowed exe has no console
     "selftest": ("localdoc_finder.entrypoints.selftest", ()),
 }
 

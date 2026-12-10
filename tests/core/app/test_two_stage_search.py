@@ -7,10 +7,10 @@ import pytest
 from PySide6.QtWidgets import QApplication
 from tests.core.app.test_app import FakeService, result, wait_for
 
-from localdoc_finder.app import window as window_mod
-from localdoc_finder.app.controller import Launcher, SearchOutcome
-from localdoc_finder.app.window import SearchWindow
 from localdoc_finder.application.skills.search import SearchResult
+from localdoc_finder.entrypoints.app import window as window_mod
+from localdoc_finder.entrypoints.app.controller import Launcher, SearchOutcome
+from localdoc_finder.entrypoints.app.window import SearchWindow
 
 KEYWORD = [result(path=r"D:\p\kw1.py"), result(path=r"D:\p\kw2.py")]
 FULL = [result(path=r"D:\p\kw2.py"), result(path=r"D:\p\full.py"), result(path=r"D:\p\kw1.py")]

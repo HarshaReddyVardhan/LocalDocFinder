@@ -4,9 +4,8 @@ import pytest
 from tests.core.conftest import Env
 from tests.core.providers.fakes import FakeOllamaClient
 
-from localdoc_finder import cli
 from localdoc_finder.domain.models.hardware import Hardware
-from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints import cli, runtime
 from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 
 

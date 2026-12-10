@@ -10,14 +10,14 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from tests.core.conftest import Env
 
-from localdoc_finder.app import controller, hotkey
-from localdoc_finder.app import main as app_main
-from localdoc_finder.app.controller import Launcher, SearchOutcome, SearchService
-from localdoc_finder.app.result_delegate import ROW_ROLE, ResultDelegate
-from localdoc_finder.app.window import EXPANDED_HEIGHT, Mode, SearchWindow
 from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.application.skills.search import SearchResult
 from localdoc_finder.application.terms import accept_terms
+from localdoc_finder.entrypoints.app import controller, hotkey
+from localdoc_finder.entrypoints.app import main as app_main
+from localdoc_finder.entrypoints.app.controller import Launcher, SearchOutcome, SearchService
+from localdoc_finder.entrypoints.app.result_delegate import ROW_ROLE, ResultDelegate
+from localdoc_finder.entrypoints.app.window import EXPANDED_HEIGHT, Mode, SearchWindow
 
 
 def result(**kw: object) -> SearchResult:
@@ -486,7 +486,8 @@ class TestWindow:
         win, service, _ = window
         monkeypatch.setattr(controller, "foreground_title", lambda: "a.py - proj - Cursor")
         monkeypatch.setattr(
-            "localdoc_finder.app.window.foreground_title", lambda: "a.py - proj - Cursor"
+            "localdoc_finder.entrypoints.app.window.foreground_title",
+            lambda: "a.py - proj - Cursor",
         )
         service.battery = True
         win.summon()

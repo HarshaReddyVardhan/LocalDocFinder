@@ -1,8 +1,8 @@
 """Always-on watcher: light (no ML, no LanceDB). Records changes in the SQLite queue and spawns
 the worker when the machine is on AC power, settled and idle.
 
-    pythonw -m localdoc_finder.watcher  # normally started at logon (see scripts/install_task.ps1)
-    python -m localdoc_finder.watcher --status
+    pythonw -m localdoc_finder watcher  # normally started at logon (see scripts/install_task.ps1)
+    python -m localdoc_finder watcher --status
 """
 
 import argparse
@@ -215,7 +215,7 @@ class WorkerLauncher(Protocol):
 
 
 class SubprocessLauncher:
-    """Starts ``python -m localdoc_finder.worker`` at below-normal priority, without a window."""
+    """Starts the worker (``python -m localdoc_finder worker``) at low priority, windowless."""
 
     def __init__(self, log_dir: Path) -> None:
         self._log_dir = log_dir

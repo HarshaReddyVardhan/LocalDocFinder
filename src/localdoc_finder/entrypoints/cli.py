@@ -17,7 +17,6 @@ from typing import Any
 from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
-from localdoc_finder import mcp_server, watcher, worker
 from localdoc_finder.application.doctor import format_checks, run_doctor
 from localdoc_finder.application.features import enabled_features, is_enabled
 from localdoc_finder.application.health import collect_health, format_health
@@ -35,12 +34,17 @@ from localdoc_finder.application.setup.flow import SetupError
 from localdoc_finder.application.setup.ollama_install import OllamaState
 from localdoc_finder.application.setup.plan import SetupPlanError
 from localdoc_finder.application.skills.base import Skill, load_skills
-from localdoc_finder.cli_cloud import CloudCommandError, add_cloud_parsers, run_cloud, run_keys
-from localdoc_finder.cli_compare import add_compare_parser, run_compare
-from localdoc_finder.cli_setup import add_setup_parser, run_setup
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
 from localdoc_finder.domain.models.residency import MemoryPlan, PlacementChoice
-from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints import mcp_server, runtime, watcher, worker
+from localdoc_finder.entrypoints.cli_cloud import (
+    CloudCommandError,
+    add_cloud_parsers,
+    run_cloud,
+    run_keys,
+)
+from localdoc_finder.entrypoints.cli_compare import add_compare_parser, run_compare
+from localdoc_finder.entrypoints.cli_setup import add_setup_parser, run_setup
 from localdoc_finder.entrypoints.evaluation import (
     EvalSpec,
     EvaluationError,

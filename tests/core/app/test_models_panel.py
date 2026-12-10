@@ -12,9 +12,12 @@ from tests.core.app.test_app import FakeService
 from tests.core.app.test_modes import FakeAssistant
 from tests.core.conftest import Chat, Env
 
-from localdoc_finder.app.controller import Launcher
-from localdoc_finder.app.models_controller import JobPlace, ModelsController
-from localdoc_finder.app.models_panel import (
+from localdoc_finder.application.models.registry import BETTER_OPTION, ModelRegistry
+from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.domain.models.hardware import Hardware, Load
+from localdoc_finder.entrypoints.app.controller import Launcher
+from localdoc_finder.entrypoints.app.models_controller import JobPlace, ModelsController
+from localdoc_finder.entrypoints.app.models_panel import (
     AUTOMATIC,
     CHOICE_COLUMN,
     NOTE_COLUMN,
@@ -29,10 +32,7 @@ from localdoc_finder.app.models_panel import (
     recommendation_text,
     used_for_text,
 )
-from localdoc_finder.app.window import Mode, SearchWindow
-from localdoc_finder.application.models.registry import BETTER_OPTION, ModelRegistry
-from localdoc_finder.application.skills.base import SkillContext
-from localdoc_finder.domain.models.hardware import Hardware, Load
+from localdoc_finder.entrypoints.app.window import Mode, SearchWindow
 
 GPU = Hardware("RTX 2070", 8192, 7000, 32000, 16000, 8, True)
 
@@ -51,8 +51,12 @@ def controller(
     chat.client.models["deepseek-r1:8b"] = {"caps": ["completion"], "size": 5 * 1024**3}
     chat.client.models["mxbai-embed-large"] = {"caps": ["embedding"], "size": 700 * 1024**2}
     monkeypatch.setattr("localdoc_finder.entrypoints.runtime.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_load", lambda: Load(10.0, 20))
+    monkeypatch.setattr(
+        "localdoc_finder.entrypoints.app.models_controller.probe_hardware", lambda: GPU
+    )
+    monkeypatch.setattr(
+        "localdoc_finder.entrypoints.app.models_controller.probe_load", lambda: Load(10.0, 20)
+    )
     chat.gateway._registry._probe = lambda: GPU
     return ModelsController(lambda: skill_ctx, env.data_dir / "settings.toml")
 
@@ -363,7 +367,7 @@ class TestHealthRefresh:
         assert not widget._timer.isActive()
 
     def test_the_interval_is_a_glance_not_a_monitor(self) -> None:
-        from localdoc_finder.app import models_panel
+        from localdoc_finder.entrypoints.app import models_panel
 
         assert models_panel.HEALTH_REFRESH_MS >= 10_000
 

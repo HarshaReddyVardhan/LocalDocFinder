@@ -3,8 +3,12 @@ from collections.abc import Callable
 import pytest
 from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox
 
-from localdoc_finder.app.assistant import CloudPreview
-from localdoc_finder.app.cloud_dialog import REMEMBER_TEXT, CloudAnswer, confirm_cloud_dialog
+from localdoc_finder.entrypoints.app.assistant import CloudPreview
+from localdoc_finder.entrypoints.app.cloud_dialog import (
+    REMEMBER_TEXT,
+    CloudAnswer,
+    confirm_cloud_dialog,
+)
 
 PREVIEW = CloudPreview("OpenRouter / m", "badge", "shield", "the exact text")
 

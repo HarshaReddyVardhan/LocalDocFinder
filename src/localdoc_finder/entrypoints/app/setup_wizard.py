@@ -26,12 +26,6 @@ from PySide6.QtWidgets import (
     QWizardPage,
 )
 
-from localdoc_finder.app.cloud_tab import CloudTab
-from localdoc_finder.app.scope_editor import ScopeEditor
-from localdoc_finder.app.settings_controller import SettingsController
-from localdoc_finder.app.settings_tabs import GeneralTab, UpdatesTab
-from localdoc_finder.app.setup_controller import SetupController
-from localdoc_finder.app.theme import scheme_in_use, style_check_boxes
 from localdoc_finder.application.features import FEATURE_TITLES, FEATURES, enabled_features
 from localdoc_finder.application.models.benchmark import Verdict, judge
 from localdoc_finder.application.ports.providers import ModelInfo
@@ -51,6 +45,12 @@ from localdoc_finder.application.terms import TERMS_TEXT, TERMS_TITLE
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_EMBED, Catalog
 from localdoc_finder.domain.models.fit import budget_mb, fits
 from localdoc_finder.domain.models.hardware import Hardware
+from localdoc_finder.entrypoints.app.cloud_tab import CloudTab
+from localdoc_finder.entrypoints.app.scope_editor import ScopeEditor
+from localdoc_finder.entrypoints.app.settings_controller import SettingsController
+from localdoc_finder.entrypoints.app.settings_tabs import GeneralTab, UpdatesTab
+from localdoc_finder.entrypoints.app.setup_controller import SetupController
+from localdoc_finder.entrypoints.app.theme import scheme_in_use, style_check_boxes
 
 WIZARD_TITLE = "Set up LocalDoc Finder"
 WIZARD_SIZE = (860, 540)  # the step rail takes the first STEP_RAIL_WIDTH px

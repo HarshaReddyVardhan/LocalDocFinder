@@ -34,7 +34,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.assistant import (
+from localdoc_finder.application.documents import DocumentError
+from localdoc_finder.application.ports.providers import ProviderError
+from localdoc_finder.application.skills.compare import Citation
+from localdoc_finder.entrypoints.app.assistant import (
     CloudPreview,
     CompareDone,
     Delta,
@@ -43,17 +46,14 @@ from localdoc_finder.app.assistant import (
     PreparedCompare,
     Step,
 )
-from localdoc_finder.app.cloud_dialog import CloudAnswer, confirm_cloud_dialog
-from localdoc_finder.app.compare_controller import (
+from localdoc_finder.entrypoints.app.cloud_dialog import CloudAnswer, confirm_cloud_dialog
+from localdoc_finder.entrypoints.app.compare_controller import (
     CITE_SCHEME,
     STARTER_PROMPTS,
     CompareController,
     link_labels,
     starter_selection,
 )
-from localdoc_finder.application.documents import DocumentError
-from localdoc_finder.application.ports.providers import ProviderError
-from localdoc_finder.application.skills.compare import Citation
 
 logger = logging.getLogger(__name__)
 

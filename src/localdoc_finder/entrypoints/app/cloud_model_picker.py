@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.settings_controller import CloudModel
+from localdoc_finder.entrypoints.app.settings_controller import CloudModel
 
 STAR_ON, STAR_OFF = "★", "☆"
 MAX_PRICE_USD = 10000.0

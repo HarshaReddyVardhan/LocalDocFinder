@@ -13,21 +13,6 @@ from tests.core.app.test_app import FakeService
 from tests.core.app.test_modes import FakeAssistant
 from tests.core.conftest import Chat, CloudRig, Env
 
-from localdoc_finder.app.assistant import (
-    AssistantService,
-    CloudPreview,
-    CompareDone,
-    CompareReview,
-    Delta,
-    Event,
-    PreparedCompare,
-    Step,
-)
-from localdoc_finder.app.cloud_dialog import CloudAnswer
-from localdoc_finder.app.compare_controller import STARTER_PROMPTS, CompareController
-from localdoc_finder.app.compare_panel import ComparePanel
-from localdoc_finder.app.controller import Launcher
-from localdoc_finder.app.window import Mode, SearchWindow
 from localdoc_finder.application.privacy.policy import PrivacyFilter
 from localdoc_finder.application.settings import PrivacySettings
 from localdoc_finder.application.skills.base import SkillContext
@@ -38,6 +23,21 @@ from localdoc_finder.application.skills.compare import (
     CompareSource,
     SourceInfo,
 )
+from localdoc_finder.entrypoints.app.assistant import (
+    AssistantService,
+    CloudPreview,
+    CompareDone,
+    CompareReview,
+    Delta,
+    Event,
+    PreparedCompare,
+    Step,
+)
+from localdoc_finder.entrypoints.app.cloud_dialog import CloudAnswer
+from localdoc_finder.entrypoints.app.compare_controller import STARTER_PROMPTS, CompareController
+from localdoc_finder.entrypoints.app.compare_panel import ComparePanel
+from localdoc_finder.entrypoints.app.controller import Launcher
+from localdoc_finder.entrypoints.app.window import Mode, SearchWindow
 
 OFFER_A = "Offer A: salary 90000 EUR, 25 days holiday."
 OFFER_B = "Offer B: salary 85000 EUR, 30 days holiday."

@@ -9,14 +9,23 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QMe
 from tests.core.app.test_models_panel import GPU, wait_for
 from tests.core.conftest import Chat, Env
 
-from localdoc_finder.app import main as app_main
-from localdoc_finder.app import settings_tabs
-from localdoc_finder.app.cloud_tab import CloudTab
-from localdoc_finder.app.models_controller import ModelsController
-from localdoc_finder.app.settings_controller import NO_UPDATES, SettingsController, app_version
-from localdoc_finder.app.settings_tabs import AboutTab, GeneralTab, IndexingTab
-from localdoc_finder.app.settings_window import MIN_WINDOW_SIZE, SettingsWindow
-from localdoc_finder.app.theme import (
+from localdoc_finder.application.indexing.indexing_control import IndexingStatus, StartResult
+from localdoc_finder.application.models.benchmark import BenchKind, BenchResult, record_result
+from localdoc_finder.application.settings import CloudProviderSettings, Settings, SettingsError
+from localdoc_finder.application.skills.base import SkillContext
+from localdoc_finder.domain.models.hardware import Load
+from localdoc_finder.entrypoints.app import main as app_main
+from localdoc_finder.entrypoints.app import settings_tabs
+from localdoc_finder.entrypoints.app.cloud_tab import CloudTab
+from localdoc_finder.entrypoints.app.models_controller import ModelsController
+from localdoc_finder.entrypoints.app.settings_controller import (
+    NO_UPDATES,
+    SettingsController,
+    app_version,
+)
+from localdoc_finder.entrypoints.app.settings_tabs import AboutTab, GeneralTab, IndexingTab
+from localdoc_finder.entrypoints.app.settings_window import MIN_WINDOW_SIZE, SettingsWindow
+from localdoc_finder.entrypoints.app.theme import (
     TOKENS,
     Scheme,
     apply_theme,
@@ -24,11 +33,6 @@ from localdoc_finder.app.theme import (
     scheme_in_use,
     secondary_text,
 )
-from localdoc_finder.application.indexing.indexing_control import IndexingStatus, StartResult
-from localdoc_finder.application.models.benchmark import BenchKind, BenchResult, record_result
-from localdoc_finder.application.settings import CloudProviderSettings, Settings, SettingsError
-from localdoc_finder.application.skills.base import SkillContext
-from localdoc_finder.domain.models.hardware import Load
 from localdoc_finder.infrastructure.settings_io import load_settings, set_setting
 from localdoc_finder.infrastructure.updates import UpdateKind, Updater
 
@@ -185,8 +189,12 @@ def models(
     chat: Chat, skill_ctx: SkillContext, env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> ModelsController:
     monkeypatch.setattr("localdoc_finder.entrypoints.runtime.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_hardware", lambda: GPU)
-    monkeypatch.setattr("localdoc_finder.app.models_controller.probe_load", lambda: Load(10.0, 20))
+    monkeypatch.setattr(
+        "localdoc_finder.entrypoints.app.models_controller.probe_hardware", lambda: GPU
+    )
+    monkeypatch.setattr(
+        "localdoc_finder.entrypoints.app.models_controller.probe_load", lambda: Load(10.0, 20)
+    )
     chat.gateway._registry._probe = lambda: GPU
     return ModelsController(lambda: skill_ctx, env.data_dir / "settings.toml")
 

@@ -23,15 +23,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.models_panel import ModelsPanel
-from localdoc_finder.app.scope_editor import ScopeEditor, pick_folder
-from localdoc_finder.app.settings_controller import SettingsController, app_version
-from localdoc_finder.app.theme import THEME_CHOICES, section_title
-from localdoc_finder.app.whats_new import NO_NOTES
 from localdoc_finder.application.indexing.indexing_control import IndexingControl
 from localdoc_finder.application.models.benchmark import BenchKind, Verdict, judge
 from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.application.settings_schema import OptionSpec, editable_options
+from localdoc_finder.entrypoints.app.models_panel import ModelsPanel
+from localdoc_finder.entrypoints.app.scope_editor import ScopeEditor, pick_folder
+from localdoc_finder.entrypoints.app.settings_controller import SettingsController, app_version
+from localdoc_finder.entrypoints.app.theme import THEME_CHOICES, section_title
+from localdoc_finder.entrypoints.app.whats_new import NO_NOTES
 from localdoc_finder.infrastructure.updates import DOWNLOADED_PERCENT, UpdateKind, UpdateOutcome
 
 KEY_PROMPT_TITLE = "API key"

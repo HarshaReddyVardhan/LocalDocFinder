@@ -10,7 +10,6 @@ from tests.core.conftest import Env
 from tests.core.providers.cloud_fakes import FakeCloudClient, make_backend
 from tests.core.providers.fakes import FakeOllamaClient
 
-from localdoc_finder import cli, cli_cloud, worker
 from localdoc_finder.application import doctor
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.ports.store import EMBEDDER_APPROVED_KEY
@@ -25,7 +24,7 @@ from localdoc_finder.application.settings import (
     Settings,
 )
 from localdoc_finder.domain.models.hardware import Hardware
-from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints import cli, cli_cloud, runtime, worker
 from localdoc_finder.infrastructure.providers.cloud_embed import CloudEmbedder
 from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.secrets import MemoryKeyStore

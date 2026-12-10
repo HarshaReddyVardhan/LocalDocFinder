@@ -31,8 +31,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.controller import ResultRow
-from localdoc_finder.app.theme import secondary_text
+from localdoc_finder.entrypoints.app.controller import ResultRow
+from localdoc_finder.entrypoints.app.theme import secondary_text
 from localdoc_finder.infrastructure.extractors.image import thumbnail_path
 
 _V = TypeVar("_V")

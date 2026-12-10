@@ -69,45 +69,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdoc_finder.app.assistant import (
-    AssistantService,
-    ChatState,
-    CloudPreview,
-    Delta,
-    Event,
-    Failed,
-    Finished,
-)
-from localdoc_finder.app.cloud_dialog import CloudAnswer, confirm_cloud_dialog
-from localdoc_finder.app.cloud_switcher import CloudChoice, CloudSwitcher
-from localdoc_finder.app.compare_controller import CompareController
-from localdoc_finder.app.compare_panel import (
-    ComparePanel,
-    ask_pasted_text,
-    ask_path,
-    pick_documents,
-)
-from localdoc_finder.app.controller import (
-    Launcher,
-    ResultRow,
-    SearchOutcome,
-    SearchService,
-    foreground_title,
-    guess_project,
-    result_rows,
-)
-from localdoc_finder.app.mode_bar import ModeBar
-from localdoc_finder.app.refine_bar import RefineBar
-from localdoc_finder.app.result_delegate import REVEAL_TIP, ROW_ROLE, ResultDelegate
-from localdoc_finder.app.theme import (
-    Scheme,
-    card_colours,
-    popup_style,
-    scheme_in_use,
-    search_icon,
-    settings_icon,
-    style_check_boxes,
-)
 from localdoc_finder.application.documents import DocumentError
 from localdoc_finder.application.features import FEATURES
 from localdoc_finder.application.llm.rag import CODE_KINDS, Source
@@ -116,6 +77,45 @@ from localdoc_finder.application.settings import SettingsError
 from localdoc_finder.application.skills.base import panel_skills
 from localdoc_finder.application.skills.chat import SessionSummary
 from localdoc_finder.application.skills.search import SearchResult
+from localdoc_finder.entrypoints.app.assistant import (
+    AssistantService,
+    ChatState,
+    CloudPreview,
+    Delta,
+    Event,
+    Failed,
+    Finished,
+)
+from localdoc_finder.entrypoints.app.cloud_dialog import CloudAnswer, confirm_cloud_dialog
+from localdoc_finder.entrypoints.app.cloud_switcher import CloudChoice, CloudSwitcher
+from localdoc_finder.entrypoints.app.compare_controller import CompareController
+from localdoc_finder.entrypoints.app.compare_panel import (
+    ComparePanel,
+    ask_pasted_text,
+    ask_path,
+    pick_documents,
+)
+from localdoc_finder.entrypoints.app.controller import (
+    Launcher,
+    ResultRow,
+    SearchOutcome,
+    SearchService,
+    foreground_title,
+    guess_project,
+    result_rows,
+)
+from localdoc_finder.entrypoints.app.mode_bar import ModeBar
+from localdoc_finder.entrypoints.app.refine_bar import RefineBar
+from localdoc_finder.entrypoints.app.result_delegate import REVEAL_TIP, ROW_ROLE, ResultDelegate
+from localdoc_finder.entrypoints.app.theme import (
+    Scheme,
+    card_colours,
+    popup_style,
+    scheme_in_use,
+    search_icon,
+    settings_icon,
+    style_check_boxes,
+)
 
 logger = logging.getLogger(__name__)
 

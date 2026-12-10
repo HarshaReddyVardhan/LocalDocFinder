@@ -3,11 +3,11 @@ from pathlib import Path
 import pytest
 from tests.core.conftest import Env
 
-from localdoc_finder import worker
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.ports.store import CHUNKS, DOCUMENTS, INDEXING_PAUSED_KEY
+from localdoc_finder.entrypoints import worker
+from localdoc_finder.entrypoints.worker import WorkerOptions, WorkerParts, run_worker
 from localdoc_finder.infrastructure.store.sqlite import StateDb
-from localdoc_finder.worker import WorkerOptions, WorkerParts, run_worker
 
 RESUME = (
     "Jane Doe\nSummary\nBackend engineer\nWork Experience\nBuilt payment systems in Python\n"

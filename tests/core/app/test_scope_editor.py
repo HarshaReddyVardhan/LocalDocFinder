@@ -3,10 +3,10 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication
 from tests.core.setup.fakes import Harness
 
-from localdoc_finder.app.scope_editor import ScopeEditor
 from localdoc_finder.application.settings import ScopeSettings
 from localdoc_finder.domain.file_kinds import FileKind
 from localdoc_finder.domain.scope.protection import SystemProtection
+from localdoc_finder.entrypoints.app.scope_editor import ScopeEditor
 
 ENV = {"SystemRoot": r"C:\Windows", "SystemDrive": "C:"}
 PROTECTION = SystemProtection(ENV, Path("C:/Users/me"))

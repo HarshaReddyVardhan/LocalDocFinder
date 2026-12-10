@@ -14,7 +14,7 @@ $python = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) { throw "python.exe not found in $root\.venv - create the venv first (uv sync)." }
 
 $state = if ($Uninstall) { "off" } else { "on" }
-& $python -m localdoc_finder.cli autostart $state
+& $python -m localdoc_finder.entrypoints.cli autostart $state
 if ($LASTEXITCODE -ne 0) { throw "ldf autostart $state failed" }
 if (-not $Uninstall) {
     Write-Host "Start now with:  Start-ScheduledTask -TaskName 'LocalDocFinder Watcher'; Start-ScheduledTask -TaskName 'LocalDocFinder Search'"

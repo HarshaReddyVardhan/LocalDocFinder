@@ -1,6 +1,6 @@
 """Entry point: tray icon, global hotkey and the search window.
 
-pythonw -m localdoc_finder.app          (or ``python -m localdoc_finder.app --show``)
+pythonw -m localdoc_finder app          (or ``python -m localdoc_finder app --show``)
 """
 
 import argparse
@@ -17,20 +17,6 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from localdoc_finder.app.assistant import AssistantService
-from localdoc_finder.app.cloud_switcher import CloudSwitcher
-from localdoc_finder.app.compare_controller import CompareController
-from localdoc_finder.app.controller import Launcher, SearchService
-from localdoc_finder.app.hotkey import HotkeyFilter
-from localdoc_finder.app.models_controller import ModelsController
-from localdoc_finder.app.settings_controller import SettingsController
-from localdoc_finder.app.settings_window import SettingsWindow
-from localdoc_finder.app.setup_controller import SetupController
-from localdoc_finder.app.setup_wizard import SetupWizard
-from localdoc_finder.app.theme import apply_theme
-from localdoc_finder.app.update_scheduler import UpdateScheduler
-from localdoc_finder.app.whats_new import show_whats_new
-from localdoc_finder.app.window import SearchWindow
 from localdoc_finder.application.features import enabled_features
 from localdoc_finder.application.indexing.indexing_control import WORKER_LOCK, IndexingControl
 from localdoc_finder.application.llm.cloud import CloudConsent
@@ -42,6 +28,20 @@ from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.application.terms import accept_terms, terms_accepted
 from localdoc_finder.domain.models.catalog import load_catalog
 from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints.app.assistant import AssistantService
+from localdoc_finder.entrypoints.app.cloud_switcher import CloudSwitcher
+from localdoc_finder.entrypoints.app.compare_controller import CompareController
+from localdoc_finder.entrypoints.app.controller import Launcher, SearchService
+from localdoc_finder.entrypoints.app.hotkey import HotkeyFilter
+from localdoc_finder.entrypoints.app.models_controller import ModelsController
+from localdoc_finder.entrypoints.app.settings_controller import SettingsController
+from localdoc_finder.entrypoints.app.settings_window import SettingsWindow
+from localdoc_finder.entrypoints.app.setup_controller import SetupController
+from localdoc_finder.entrypoints.app.setup_wizard import SetupWizard
+from localdoc_finder.entrypoints.app.theme import apply_theme
+from localdoc_finder.entrypoints.app.update_scheduler import UpdateScheduler
+from localdoc_finder.entrypoints.app.whats_new import show_whats_new
+from localdoc_finder.entrypoints.app.window import SearchWindow
 from localdoc_finder.entrypoints.lifecycle import start_watcher
 from localdoc_finder.entrypoints.setup_wiring import FlowBuilder, build_flow
 from localdoc_finder.infrastructure.logging_setup import configure_logging, install_excepthooks
@@ -215,7 +215,7 @@ class Lazy(Generic[T]):
 
 def make_indexing_control(settings: Settings, state: StateStore) -> IndexingControl:
     """Manual start/pause of indexing; the watcher module is imported only when it is needed."""
-    from localdoc_finder.watcher import SubprocessLauncher  # pulls in watchdog
+    from localdoc_finder.entrypoints.watcher import SubprocessLauncher  # pulls in watchdog
 
     return IndexingControl(
         state,

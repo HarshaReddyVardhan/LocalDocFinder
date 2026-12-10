@@ -39,7 +39,7 @@ dependencies = [
 ]
 
 [project.scripts]
-ldf = "localdoc_finder.cli:main"
+ldf = "localdoc_finder.entrypoints.cli:main"
 
 [dependency-groups]
 dev = [
@@ -127,7 +127,7 @@ name = "Domain is pure"
 type = "forbidden"
 source_modules = ["localdoc_finder.domain"]
 forbidden_modules = [
-    "localdoc_finder.app",
+    "localdoc_finder.entrypoints.app",
     "PySide6",
     "lancedb",
     "ollama",
@@ -144,7 +144,7 @@ source_modules = [
     "localdoc_finder.application",
     "localdoc_finder.infrastructure",
 ]
-forbidden_modules = ["localdoc_finder.app", "PySide6"]
+forbidden_modules = ["localdoc_finder.entrypoints.app", "PySide6"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

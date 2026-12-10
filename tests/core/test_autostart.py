@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from localdoc_finder import cli
+from localdoc_finder.entrypoints import cli
 from localdoc_finder.infrastructure.windows import autostart
 from localdoc_finder.infrastructure.windows.autostart import (
     TASKS,

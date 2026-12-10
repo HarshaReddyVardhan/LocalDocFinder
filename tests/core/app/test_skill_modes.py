@@ -11,9 +11,6 @@ from PySide6.QtWidgets import QApplication
 from tests.core.app.test_app import FakeService
 from tests.core.app.test_modes import FakeAssistant, wait_for
 
-from localdoc_finder.app.assistant import AssistantService, Delta, Event, Failed, Finished
-from localdoc_finder.app.controller import Launcher
-from localdoc_finder.app.window import Mode, SearchWindow, SkillMode
 from localdoc_finder.application.skills.base import (
     SKILLS,
     UI_PANEL,
@@ -22,6 +19,15 @@ from localdoc_finder.application.skills.base import (
     SkillInput,
     panel_skills,
 )
+from localdoc_finder.entrypoints.app.assistant import (
+    AssistantService,
+    Delta,
+    Event,
+    Failed,
+    Finished,
+)
+from localdoc_finder.entrypoints.app.controller import Launcher
+from localdoc_finder.entrypoints.app.window import Mode, SearchWindow, SkillMode
 
 
 class ShoutInput(SkillInput):

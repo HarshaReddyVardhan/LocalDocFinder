@@ -10,10 +10,11 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 from tests.core.app.test_app import FakeService, result
 
-from localdoc_finder.app.assistant import ChatState, Delta, Event, Failed, Finished
-from localdoc_finder.app.controller import Launcher
-from localdoc_finder.app.theme import Scheme
-from localdoc_finder.app.window import (
+from localdoc_finder.application.llm.rag import Source
+from localdoc_finder.entrypoints.app.assistant import ChatState, Delta, Event, Failed, Finished
+from localdoc_finder.entrypoints.app.controller import Launcher
+from localdoc_finder.entrypoints.app.theme import Scheme
+from localdoc_finder.entrypoints.app.window import (
     EXPANDED_HEIGHT,
     SHADOW,
     Mode,
@@ -21,7 +22,6 @@ from localdoc_finder.app.window import (
     _Signals,
     _StreamJob,
 )
-from localdoc_finder.application.llm.rag import Source
 
 
 def source(n: int = 1, path: str = r"D:\p\a.py", line: int = 7) -> Source:
@@ -326,7 +326,7 @@ class TestAnswersFromTheIndex:
     ) -> None:
         window, _, _ = parts
         window.set_mode(Mode.CHAT)
-        from localdoc_finder.app.controller import SearchOutcome
+        from localdoc_finder.entrypoints.app.controller import SearchOutcome
 
         window._on_outcome(window._generation, SearchOutcome([result()], 1.0))
         assert window.list.count() == 0
@@ -355,9 +355,9 @@ class TestChat:
     ) -> None:
         window, assistant, _ = parts
         window.show_results(
-            __import__("localdoc_finder.app.controller", fromlist=["SearchOutcome"]).SearchOutcome(
-                [result(path=r"D:\p\resume.pdf")], 1.0
-            )
+            __import__(
+                "localdoc_finder.entrypoints.app.controller", fromlist=["SearchOutcome"]
+            ).SearchOutcome([result(path=r"D:\p\resume.pdf")], 1.0)
         )
         QTest.keyClick(window.input, Qt.Key.Key_T, Qt.KeyboardModifier.ControlModifier)
         assert window.mode is Mode.CHAT

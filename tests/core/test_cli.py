@@ -7,7 +7,6 @@ from pydantic import Field
 from tests.core.conftest import Chat, Env
 from tests.core.providers.fakes import FakeOllamaClient
 
-from localdoc_finder import cli
 from localdoc_finder.application.models.registry import ModelRegistry
 from localdoc_finder.application.ports.providers import ModelInfo, ProviderError
 from localdoc_finder.application.settings import FeatureSettings, SettingsError
@@ -20,7 +19,7 @@ from localdoc_finder.application.skills.base import (
     register_skill,
 )
 from localdoc_finder.domain.models.hardware import Hardware
-from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints import cli, runtime
 from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 
 
