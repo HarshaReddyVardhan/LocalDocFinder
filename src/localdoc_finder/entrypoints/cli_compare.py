@@ -8,7 +8,6 @@ instruction do not fit the one-positional shape of the generated commands.
 """
 
 import argparse
-from collections.abc import Callable
 
 from pydantic import ValidationError
 
@@ -24,18 +23,26 @@ from localdoc_finder.application.skills.compare import (
     Progress,
 )
 from localdoc_finder.entrypoints import runtime
+from localdoc_finder.entrypoints.cli_common import (
+    EXIT_ERROR,
+    EXIT_OK,
+    EXIT_USAGE,
+    Command,
+    Console,
+    Printer,
+    add_command,
+)
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
-EXIT_OK = 0
-EXIT_ERROR = 1
-EXIT_USAGE = 2
 TEXT_SEPARATOR = "="
 _ERROR_PREFIX = "Value error, "
 
 
-def add_compare_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    command = sub.add_parser(
-        "compare", help="compare any number of files or texts by your own instruction"
+def register(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> tuple[Command, ...]:
+    """Add the ``compare`` parser; the command is found again through ``args.ldf_command``."""
+    compare = Command("compare", _run)
+    command = add_command(
+        sub, compare, description="compare any number of files or texts by your own instruction"
     )
     command.add_argument(
         "-p",
@@ -59,6 +66,7 @@ def add_compare_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]
         default=argparse.SUPPRESS,  # keep the value given before the command name
         help="allow this command to send (masked) text to the configured cloud provider",
     )
+    return (compare,)
 
 
 def sources_from(args: argparse.Namespace) -> list[CompareSource]:
@@ -76,11 +84,15 @@ def _usage_problems(exc: ValidationError) -> list[str]:
     return [e["msg"].removeprefix(_ERROR_PREFIX) for e in exc.errors(include_input=False)]
 
 
+def _run(args: argparse.Namespace, settings: Settings, console: Console) -> int:
+    return run_compare(args, settings, console.emit, console.err)
+
+
 def run_compare(
     args: argparse.Namespace,
     settings: Settings,
-    emit: Callable[[str], None],
-    err: Callable[[str], None],
+    emit: Printer,
+    err: Printer,
 ) -> int:
     """Stream the answer through ``emit`` and the steps and problems through ``err``."""
     try:

@@ -166,7 +166,7 @@ def test_main_dispatches_ve_setup(
 ) -> None:
     seen: list[argparse.Namespace] = []
     monkeypatch.setattr(cli, "load_settings", lambda: env.settings)
-    monkeypatch.setattr(cli, "run_setup", lambda a, s, o, e: seen.append(a) or 0)
+    monkeypatch.setattr(cli_setup, "run_setup", lambda a, s, o, e: seen.append(a) or 0)
     assert cli.main(["setup", "--dry-run", "--extras", "caption"]) == 0
     assert seen[0].dry_run
     assert seen[0].extras == ["caption"]

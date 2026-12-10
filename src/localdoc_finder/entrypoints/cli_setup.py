@@ -18,16 +18,21 @@ from localdoc_finder.application.setup.flow import (
 )
 from localdoc_finder.application.setup.ollama_install import OllamaState
 from localdoc_finder.application.setup.plan import EXTRA_ROLES, SetupChoices
+from localdoc_finder.entrypoints.cli_common import Command, Console, Printer, add_command
 from localdoc_finder.entrypoints.setup_wiring import FlowBuilder, build_flow
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
-Printer = Callable[[str], None]
 Asker = Callable[[str], bool]
 PROGRESS_STEP = 0.1  # print a download line at most every 10 %
 
 
-def add_setup_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    setup = sub.add_parser("setup", help="install Ollama, pick and download models, speed-test")
+def register(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> tuple[Command, ...]:
+    """Add the ``setup`` parser; the command is found again through ``args.ldf_command``."""
+    # Setup starts Ollama itself (or installs it), so the CLI must not start it first.
+    command = Command("setup", _run, needs_model_server=False)
+    setup = add_command(
+        sub, command, description="install Ollama, pick and download models, speed-test"
+    )
     setup.add_argument("--yes", action="store_true", help="accept every prompt")
     setup.add_argument("--embed", metavar="MODEL", help="embedding model (default: auto-picked)")
     setup.add_argument("--chat", metavar="MODEL", help="chat model (default: auto-picked)")
@@ -45,6 +50,11 @@ def add_setup_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]")
         "--no-install-ollama", action="store_true", help="never download or install Ollama"
     )
     setup.add_argument("--skip-bench", action="store_true", help="skip the speed test")
+    return (command,)
+
+
+def _run(args: argparse.Namespace, settings: Settings, console: Console) -> int:
+    return run_setup(args, settings, console.out, console.err)
 
 
 def ask_yes_no(question: str) -> bool:

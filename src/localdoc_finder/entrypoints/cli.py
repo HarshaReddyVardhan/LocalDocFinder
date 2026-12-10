@@ -9,7 +9,7 @@ import logging
 import sys
 import types
 import typing
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -31,22 +31,35 @@ from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.ports.store import StateStore
 from localdoc_finder.application.power import PowerGate
 from localdoc_finder.application.search.rerank import Reranker
-from localdoc_finder.application.settings import Settings, SettingsError
+from localdoc_finder.application.settings import DATA_DIR_NAME, Settings, SettingsError
 from localdoc_finder.application.setup.flow import SetupError
 from localdoc_finder.application.setup.ollama_install import OllamaState
 from localdoc_finder.application.setup.plan import SetupPlanError
 from localdoc_finder.application.skills.base import Skill, load_skills
 from localdoc_finder.domain.models.catalog import ROLE_CHAT
 from localdoc_finder.domain.models.residency import MemoryPlan, PlacementChoice
-from localdoc_finder.entrypoints import mcp_server, runtime, watcher, worker
-from localdoc_finder.entrypoints.cli_cloud import (
-    CloudCommandError,
-    add_cloud_parsers,
-    run_cloud,
-    run_keys,
+from localdoc_finder.entrypoints import (
+    cli_cloud,
+    cli_compare,
+    cli_setup,
+    mcp_server,
+    runtime,
+    watcher,
+    worker,
 )
-from localdoc_finder.entrypoints.cli_compare import add_compare_parser, run_compare
-from localdoc_finder.entrypoints.cli_setup import add_setup_parser, run_setup
+from localdoc_finder.entrypoints.cli_cloud import CloudCommandError
+from localdoc_finder.entrypoints.cli_common import (
+    EXIT_ERROR,
+    EXIT_OK,
+    EXIT_USAGE,
+    Command,
+    Console,
+    add_command,
+    args_and_settings,
+    err,
+    out,
+    settings_only,
+)
 from localdoc_finder.entrypoints.evaluation import (
     Evaluator,
     format_answers,
@@ -57,7 +70,7 @@ from localdoc_finder.infrastructure.extractors.ocr import WindowsOcr
 from localdoc_finder.infrastructure.logging_setup import configure_logging
 from localdoc_finder.infrastructure.providers.ollama import OllamaProvider
 from localdoc_finder.infrastructure.providers.ollama_service import ensure_ollama_running
-from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStoreError
+from localdoc_finder.infrastructure.secrets import KeyStoreError
 from localdoc_finder.infrastructure.settings_io import FileSettingsWriter, load_settings
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 from localdoc_finder.infrastructure.windows.autostart import Autostart, AutostartError
@@ -65,25 +78,7 @@ from localdoc_finder.infrastructure.windows.hardware import probe_hardware, prob
 
 logger = logging.getLogger("cli")
 
-EXIT_OK = 0
-EXIT_ERROR = 1
-EXIT_USAGE = 2
 DOCS_LIMIT = 50
-
-
-def out(text: str = "") -> None:
-    """The CLI's only stdout writer (library code never prints)."""
-    sys.stdout.write(text + "\n")
-
-
-def emit(text: str) -> None:
-    """Streamed answer text: written as it arrives, with no line break added."""
-    sys.stdout.write(text)
-    sys.stdout.flush()
-
-
-def err(text: str) -> None:
-    sys.stderr.write(text + "\n")
 
 
 def _unwrap(annotation: object) -> object:
@@ -346,10 +341,22 @@ def cmd_doctor(settings: Settings) -> int:
     return EXIT_OK if all(c.ok for c in checks) else EXIT_ERROR
 
 
+def _skill_command(skill_cls: type[Skill]) -> Command:
+    return Command(
+        skill_cls.name, lambda args, settings, _console: run_skill(skill_cls, args, settings)
+    )
+
+
+def _run_worker(argv: Sequence[str]) -> int:
+    """``ldf index``: the worker has its own options, so it gets the rest of the line as is."""
+    return worker.main(list(argv))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ldf", description="Local search + chat-with-documents.")
+    # argparse formats help with %, so the literal percent signs are doubled.
     parser.add_argument(
-        "--data-dir", help="data directory (default %%LOCALAPPDATA%%\\LocalDocFinderData)"
+        "--data-dir", help=f"data directory (default %%LOCALAPPDATA%%\\{DATA_DIR_NAME})"
     )
     parser.add_argument(
         "--cloud-ok",
@@ -360,11 +367,19 @@ def build_parser() -> argparse.ArgumentParser:
     for skill_cls in load_skills():
         if skill_cls.cli_custom:  # its command is added by hand below
             continue
-        command = sub.add_parser(skill_cls.name, help=skill_cls.description)
+        command = add_command(sub, _skill_command(skill_cls), description=skill_cls.description)
         add_input_arguments(command, dict(skill_cls.Input.model_fields), skill_cls.cli_positional)
-        command.set_defaults(skill=skill_cls)
-    sub.add_parser("index", help="run the indexing worker now (ldf index --help for options)")
-    models = sub.add_parser("models", help="installed models, role choices and recommendations")
+    # Reached only through ``ldf --data-dir X index``: with ``index`` first, ``main`` hands over.
+    add_command(
+        sub,
+        Command("index", lambda _args, _settings, _console: _run_worker([])),
+        description="run the indexing worker now (ldf index --help for options)",
+    )
+    models = add_command(
+        sub,
+        Command("models", args_and_settings(cmd_models)),
+        description="installed models, role choices and recommendations",
+    )
     models.add_argument(
         "--pull", metavar="MODEL", help="download a model (e.g. the recommended one)"
     )
@@ -379,9 +394,15 @@ def build_parser() -> argparse.ArgumentParser:
         "NAME --embeddings); leave it out for a local Ollama model",
     )
     models.add_argument("--yes", action="store_true", help="confirm the re-index for --embedder")
-    sub.add_parser("health", help="queue, VRAM, loaded models and cloud spend")
-    evaluate = sub.add_parser(
-        "eval", help="compare embedding models (and, with --ask, answers) on your own queries"
+    add_command(
+        sub,
+        Command("health", settings_only(cmd_health)),
+        description="queue, VRAM, loaded models and cloud spend",
+    )
+    evaluate = add_command(
+        sub,
+        Command("eval", args_and_settings(cmd_eval)),
+        description="compare embedding models (and, with --ask, answers) on your own queries",
     )
     evaluate.add_argument("--spec", default="eval/queries.yaml", help="queries file")
     evaluate.add_argument("--models", nargs="+", help="models to compare (default: the spec's)")
@@ -407,15 +428,35 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="retrieval only: compare ranking-weight combinations (not with --ask)",
     )
-    add_compare_parser(sub)
-    add_cloud_parsers(sub)
-    add_setup_parser(sub)
-    autostart = sub.add_parser("autostart", help="start the watcher and tray app with Windows")
+    cli_compare.register(sub)
+    cli_cloud.register(sub)
+    cli_setup.register(sub)
+    autostart = add_command(
+        sub,
+        Command("autostart", lambda args, _s, _c: cmd_autostart(args), needs_model_server=False),
+        description="start the watcher and tray app with Windows",
+    )
     autostart.add_argument("state", choices=("on", "off"))
-    sub.add_parser("mcp", help="serve search and ask to MCP clients over stdio")
-    sub.add_parser("doctor", help="check the environment and explain any problem")
-    sub.add_parser("status", help="index and queue state")
-    docs = sub.add_parser("docs", help="list the files that are indexed (searchable)")
+    add_command(
+        sub,
+        Command("mcp", settings_only(cmd_mcp)),
+        description="serve search and ask to MCP clients over stdio",
+    )
+    add_command(
+        sub,
+        Command("doctor", settings_only(cmd_doctor), needs_model_server=False),
+        description="check the environment and explain any problem",
+    )
+    add_command(
+        sub,
+        Command("status", settings_only(_status), needs_model_server=False),
+        description="index and queue state",
+    )
+    docs = add_command(
+        sub,
+        Command("docs", args_and_settings(cmd_docs), needs_model_server=False),
+        description="list the files that are indexed (searchable)",
+    )
     docs.add_argument("contains", nargs="?", default="", help="only paths containing this text")
     docs.add_argument("--failed", action="store_true", help="only files that could not be indexed")
     docs.add_argument("--limit", type=int, default=DOCS_LIMIT, help="how many to show")
@@ -447,8 +488,8 @@ def _report(exc: Exception) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     tokens = list(sys.argv[1:] if argv is None else argv)
-    if tokens and tokens[0] == "index":  # the worker has its own options; hand them over untouched
-        return worker.main(tokens[1:])
+    if tokens and tokens[0] == "index":  # hand the worker its options untouched
+        return _run_worker(tokens[1:])
     args = build_parser().parse_args(argv)
     try:
         settings = load_settings()
@@ -481,36 +522,18 @@ def _status(settings: Settings) -> int:
     return EXIT_OK
 
 
-_NO_MODEL_SERVER = frozenset({"keys", "cloud", "autostart", "doctor", "status", "docs", "setup"})
-
-
-def _ensure_model_server(args: argparse.Namespace, settings: Settings) -> None:
+def _ensure_model_server(command: Command, settings: Settings) -> None:
     """Start Ollama when a command needs models and it is installed but stopped."""
-    if args.command in _NO_MODEL_SERVER:
+    if not command.needs_model_server:
         return
     if ensure_ollama_running(settings.ollama_host) is not OllamaState.RUNNING:
         err("warning: Ollama is not running and could not be started; model calls will fail.")
 
 
 def _dispatch(args: argparse.Namespace, settings: Settings) -> int:
-    _ensure_model_server(args, settings)
-    handlers: dict[str, Callable[[], int]] = {
-        "index": lambda: worker.main([]),  # reached only through ``ldf --data-dir X index``
-        "models": lambda: cmd_models(settings, args),
-        "health": lambda: cmd_health(settings),
-        "eval": lambda: cmd_eval(settings, args),
-        "mcp": lambda: cmd_mcp(settings),
-        "keys": lambda: run_keys(args, settings, KeyringStore(), out),
-        "cloud": lambda: run_cloud(args, settings, KeyringStore(), out),
-        "compare": lambda: run_compare(args, settings, emit, err),
-        "setup": lambda: run_setup(args, settings, out, err),
-        "autostart": lambda: cmd_autostart(args),
-        "doctor": lambda: cmd_doctor(settings),
-        "status": lambda: _status(settings),
-        "docs": lambda: cmd_docs(settings, args),
-    }
-    handler = handlers.get(args.command)
-    return handler() if handler else run_skill(args.skill, args, settings)
+    command: Command = args.ldf_command
+    _ensure_model_server(command, settings)
+    return command.run(args, settings, Console())
 
 
 if __name__ == "__main__":

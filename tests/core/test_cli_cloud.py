@@ -279,7 +279,7 @@ class TestThroughTheMainCommand:
     ) -> None:
         store = MemoryKeyStore()
         monkeypatch.setattr(cli, "load_settings", lambda: env.settings)
-        monkeypatch.setattr(cli, "KeyringStore", lambda: store)
+        monkeypatch.setattr(cli_cloud, "KeyringStore", lambda: store)
         assert cli.main(["cloud", "add", "p", "--base-url", "https://x/v1"]) == 0
         assert cli.main(["cloud", "route", "chat=wrong"]) == 2
         assert "policy must be" in capsys.readouterr().err
@@ -301,6 +301,6 @@ class TestThroughTheMainCommand:
                 raise KeyStoreError("vault locked")
 
         monkeypatch.setattr(cli, "load_settings", lambda: env.settings)
-        monkeypatch.setattr(cli, "KeyringStore", Broken)
+        monkeypatch.setattr(cli_cloud, "KeyringStore", Broken)
         assert cli.main(["keys", "delete", "p"]) == 1
         assert "vault locked" in capsys.readouterr().err

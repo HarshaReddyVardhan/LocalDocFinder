@@ -15,13 +15,13 @@ from localdoc_finder.application.settings import Settings
 from localdoc_finder.domain.cloud_presets import PRESETS
 from localdoc_finder.domain.errors import LdfError
 from localdoc_finder.domain.models.catalog import ROLES
+from localdoc_finder.entrypoints.cli_common import EXIT_OK, Command, Console, Printer, add_command
 from localdoc_finder.infrastructure.providers.openai_compat import OpenAICompatibleProvider
-from localdoc_finder.infrastructure.secrets import KeyStore
+from localdoc_finder.infrastructure.secrets import KeyringStore, KeyStore
 from localdoc_finder.infrastructure.settings_io import set_setting
 from localdoc_finder.infrastructure.store.sqlite import StateDb
 
 POLICIES = ("local", "cloud", "auto")
-Printer = Callable[[str], None]
 ProviderFactory = Callable[[str, Settings, str], OpenAICompatibleProvider]
 
 
@@ -29,8 +29,13 @@ class CloudCommandError(LdfError, RuntimeError):
     """Bad arguments to a cloud command."""
 
 
-def add_cloud_parsers(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    keys = sub.add_parser("keys", help="store API keys in Windows Credential Manager")
+def register(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> tuple[Command, ...]:
+    """Add the ``keys`` and ``cloud`` parsers; neither needs the model server (no model calls)."""
+    keys_command = Command("keys", _run_keys, needs_model_server=False)
+    cloud_command = Command("cloud", _run_cloud, needs_model_server=False)
+    keys = add_command(
+        sub, keys_command, description="store API keys in Windows Credential Manager"
+    )
     keys_sub = keys.add_subparsers(dest="keys_command", required=True)
     set_cmd = keys_sub.add_parser("set", help="store a key (prompted; never shown)")
     set_cmd.add_argument("provider")
@@ -39,7 +44,7 @@ def add_cloud_parsers(sub: "argparse._SubParsersAction[argparse.ArgumentParser]"
     delete = keys_sub.add_parser("delete", help="remove a stored key")
     delete.add_argument("provider")
 
-    cloud = sub.add_parser("cloud", help="configure cloud providers and routing")
+    cloud = add_command(sub, cloud_command, description="configure cloud providers and routing")
     cloud_sub = cloud.add_subparsers(dest="cloud_command", required=True)
     add = cloud_sub.add_parser("add", help="add or update an OpenAI-compatible provider")
     add.add_argument("name")
@@ -60,6 +65,19 @@ def add_cloud_parsers(sub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         action="store_true",
         help="list the embedding models instead (for: ldf models --embedder MODEL --provider NAME)",
     )
+    return keys_command, cloud_command
+
+
+# The parser builder under its old name: other tests build the cloud parsers on their own.
+add_cloud_parsers = register
+
+
+def _run_keys(args: argparse.Namespace, settings: Settings, console: Console) -> int:
+    return run_keys(args, settings, KeyringStore(), console.out)
+
+
+def _run_cloud(args: argparse.Namespace, settings: Settings, console: Console) -> int:
+    return run_cloud(args, settings, KeyringStore(), console.out)
 
 
 def _split(assignment: str) -> tuple[str, str]:
@@ -94,7 +112,7 @@ def run_keys(
             marker = "key stored" if store.get(name) else "NO KEY"
             active = " (active)" if settings.cloud.active == name else ""
             out(f"{name}{active}: {marker}")
-    return 0
+    return EXIT_OK
 
 
 def run_cloud(
@@ -124,7 +142,7 @@ def run_cloud(
         _budget(args.amount, path, out)
     else:
         _status(settings, store, out)
-    return 0
+    return EXIT_OK
 
 
 def _add(args: argparse.Namespace, path: Path, out: Printer) -> None:
