@@ -459,3 +459,23 @@ def test_run_type_is_exposed(skill: CompareSkill, chat: Chat, env: Env) -> None:
     a, b = write(env, "a.txt", OFFER_A), write(env, "b.txt", OFFER_B)
     assert isinstance(skill.prepare(params("x", a, b)), CompareRun)
     assert Path(a).exists() and FakeCloudInner is not None
+
+
+class TestTimings:
+    def test_each_request_and_the_whole_comparison_are_logged(
+        self,
+        skill: CompareSkill,
+        chat: Chat,
+        env: Env,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        a, b = write(env, "a.txt", OFFER_A), write(env, "b.txt", OFFER_B)
+        with caplog.at_level("INFO", logger="localdoc_finder.application.skills.compare"):
+            run = skill.prepare(params("x", a, b))
+            list(run.deltas())
+        messages = [r.getMessage() for r in caplog.records]
+        assert "compare: request done" in messages
+        finished = next(r for r in caplog.records if r.getMessage() == "compare: finished")
+        assert finished.__dict__["requests"] == 1
+        for key in ("load_ms", "model_load_ms", "answer_ms", "total_ms"):
+            assert isinstance(finished.__dict__[key], int)

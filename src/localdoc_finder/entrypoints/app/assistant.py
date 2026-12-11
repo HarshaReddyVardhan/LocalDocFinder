@@ -32,6 +32,7 @@ from localdoc_finder.application.skills.compare import (
 from localdoc_finder.application.skills.never_send import privacy_of
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.domain.registry import RegistryError
+from localdoc_finder.domain.stopwatch import Stopwatch, log_fields
 
 logger = logging.getLogger(__name__)
 
@@ -162,9 +163,13 @@ class AssistantService:
     def begin_chat(self) -> None:
         """Enter chat mode: take the chat lock, free the GPU, start loading the model."""
         gateway = self.gateway
+        watch = Stopwatch()
         if not gateway.session_active:
             gateway.begin_chat()
+        watch.lap("begin_chat")
         gateway.prewarm()
+        watch.lap("prewarm")
+        logger.info("chat: model prepared", extra=log_fields(watch.stages, watch.total_ms))
 
     def end_chat(self, reason: str = "closed") -> None:
         if self._ctx is not None and self.gateway.session_active:

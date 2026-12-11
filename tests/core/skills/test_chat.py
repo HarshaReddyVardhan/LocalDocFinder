@@ -284,3 +284,24 @@ def test_withheld_sources_are_renumbered() -> None:
     sources = [Source(n, f"D:/{n}.md", "p", "doc", "", 0, 0, 0, "t") for n in (1, 3, 4)]
     assert [s.n for s in _renumbered(sources)] == [1, 2, 3]
     assert [s.path for s in _renumbered(sources)] == ["D:/1.md", "D:/3.md", "D:/4.md"]
+
+
+class TestTimings:
+    def test_a_turn_logs_where_the_time_went(
+        self, skill: ChatSkill, chat: Chat, env: Env, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        resume = write(env, "resume.txt", RESUME)
+        with caplog.at_level("INFO", logger="localdoc_finder.application.skills.chat"):
+            skill.run(ChatInput(message="What is missing?", pin=[resume]))
+        records = [r for r in caplog.records if r.getMessage() == "chat: turn timings"]
+        assert len(records) == 1
+        fields = records[0].__dict__
+        for key in ("cloud_rerank_ms", "first_token_ms", "writing_ms", "total_ms"):
+            assert isinstance(fields[key], int)
+
+    def test_retrieval_stages_are_timed_before_the_send(
+        self, skill: ChatSkill, chat: Chat, env: Env
+    ) -> None:
+        write(env, "notes.txt", JD)
+        prepared = skill.prepare_turn(ChatInput(message="Which skills are required?"))
+        assert {"retrieval", "rerank"} <= set(prepared.timings)

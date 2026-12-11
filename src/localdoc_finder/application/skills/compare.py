@@ -50,6 +50,7 @@ from localdoc_finder.domain.prompts.compare_plan import (
 )
 from localdoc_finder.domain.prompts.prompt_safety import fence_for
 from localdoc_finder.domain.prompts.tokens import estimate_tokens, fit_to_budget
+from localdoc_finder.domain.stopwatch import Stopwatch, log_fields
 
 logger = logging.getLogger(__name__)
 
@@ -203,7 +204,10 @@ class CompareRun:
         instruction: str,
         sources: list[_Source],
         budget_tokens: int,
+        *,
+        load_ms: int = 0,
     ) -> None:
+        self._load_ms = load_ms  # time spent reading the documents, for the timing log
         self._gateway = gateway
         self._target = target
         self._instruction = instruction
@@ -277,7 +281,9 @@ class CompareRun:
                 gateway.end_chat("compare finished")
 
     def _ask(self, messages: list[Message], keep: bool) -> Iterator[str]:
+        watch = Stopwatch()
         stream = self._gateway.stream(messages, ROLE_CHAT, session=keep, target=self._target)
+        first = True
         try:
             for chunk in stream:
                 if self._stopped.is_set():  # Stop was pressed while this request was running
@@ -285,10 +291,17 @@ class CompareRun:
                 if chunk.notice:
                     self.result.notice = chunk.notice
                 if chunk.text:
+                    if first:
+                        watch.lap("first_token")
+                        first = False
                     yield chunk.text
         finally:
             if isinstance(stream, Generator):
                 stream.close()  # leaving early must end the model's stream, not leave it running
+            logger.info(
+                "compare: request done",
+                extra={**log_fields(watch.stages, watch.total_ms), "local": not self.cloud},
+            )
 
     def stop(self) -> None:
         """End the comparison as soon as the request in flight yields; safe from any thread."""
@@ -338,11 +351,14 @@ class CompareRun:
     def deltas(self) -> Iterator[str | Progress]:
         """Progress steps while documents are read, then the answer as it is written."""
         result = self.result
+        watch = Stopwatch()
         with self._model_session() as keep:
+            watch.lap("model_load")  # a local map-reduce loads the model once; cloud: ~0
             if self.plan == PLAN_SINGLE:
                 messages = self._answer_messages
             else:
                 notes = yield from self._extract_all(keep)
+                watch.lap("extract")
                 if self._stopped.is_set():
                     return
                 yield Progress("comparing the notes")
@@ -351,6 +367,17 @@ class CompareRun:
             for text in self._ask(messages, keep):
                 parts.append(text)
                 yield text
+        watch.lap("answer")
+        logger.info(
+            "compare: finished",
+            extra={
+                **log_fields(
+                    {"load": self._load_ms, **watch.stages}, self._load_ms + watch.total_ms
+                ),
+                "requests": self.requests,
+                "local": not self.cloud,
+            },
+        )
         result.answer = "".join(parts).strip()
         result.cited = self._citations(result.answer)
         if self._stopped.is_set():  # a cut-off answer is shown, but is not an answer to announce
@@ -465,7 +492,9 @@ class CompareSkill(Skill):
         labels = label_sources(
             [LabelInput(s.path, s.label) for s in params.sources],
         )
+        watch = Stopwatch()
         sources = self._load(params.sources, labels)
+        load_ms = watch.lap("load")
         budget = context_budget(target.local, self.ctx.settings.chat.num_ctx, params.instruction)
         logger.info(
             "compare: prepared",
@@ -474,9 +503,12 @@ class CompareSkill(Skill):
                 "tokens": sum(estimate_tokens(s.text) for s in sources),
                 "budget": budget,
                 "local": target.local,
+                "load_ms": load_ms,
             },
         )
-        return CompareRun(self._gateway, target, params.instruction, sources, budget)
+        return CompareRun(
+            self._gateway, target, params.instruction, sources, budget, load_ms=load_ms
+        )
 
     def stream(self, params: SkillInput) -> Iterator[str]:
         assert isinstance(params, CompareInput)

@@ -59,6 +59,7 @@ from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT
 from localdoc_finder.domain.prompts.prompt_safety import Fence, fence_for
 from localdoc_finder.domain.prompts.tokens import estimate_tokens
 from localdoc_finder.domain.ranking.relevance import keywords, reduce_to_relevant
+from localdoc_finder.domain.stopwatch import Stopwatch, log_fields
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +157,7 @@ class PreparedTurn:
     # A cloud rerank that waits for the user's yes: ``messages`` then hold every passage the
     # preview shows, and the send reranks first and narrows them (``ChatSkill.finish_rerank``).
     rerank: "_Rerank | None" = None
+    timings: dict[str, int] = field(default_factory=dict)  # stage -> ms spent preparing the turn
 
     @property
     def pending_rerank(self) -> int:
@@ -175,6 +177,7 @@ class _TurnContext:
     sources: list[Source]
     ranked: int = 0
     rerank: RerankPlan | None = None  # waits for the user's consent; ``sources`` are a superset
+    timings: dict[str, int] = field(default_factory=dict)  # stage -> ms spent finding the passages
 
     @property
     def retrieved(self) -> bool:
@@ -351,6 +354,7 @@ class ChatSkill(Skill):
         cfg = ctx.settings.chat
         earlier = [m.content for m in ctx.state.messages(session_id) if m.role == "user"]
         text = retrieval_text(message, earlier[-_EARLIER_QUESTIONS:])
+        watch = Stopwatch()
         candidates = hybrid_candidates(
             ctx.store,
             ctx.embedder,
@@ -363,19 +367,28 @@ class ChatSkill(Skill):
             force_cpu=True,
             min_similarity=ctx.similarity_floor,
         )
+        watch.lap("retrieval")
         candidates = rerank_for(ctx, text, candidates)
+        watch.lap("rerank")
         sources = sources_for(candidates, cfg)
         # Which model answers depends on what was found (code-heavy goes to ``code_chat``), so
         # ask the route of the role these passages would get before sending any of them out.
         role = role_for_sources(sources, code_routing=cfg.code_routing)
         if not self._gateway.will_use_cloud(role):
-            return _TurnContext([], "", sources)
+            return _TurnContext([], "", sources, timings=watch.stages)
         prepared = prepare_for_cloud(ctx, text, candidates)
+        watch.lap("cloud_prepare")
         if prepared.plan is not None:  # waits for the user's yes: the preview shows every passage
             return _TurnContext(
-                [], "", unpacked_sources(prepared.plan.passages), rerank=prepared.plan
+                [],
+                "",
+                unpacked_sources(prepared.plan.passages),
+                rerank=prepared.plan,
+                timings=watch.stages,
             )
-        return _TurnContext([], "", sources_for(prepared.candidates, cfg), prepared.ranked)
+        return _TurnContext(
+            [], "", sources_for(prepared.candidates, cfg), prepared.ranked, timings=watch.stages
+        )
 
     # ------------------------------------------------------------------ turns
     def prepare_turn(self, params: ChatInput) -> "PreparedTurn":
@@ -399,6 +412,7 @@ class ChatSkill(Skill):
             sources=sources,
             retrieved=context.retrieved,
             rerank=pending,
+            timings=dict(context.timings),
         )
 
     def turn(self, params: ChatInput) -> tuple[ChatTurn, Iterator[str]]:
@@ -438,7 +452,9 @@ class ChatSkill(Skill):
         prepared.ranked, prepared.used = outcome.ranked, len(sources)
 
     def _generate(self, turn: ChatTurn, prepared: "PreparedTurn", keep: bool) -> Iterator[str]:
+        watch = Stopwatch()
         self.finish_rerank(prepared)
+        watch.lap("cloud_rerank")
         turn.truncated, turn.ranked, turn.used = prepared.cut, prepared.ranked, prepared.used
         turn.sources = prepared.sources
         if prepared.retrieved and not prepared.sources:  # as in Ask: no model call, no cost
@@ -455,15 +471,32 @@ class ChatSkill(Skill):
                 if chunk.notice:
                     turn.notice = chunk.notice
                 if chunk.text:
+                    if not parts:
+                        watch.lap("first_token")  # includes any model load or network wait
                     parts.append(chunk.text)
                     yield chunk.text
         finally:
+            self._log_timings(prepared, watch, bool(parts))
             turn.reply = "".join(parts).strip()
             if turn.sources:
                 turn.not_found = turn.reply.startswith(NOT_FOUND)
                 turn.cited, turn.invalid_citations = cited_sources(turn.reply, turn.sources)
             if turn.reply:  # a cut-off reply is still kept so the conversation stays coherent
                 self._keep(turn, prepared.user_text)
+
+    @staticmethod
+    def _log_timings(prepared: "PreparedTurn", watch: Stopwatch, answered: bool) -> None:
+        """One line per turn: where the time went (preparing, then sending, then writing)."""
+        watch.lap("writing" if answered else "no_reply")
+        stages = {**prepared.timings, **watch.stages}
+        total = sum(prepared.timings.values()) + watch.total_ms
+        logger.info(
+            "chat: turn timings",
+            extra={
+                **log_fields(stages, total),
+                "local": prepared.target is None or prepared.target.local,
+            },
+        )
 
     def _keep(self, turn: ChatTurn, user_text: str) -> None:
         """Store the exchange in the session and tell the hooks."""
