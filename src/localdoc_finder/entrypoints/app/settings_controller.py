@@ -17,7 +17,7 @@ from localdoc_finder.domain.file_kinds import PRESET_CUSTOM, FileKind
 from localdoc_finder.domain.models.catalog import ROLE_CHAT, ROLE_CODE_CHAT, ROLES
 from localdoc_finder.domain.scope.protection import SystemProtection
 from localdoc_finder.entrypoints.app.hotkey import parse_hotkey
-from localdoc_finder.entrypoints.app.theme import THEME_CHOICES
+from localdoc_finder.entrypoints.app.theme import LAYOUT_CHOICES, THEME_CHOICES
 from localdoc_finder.entrypoints.lifecycle import (
     ensure_data_folder,
     schedule_data_deletion,
@@ -169,6 +169,13 @@ class SettingsController:
         if choice not in THEME_CHOICES:
             raise SettingsError(f"unknown theme {choice!r}")
         set_setting(self._path, ["app", "theme"], choice)
+        self._on_changed()
+
+    def set_layout(self, choice: str) -> None:
+        """The classic popup or the workspace; the app builds the chosen one when it starts."""
+        if choice not in LAYOUT_CHOICES:
+            raise SettingsError(f"unknown layout {choice!r}")
+        set_setting(self._path, ["app", "layout"], choice)
         self._on_changed()
 
     def set_feature(self, name: str, enabled: bool) -> None:

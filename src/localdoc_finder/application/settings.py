@@ -723,6 +723,9 @@ class SearchSettings(_Section):
 class AppSettings(_Section):
     start_with_windows: bool = True  # register the watcher and tray app with Task Scheduler
     theme: Literal["system", "light", "dark"] = "light"  # "system" follows the Windows setting
+    # "popup": the hotkey card (classic); "workspace": a framed window with a sidebar of modes,
+    # the results in the middle and an inspector for the selected file. Read at start-up.
+    layout: Literal["popup", "workspace"] = "popup"
 
 
 class UpdateSettings(_Section):

@@ -30,12 +30,17 @@ from localdoc_finder.application.settings_schema import OptionSpec, editable_opt
 from localdoc_finder.entrypoints.app.models_panel import ModelsPanel
 from localdoc_finder.entrypoints.app.scope_editor import ScopeEditor, pick_folder
 from localdoc_finder.entrypoints.app.settings_controller import SettingsController, app_version
-from localdoc_finder.entrypoints.app.theme import THEME_CHOICES, section_title
+from localdoc_finder.entrypoints.app.theme import LAYOUT_CHOICES, THEME_CHOICES, section_title
 from localdoc_finder.entrypoints.app.whats_new import NO_NOTES
 from localdoc_finder.infrastructure.updates import DOWNLOADED_PERCENT, UpdateKind, UpdateOutcome
 
 KEY_PROMPT_TITLE = "API key"
 THEME_LABELS = {"system": "Follow Windows", "light": "Light", "dark": "Dark"}
+LAYOUT_LABELS = {
+    "popup": "Classic popup (search bar under the hotkey)",
+    "workspace": "Workspace (sidebar, results and an inspector)",
+}
+LAYOUT_RESTART = "Window layout saved. It applies the next time LocalDoc Finder starts."
 ADVANCED_HINT = (
     "Every other option. Changes are checked and saved at once; indexing options apply from "
     "the next indexing run."
@@ -99,6 +104,9 @@ class GeneralTab(SettingsTab):
         self.theme = QComboBox()
         for choice in THEME_CHOICES:
             self.theme.addItem(THEME_LABELS[choice], choice)
+        self.layout_choice = QComboBox()
+        for choice in LAYOUT_CHOICES:
+            self.layout_choice.addItem(LAYOUT_LABELS[choice], choice)
         self.scope = ScopeEditor(choose_folder)
         self.save_scope = QPushButton("Save what to index")
 
@@ -111,6 +119,7 @@ class GeneralTab(SettingsTab):
         layout.addWidget(self.start_with_windows)
         layout.addWidget(section_title("Appearance"))
         layout.addWidget(self.theme)
+        layout.addWidget(self.layout_choice)
         if show_scope:  # the setup wizard has a page of its own for this
             layout.addWidget(section_title("What to index"))
             layout.addWidget(self.scope, 1)
@@ -124,6 +133,7 @@ class GeneralTab(SettingsTab):
         self.hotkey.returnPressed.connect(self._apply_hotkey)
         self.start_with_windows.clicked.connect(self._toggle_autostart)
         self.theme.activated.connect(self._choose_theme)
+        self.layout_choice.activated.connect(self._choose_layout)
         self.save_scope.clicked.connect(self._save_scope)
         self.scope.changed.connect(lambda: self.save_scope.setEnabled(self.scope.is_valid()))
 
@@ -132,6 +142,7 @@ class GeneralTab(SettingsTab):
         self.hotkey.setText(settings.search.hotkey)
         self.start_with_windows.setChecked(settings.app.start_with_windows)
         self.theme.setCurrentIndex(self.theme.findData(settings.app.theme))
+        self.layout_choice.setCurrentIndex(self.layout_choice.findData(settings.app.layout))
         self.scope.load(settings.scope)
 
     def _apply_hotkey(self) -> None:
@@ -147,6 +158,11 @@ class GeneralTab(SettingsTab):
 
     def _choose_theme(self, index: int) -> None:
         if not self._guard(lambda: self._controller.set_theme(self.theme.itemData(index))):
+            self.refresh()
+
+    def _choose_layout(self, index: int) -> None:
+        choice = self.layout_choice.itemData(index)
+        if not self._guard(lambda: self._controller.set_layout(choice), LAYOUT_RESTART):
             self.refresh()
 
     def _save_scope(self) -> None:

@@ -108,7 +108,7 @@ from localdoc_finder.entrypoints.app.jobs import (
     _StreamJob,
     _WarmJob,
 )
-from localdoc_finder.entrypoints.app.mode_bar import ModeBar
+from localdoc_finder.entrypoints.app.mode_bar import ModeBar, ModeSwitcher
 from localdoc_finder.entrypoints.app.modes import (
     ANSWER_PLACEHOLDERS,
     CHAT_EXAMPLES,
@@ -172,6 +172,7 @@ class SearchWindow(CardWindow):
     settings_requested = Signal()  # the gear in the header: the app owns the Settings window
     cloud_settings_requested = Signal()  # "Manage…" in the model menu: Settings on its Cloud tab
     restart_requested = Signal()  # "Restart to update" in the header: the app owns the updater
+    mode_bar: ModeSwitcher  # the popup's pills, or the workspace's sidebar
 
     def __init__(
         self,
@@ -274,28 +275,8 @@ class SearchWindow(CardWindow):
         self.setWindowTitle("LocalDoc Finder")
         self.setMinimumWidth(MIN_WIDTH)
         self.resize(POPUP_WIDTH, EXPANDED_HEIGHT)
-        self.input = QLineEdit()
-        self.input.setObjectName("query")
-        self.input.setClearButtonEnabled(True)  # the ✕ at the end empties the box in one click
-        self._add_search_icon()
-        self.list = QListWidget()
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setItemDelegate(ResultDelegate(self._thumbs_dir, self.list))
-        self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.answer = QTextBrowser()
-        self.answer.setOpenLinks(False)  # citation links are handled here, not navigated to
-        self.answer.anchorClicked.connect(self._on_link)
-        self.input.setAcceptDrops(False)  # dropped files go to the window: they pin to a chat
-        self.setAcceptDrops(True)
-
-        split = QSplitter()
-        split.setHandleWidth(10)
-        split.addWidget(self._build_results_pane())
-        split.addWidget(self._build_answer_column())
-        split.setSizes([320, 680])  # outside Search the answer matters most
-        self.body = QStackedWidget()
-        self.body.addWidget(split)
-        self.compare_panel = self._build_compare_panel()
+        self._build_core_widgets()
+        self._build_body()
         self._card = card = QFrame()
         card.setObjectName("card")
         page = QVBoxLayout()
@@ -315,6 +296,33 @@ class SearchWindow(CardWindow):
         outer.setContentsMargins(SHADOW, SHADOW, SHADOW, SHADOW)
         outer.addWidget(card)
         self.apply_scheme(self._scheme)
+
+    def _build_core_widgets(self) -> None:
+        """The query box, the result list and the answer page every layout arranges."""
+        self.input = QLineEdit()
+        self.input.setObjectName("query")
+        self.input.setClearButtonEnabled(True)  # the ✕ at the end empties the box in one click
+        self._add_search_icon()
+        self.list = QListWidget()
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setItemDelegate(ResultDelegate(self._thumbs_dir, self.list))
+        self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.answer = QTextBrowser()
+        self.answer.setOpenLinks(False)  # citation links are handled here, not navigated to
+        self.answer.anchorClicked.connect(self._on_link)
+        self.input.setAcceptDrops(False)  # dropped files go to the window: they pin to a chat
+        self.setAcceptDrops(True)
+
+    def _build_body(self) -> None:
+        """Results beside the answer, and the Compare panel, stacked in ``self.body``."""
+        split = QSplitter()
+        split.setHandleWidth(10)
+        split.addWidget(self._build_results_pane())
+        split.addWidget(self._build_answer_column())
+        split.setSizes([320, 680])  # outside Search the answer matters most
+        self.body = QStackedWidget()
+        self.body.addWidget(split)
+        self.compare_panel = self._build_compare_panel()
 
     def _make_sources_view(self) -> SourcesView:
         """A list of cited files with the actions every file row has."""
@@ -1335,8 +1343,12 @@ class SearchWindow(CardWindow):
 
     def open_selected(self) -> None:
         if (result := self.selected()) is not None:
-            self.hide()
+            self._after_launch()
             self._launcher.open_file(result)
+
+    def _after_launch(self) -> None:
+        """A file was opened from a result: the launcher steps aside for the app it opened."""
+        self.hide()
 
     def copy_result_path(self, row: int) -> None:
         """Copy the path of result ``row`` (the copy button on a row, or Ctrl+Shift+C)."""
@@ -1349,12 +1361,12 @@ class SearchWindow(CardWindow):
 
     def reveal_selected(self) -> None:
         if (result := self.selected()) is not None:
-            self.hide()
+            self._after_launch()
             self._launcher.reveal(result)
 
     def code_selected(self) -> None:
         if (result := self.selected()) is not None:
-            self.hide()
+            self._after_launch()
             self._launcher.open_in_editor(result)
 
     def chat_with_selected(self) -> None:

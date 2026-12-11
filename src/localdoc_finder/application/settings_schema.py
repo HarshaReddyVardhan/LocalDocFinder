@@ -23,6 +23,7 @@ OWNED_OPTIONS = frozenset(
         ("search", "hotkey"),
         ("app", "start_with_windows"),
         ("app", "theme"),
+        ("app", "layout"),
         ("embedding", "model"),  # switching re-indexes everything: `ldf models --embedder`
         ("embedding", "provider"),
         ("embedding", "dim"),

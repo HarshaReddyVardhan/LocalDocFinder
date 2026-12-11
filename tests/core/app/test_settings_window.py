@@ -825,6 +825,28 @@ def test_theme_combo_saves_and_shows_the_choice(
     assert window.general.theme.currentData() == "dark"
 
 
+def test_layout_is_saved_and_validated(env: Env, controller: SettingsController) -> None:
+    controller.set_layout("workspace")
+    assert saved(env)["app"] == {"layout": "workspace"}
+    with pytest.raises(SettingsError, match="unknown layout"):
+        controller.set_layout("floating")
+
+
+def test_layout_combo_saves_and_says_it_applies_at_the_next_start(
+    env: Env, window: SettingsWindow, controller: SettingsController
+) -> None:
+    combo = window.general.layout_choice
+    assert combo.currentData() == "popup"  # the classic popup stays the default
+    said: list[str] = []
+    window.general.message.connect(said.append)
+    combo.setCurrentIndex(combo.findData("workspace"))
+    combo.activated.emit(combo.currentIndex())
+    assert saved(env)["app"]["layout"] == "workspace"  # type: ignore[index]  # TOML table
+    assert any("next time" in text for text in said)
+    window.general.refresh()
+    assert combo.currentData() == "workspace"
+
+
 def test_apply_theme_pins_a_light_or_dark_palette(qapp: QApplication) -> None:
     original = qapp.palette()
     try:

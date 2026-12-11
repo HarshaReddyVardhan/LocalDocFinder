@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 THEME_CHOICES = ("system", "light", "dark")
+LAYOUT_CHOICES = ("popup", "workspace")  # the classic hotkey card, or the framed workspace
 
 
 class Scheme(enum.Enum):
@@ -462,8 +463,9 @@ def resolve_scheme(choice: str) -> Scheme:
     return system_scheme()
 
 
-def palette_for(scheme: Scheme) -> QPalette:
-    t = TOKENS[scheme]
+def palette_for(scheme: Scheme, tokens: Tokens | None = None) -> QPalette:
+    """The palette for ``scheme``; ``tokens`` paints it in another colour set (the workspace)."""
+    t = tokens or TOKENS[scheme]
     palette = QPalette(QColor(t.paper_2), QColor(t.paper))  # derives the frame/shadow shades
     for role, colour in _palette_colours(t).items():
         palette.setColor(role, QColor(colour))
@@ -482,8 +484,8 @@ def scheme_in_use() -> Scheme:
     return Scheme.DARK if window.lightness() < 128 else Scheme.LIGHT
 
 
-def _style_values(scheme: Scheme) -> dict[str, object]:
-    t = TOKENS[scheme]
+def _style_values(scheme: Scheme, tokens: Tokens | None = None) -> dict[str, object]:
+    t = tokens or TOKENS[scheme]
     return {
         **vars(t),
         "body": FONT_BODY,
@@ -503,14 +505,14 @@ def _style_values(scheme: Scheme) -> dict[str, object]:
     }
 
 
-def app_style(scheme: Scheme) -> str:
+def app_style(scheme: Scheme, tokens: Tokens | None = None) -> str:
     """The style sheet every window shares (set once on the application)."""
-    return _APP_STYLE.format(**_style_values(scheme)) + _checkbox_style(scheme)
+    return _APP_STYLE.format(**_style_values(scheme, tokens)) + _checkbox_style(scheme)
 
 
-def popup_style(scheme: Scheme) -> str:
+def popup_style(scheme: Scheme, tokens: Tokens | None = None) -> str:
     """The search popup's own rules, on top of ``app_style``."""
-    return _POPUP_STYLE.format(**_style_values(scheme))
+    return _POPUP_STYLE.format(**_style_values(scheme, tokens))
 
 
 def _chevron_image(scheme: Scheme, colour: str, *, up: bool = False) -> str:

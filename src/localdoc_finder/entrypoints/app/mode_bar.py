@@ -3,10 +3,24 @@
 A mode that is switched off keeps its pill, greyed out, so the feature can still be found.
 """
 
+from typing import Protocol
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
 
 OFF_TIP = "{title} is off. Turn it on in Settings > Features."
+
+
+class ModeSwitcher(Protocol):
+    """What a window needs from its mode control: the popup's pills or the workspace's list."""
+
+    def set_modes(self, modes: list[tuple[str, str, bool]]) -> None: ...
+
+    def set_current(self, value: str) -> None: ...
+
+    def current_title(self) -> str: ...
+
+    def setVisible(self, visible: bool) -> None: ...  # noqa: N802  # Qt's name
 
 
 class ModeBar(QWidget):

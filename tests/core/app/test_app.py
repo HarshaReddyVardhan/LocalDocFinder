@@ -542,6 +542,18 @@ def test_build_window_wires_the_service(
     win._service.search("x", None)  # builds the context lazily through the factory
 
 
+def test_build_window_builds_the_workspace_when_chosen(
+    qapp: QApplication, env: Env, monkeypatch: pytest.MonkeyPatch, skill_ctx: SkillContext
+) -> None:
+    from localdoc_finder.entrypoints.app.workspace_window import WorkspaceWindow
+
+    monkeypatch.setattr(app_main.runtime, "build_skill_context", lambda _s, _st: skill_ctx)
+    app = env.settings.app.model_copy(update={"layout": "workspace"})
+    settings = env.settings.model_copy(update={"app": app})
+    win = app_main.build_window(settings, env.state)
+    assert isinstance(win, WorkspaceWindow)
+
+
 @pytest.mark.parametrize("hotkey_ok", [True, False])
 def test_main_runs_the_event_loop(
     qapp: QApplication, env: Env, monkeypatch: pytest.MonkeyPatch, hotkey_ok: bool

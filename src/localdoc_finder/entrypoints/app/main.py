@@ -42,6 +42,7 @@ from localdoc_finder.entrypoints.app.theme import apply_theme
 from localdoc_finder.entrypoints.app.update_scheduler import UpdateScheduler
 from localdoc_finder.entrypoints.app.whats_new import show_whats_new
 from localdoc_finder.entrypoints.app.window import SearchWindow
+from localdoc_finder.entrypoints.app.workspace_window import WorkspaceWindow
 from localdoc_finder.entrypoints.lifecycle import start_watcher
 from localdoc_finder.entrypoints.setup_wiring import FlowBuilder, build_flow
 from localdoc_finder.infrastructure.logging_setup import configure_logging, install_excepthooks
@@ -168,7 +169,8 @@ def build_window(
 ) -> SearchWindow:
     context = context or make_context_factory(settings, state)
     assistant = AssistantService(context)
-    return SearchWindow(
+    window_class = WorkspaceWindow if settings.app.layout == "workspace" else SearchWindow
+    return window_class(
         SearchService(context),
         Launcher(),
         settings.storage.data_dir / runtime.THUMBS_DIRNAME,
