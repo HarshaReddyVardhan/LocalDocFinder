@@ -1,9 +1,10 @@
-"""Widget factories for the popup's query row, results pane and dock.
+"""Widget factories for the popup's query row, toolbar, results pane and dock.
 
-The query sits at the top edge, where the eye lands when the hotkey opens the popup; everything
-that is not the query (the modes, the menus, Settings, the status and the key hints) lives in one
-dock along the bottom. Each factory returns the widgets it made (and what holds them) so
-``SearchWindow`` keeps the attributes it talks to; the wiring is passed in as callables.
+The query sits at the top edge, where the eye lands when the hotkey opens the popup. Outside
+Search a toolbar under it holds the way back and the conversation's actions as real, labelled
+buttons; the modes, Settings, the status and the key hints live in one dock along the bottom.
+Each factory returns the widgets it made (and what holds them) so ``SearchWindow`` keeps the
+attributes it talks to; the wiring is passed in as callables.
 """
 
 from collections.abc import Callable
@@ -27,6 +28,7 @@ from localdoc_finder.entrypoints.app.refine_bar import RefineBar
 from localdoc_finder.entrypoints.app.theme import Scheme, settings_icon
 
 DOCK_MARGINS = (20, 8, 10, 4)
+TOOLBAR_BUTTON_HEIGHT = 32  # px: big enough to see and hit
 
 
 @dataclass(frozen=True)
@@ -44,21 +46,80 @@ class Dock:
     update_button: QPushButton
     status: QLabel
     hints: QLabel
-    cloud_button: QPushButton
-    model_button: QPushButton
-    history_button: QPushButton
+
+
+@dataclass(frozen=True)
+class QueryRow:
+    layout: QHBoxLayout
     recent_button: QPushButton
+
+
+@dataclass(frozen=True)
+class Toolbar:
+    """The bar above the answer outside Search. ``left`` is an empty layout kept for the
+    Chat | Sources tabs; the buttons on the right are shown only in the modes they serve."""
+
+    frame: QFrame
+    back_button: QPushButton
+    left: QHBoxLayout
     new_chat_button: QPushButton
+    history_button: QPushButton
+    model_button: QPushButton
+    cloud_button: QPushButton
 
 
-def build_query_row(query: QWidget, on_close: Callable[[], None]) -> QHBoxLayout:
-    """The query, as wide as the card, and the close button at its end."""
-    close = _header_button("✕", "close", "Close (Esc)", on_close)
+def build_query_row(
+    query: QWidget, on_close: Callable[[], None], on_recent: Callable[[], None]
+) -> QueryRow:
+    """The query, as wide as the card, with Recent searches beside it and the close button."""
+    close = _header_button("✕", "close", "Close", on_close)
+    recent = _toolbar_button("Recent ▾", "Your earlier searches (kept on this PC only)", on_recent)
+    recent.setVisible(False)
     row = QHBoxLayout()
     row.setSpacing(8)
     row.addWidget(query, 1)
+    row.addWidget(recent, 0, Qt.AlignmentFlag.AlignVCenter)
     row.addWidget(close, 0, Qt.AlignmentFlag.AlignVCenter)
-    return row
+    return QueryRow(row, recent)
+
+
+def build_toolbar(
+    *,
+    on_back: Callable[[], None],
+    on_new_chat: Callable[[], None],
+    on_history: Callable[[], None],
+    on_model: Callable[[], None],
+    on_answer_better: Callable[[], None],
+) -> Toolbar:
+    """Back to search on the left; New chat, History, Model and Answer better on the right."""
+    back = _toolbar_button("← Back to search", "Return to Search (Esc)", on_back)
+    new_chat = _toolbar_button(
+        "+ New chat", "Start a fresh conversation (the current one stays in History)", on_new_chat
+    )
+    history = _toolbar_button("History ▾", "Reopen an earlier conversation", on_history)
+    model = _toolbar_button("Model ▾", "Choose the cloud model", on_model)
+    cloud = _toolbar_button(
+        "☁ Answer better",
+        "Ask the cloud model instead; you see what is sent first",
+        on_answer_better,
+    )
+    for button in (new_chat, history, model, cloud):
+        button.setVisible(False)
+    left = QHBoxLayout()
+    left.setSpacing(6)
+    row = QHBoxLayout()
+    row.setSpacing(8)
+    row.addWidget(back)
+    row.addLayout(left)
+    row.addStretch(1)
+    for button in (new_chat, history, model, cloud):
+        row.addWidget(button)
+    frame = QFrame()
+    frame.setObjectName("toolbar")
+    row.setContentsMargins(0, 0, 0, 0)
+    frame.setLayout(row)
+    frame.setVisible(False)
+    return Toolbar(frame, back, left, new_chat, history, model, cloud)
 
 
 def build_dock(
@@ -68,13 +129,8 @@ def build_dock(
     on_mode: Callable[[str], None],
     on_settings: Callable[[], None],
     on_restart: Callable[[], None],
-    on_answer_better: Callable[[], None],
-    on_model: Callable[[], None],
-    on_history: Callable[[], None],
-    on_recent: Callable[[], None],
-    on_new_chat: Callable[[], None],
 ) -> Dock:
-    """The band along the bottom: the modes and the menus over the status and the key hints."""
+    """The band along the bottom: the modes and Settings over the status and the key hints."""
     mode_bar = ModeBar()
     mode_bar.setObjectName("modeBar")
     mode_bar.chosen.connect(on_mode)
@@ -83,7 +139,6 @@ def build_dock(
     settings_button.setIcon(settings_icon(scheme))
     update_button = _header_button("", "updateButton", "", on_restart)  # hidden until downloaded
     update_button.setVisible(False)
-    menus = _menu_buttons(on_answer_better, on_model, on_history, on_recent, on_new_chat)
     status, hints = _caption("status"), _caption("hints")
     status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     top = QHBoxLayout()
@@ -92,15 +147,7 @@ def build_dock(
     top.addSpacing(6)
     top.addWidget(tab_hint)
     top.addStretch(1)  # empty dock space is where the card is dragged from
-    for button in (
-        menus.recent,
-        menus.new_chat,
-        menus.history,
-        menus.model,
-        menus.cloud,
-        update_button,
-    ):
-        top.addWidget(button)
+    top.addWidget(update_button)
     top.addWidget(settings_button)
     bottom = QHBoxLayout()
     bottom.setSpacing(8)
@@ -123,11 +170,6 @@ def build_dock(
         update_button,
         status,
         hints,
-        menus.cloud,
-        menus.model,
-        menus.history,
-        menus.recent,
-        menus.new_chat,
     )
 
 
@@ -177,39 +219,13 @@ def build_results_pane(results: QListWidget, on_refine: Callable[[], None]) -> R
     return ResultsPane(widget, refine_bar)
 
 
-@dataclass(frozen=True)
-class _Menus:
-    cloud: QPushButton
-    model: QPushButton
-    history: QPushButton
-    recent: QPushButton
-    new_chat: QPushButton
-
-
-def _menu_buttons(
-    on_answer_better: Callable[[], None],
-    on_model: Callable[[], None],
-    on_history: Callable[[], None],
-    on_recent: Callable[[], None],
-    on_new_chat: Callable[[], None],
-) -> _Menus:
-    """Quiet text buttons, each shown only in the modes it serves."""
-    cloud_button = QPushButton("Answer better ☁")
-    cloud_button.clicked.connect(on_answer_better)
-    model_button = QPushButton("Model ▾")
-    model_button.setToolTip("Choose the cloud model")
-    model_button.clicked.connect(on_model)
-    history_button = QPushButton("History ▾")
-    history_button.setToolTip("Reopen an earlier conversation")
-    history_button.clicked.connect(on_history)
-    recent_button = QPushButton("Recent ▾")
-    recent_button.setToolTip("Your earlier searches (kept on this PC only)")
-    recent_button.clicked.connect(on_recent)
-    new_chat_button = QPushButton("New chat")
-    new_chat_button.setToolTip("Start a fresh conversation (the current one stays in History)")
-    new_chat_button.clicked.connect(on_new_chat)
-    for button in (cloud_button, model_button, history_button, recent_button, new_chat_button):
-        button.setVisible(False)
-        button.setObjectName("footerButton")
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-    return _Menus(cloud_button, model_button, history_button, recent_button, new_chat_button)
+def _toolbar_button(text: str, tip: str, action: Callable[[], None]) -> QPushButton:
+    """A real button: labelled, bordered, 14 px, reachable with the keyboard."""
+    button = QPushButton(text)
+    button.setObjectName("toolbarButton")
+    button.setToolTip(tip)
+    button.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # keyboard-reachable; a click keeps typing
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.setMinimumHeight(TOOLBAR_BUTTON_HEIGHT)
+    button.clicked.connect(action)
+    return button

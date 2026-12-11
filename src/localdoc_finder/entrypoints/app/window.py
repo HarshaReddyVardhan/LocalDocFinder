@@ -4,7 +4,8 @@ Search : type; Enter opens, Ctrl+Enter reveals, Shift+Enter opens in VS Code, Ct
 Chat   : start with ``?``, press Tab, or Ctrl+T on a result; with nothing pinned it answers from
          the index with clickable [n] citations; Ctrl+V pastes long text as a scratch document
 Compare: Tab again; add documents and say what to look for (starters include resume vs job)
-Esc closes the window and unloads the model; Tab (or a click on a pill) switches the mode. The
+Esc goes back to Search from every other mode and closes the window from Search (unloading
+the model); Tab (or a click on a pill) switches the mode. The
 window is a rounded card that can be dragged anywhere and resized; Search hides when it loses the
 focus, the other modes stay until Esc so an answer can be read beside another app. Models, health
 and settings live in the Settings window.
@@ -129,6 +130,7 @@ from localdoc_finder.entrypoints.app.popup_parts import (
     build_dock,
     build_query_row,
     build_results_pane,
+    build_toolbar,
 )
 from localdoc_finder.entrypoints.app.recent_searches import RecentSearches
 from localdoc_finder.entrypoints.app.result_delegate import ROW_ROLE, ResultDelegate
@@ -230,7 +232,7 @@ class SearchWindow(CardWindow):
             self.reveal_selected,
             self.copy_result_path,
         )
-        QShortcut(QKeySequence("Esc"), self).activated.connect(self.dismiss)
+        QShortcut(QKeySequence("Esc"), self).activated.connect(self._on_escape)
         QShortcut(QKeySequence("Ctrl+Shift+C"), self).activated.connect(
             lambda: self.copy_result_path(self.list.currentRow())
         )
@@ -295,7 +297,10 @@ class SearchWindow(CardWindow):
         page = QVBoxLayout()
         page.setContentsMargins(*PAGE_MARGINS)
         page.setSpacing(12)
-        page.addLayout(build_query_row(self.input, self.dismiss))
+        query_row = build_query_row(self.input, self.dismiss, self.show_recent)
+        self.recent_button = query_row.recent_button
+        page.addLayout(query_row.layout)
+        page.addWidget(self._build_toolbar())
         page.addWidget(self.body, 1)
         inner = QVBoxLayout(card)
         inner.setContentsMargins(1, 1, 1, 1)  # clear of the hairline the window paints
@@ -351,6 +356,21 @@ class SearchWindow(CardWindow):
             search_icon(self._scheme), QLineEdit.ActionPosition.LeadingPosition
         )
 
+    def _build_toolbar(self) -> QFrame:
+        """Back to search and the conversation's actions, above the answer outside Search."""
+        bar = build_toolbar(
+            on_back=self.back_to_search,
+            on_new_chat=self.new_chat,
+            on_history=self.show_history,
+            on_model=self.show_model_menu,
+            on_answer_better=self.answer_better,
+        )
+        self.toolbar, self.toolbar_left = bar.frame, bar.left
+        self.back_button, self.new_chat_button = bar.back_button, bar.new_chat_button
+        self.history_button, self.model_button = bar.history_button, bar.model_button
+        self.cloud_button = bar.cloud_button
+        return bar.frame
+
     def _build_dock(self) -> QFrame:
         dock = build_dock(
             self._scheme,
@@ -358,18 +378,10 @@ class SearchWindow(CardWindow):
             on_mode=self._choose_mode,
             on_settings=self.open_settings,
             on_restart=self.restart_requested.emit,
-            on_answer_better=self.answer_better,
-            on_model=self.show_model_menu,
-            on_history=self.show_history,
-            on_recent=self.show_recent,
-            on_new_chat=self.new_chat,
         )
-        self.new_chat_button = dock.new_chat_button
         self.mode_bar, self.tab_hint = dock.mode_bar, dock.tab_hint
         self.settings_button, self.update_button = dock.settings_button, dock.update_button
         self.status, self.hints = dock.status, dock.hints
-        self.cloud_button, self.model_button = dock.cloud_button, dock.model_button
-        self.history_button, self.recent_button = dock.history_button, dock.recent_button
         return dock.frame
 
     def _init_search_stages(self) -> None:
@@ -484,6 +496,7 @@ class SearchWindow(CardWindow):
         self._answer_column.setVisible(not searching)
         self.answer.setVisible(not searching)
         self.answer.setPlaceholderText(ANSWER_PLACEHOLDERS.get(mode.value, ""))
+        self.toolbar.setVisible(not searching)
         self.history_button.setVisible(mode is Mode.CHAT)
         self.new_chat_button.setVisible(mode is Mode.CHAT)
         self.recent_button.setVisible(searching)
@@ -581,7 +594,7 @@ class SearchWindow(CardWindow):
             self.model_button.setVisible(self._cloud_ready and self.cloud_switcher is not None)
             # Name the model on the button itself, so it shows before any message is sent.
             model = destination.split(" / ", 1)[-1] if destination else ""
-            self.model_button.setText(f"{model} ▾" if model else "Model ▾")
+            self.model_button.setText(f"Model: {model} ▾" if model else "Model ▾")
             self.model_button.setToolTip(
                 f"Choose the cloud model\nNow: {destination}"
                 if destination
@@ -599,8 +612,17 @@ class SearchWindow(CardWindow):
 
     def _begin_chat(self) -> None:
         assert self._assistant is not None
-        self.status.setText("loading the chat model…")
-        self._pool.start(_CallJob(self._signals, self._assistant.begin_chat, "chat model ready"))
+        assistant, signals = self._assistant, self._signals
+
+        def prepare() -> str:
+            # Off the UI thread: finding the route may reach the model server.
+            if assistant.answers_in_cloud():
+                return "Ready"  # nothing loads on this PC for a cloud answer
+            signals.status.emit("loading the chat model…")
+            assistant.begin_chat()
+            return "chat model ready"
+
+        self._pool.start(_CallJob(signals, prepare, ""))
 
     def _start_stream(self, events: Iterator[Event]) -> None:
         self._cancel_stream()
@@ -715,6 +737,19 @@ class SearchWindow(CardWindow):
             self._pool.start(_WarmJob(self._service))  # hides the model-load delay while typing
         mode = "  ·  on battery: searching on CPU" if self._on_battery() else ""
         self.status.setText((f"project: {self._project}" if self._project else "") + mode)
+
+    def _on_escape(self) -> None:
+        """Esc: from a chat, a comparison or any answer, back to Search; in Search, close."""
+        if self._mode is Mode.SEARCH:
+            self.dismiss()
+        else:
+            self.back_to_search()
+
+    def back_to_search(self) -> None:
+        """The toolbar's "Back to search" (and Esc): return to Search; the chat is kept."""
+        self.set_mode(Mode.SEARCH)
+        self.mode_bar.set_current(self._mode.value)
+        self.input.setFocus()
 
     def dismiss(self) -> None:
         """Esc: hide the window and release the chat model. The mode and the conversation stay,

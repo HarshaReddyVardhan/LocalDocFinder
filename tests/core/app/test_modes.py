@@ -38,6 +38,9 @@ class FakeAssistant:
         ]
         self.maintain_result: str | None = None
 
+    def answers_in_cloud(self) -> bool:
+        return False
+
     def begin_chat(self) -> None:
         self.calls.append(("begin", None))
 

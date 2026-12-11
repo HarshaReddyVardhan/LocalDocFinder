@@ -339,7 +339,7 @@ class ComparePanel(QWidget):
             }.items()
         }
         for button in self.buttons.values():
-            button.setObjectName("docAction")
+            button.setObjectName("toolbarButton")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             bar.add(button)
         self.buttons["add_files"].clicked.connect(self.pick_and_add)
@@ -390,6 +390,7 @@ class ComparePanel(QWidget):
         self.compare_button.setObjectName("compareButton")
         self.compare_button.clicked.connect(self.start_compare)
         self.stop_button = QPushButton("Stop")
+        self.stop_button.setObjectName("toolbarButton")
         self.stop_button.clicked.connect(self.stop)
         self.footer = QLabel("")
         self.footer.setObjectName("status")

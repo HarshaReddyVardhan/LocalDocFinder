@@ -595,6 +595,22 @@ def test_compare_is_a_mode_of_the_popup_beside_the_others(
     assert not win.input.isHidden()
 
 
+def test_compare_has_the_toolbar_with_a_way_back_and_esc_returns(
+    qapp: QApplication, window: tuple[SearchWindow, Dialogs]
+) -> None:
+    win, _ = window
+    win.show()
+    win.set_mode(Mode.COMPARE)
+    assert win.toolbar.isVisible() and win.back_button.isVisible()
+    assert not win.new_chat_button.isVisible()  # chat-only actions stay out of Compare
+    assert all(b.objectName() == "toolbarButton" for b in win.compare_panel.buttons.values())  # type: ignore[union-attr]
+    win._on_escape()
+    assert win.mode is Mode.SEARCH
+    win.set_mode(Mode.COMPARE)
+    win.back_button.click()
+    assert win.mode is Mode.SEARCH
+
+
 def test_dropping_files_on_the_popup_in_compare_mode_adds_them(
     qapp: QApplication, window: tuple[SearchWindow, Dialogs], tmp_path: Path
 ) -> None:

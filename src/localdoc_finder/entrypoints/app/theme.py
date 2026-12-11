@@ -114,6 +114,7 @@ FONT_MONO = '"Cascadia Mono", Consolas, monospace'
 # The type scale (px), ratio 1.125 from the 14 px body; a Settings page's name is two steps up.
 TEXT_CAPTION, TEXT_BODY, TEXT_LEAD, TEXT_TITLE, TEXT_HEADING, TEXT_DISPLAY = 12, 14, 16, 18, 20, 22
 TEXT_PAGE = 28
+TEXT_STATUS = 13  # the status line and key hints: readable, quieter than body text
 
 
 def _palette_colours(t: Tokens) -> dict[QPalette.ColorRole, str]:
@@ -329,23 +330,21 @@ QFrame#tabHint {{ background:transparent; border:none; }}
 QLabel#keyCap {{ background:{field}; color:{ink_2}; border:1px solid {rule_2};
     border-bottom-width:2px; padding:0 5px; font-family:{mono}; font-size:{text_caption}px;
     max-height:18px; }}
-QPushButton#footerButton {{ background:transparent; border:1px solid transparent; color:{ink_2};
-    padding:2px 6px; min-height:0; font-size:{text_caption}px; }}
-QPushButton#footerButton:hover {{ background:{paper_3}; color:{ink}; }}
-QPushButton#footerButton:pressed {{ background:{rule}; }}
-QPushButton#footerButton:focus {{ border-color:{accent}; }}
+QFrame#toolbar {{ background:transparent; border:none; }}
+QPushButton#toolbarButton {{ background:{field}; color:{ink};
+    border:1px solid {rule_2}; border-radius:4px; padding:4px 12px; min-height:24px;
+    font-size:{text_body}px; }}
+QPushButton#toolbarButton:hover {{ background:{paper_3}; }}
+QPushButton#toolbarButton:pressed {{ background:{rule}; }}
+QPushButton#toolbarButton:focus {{ border-color:{accent}; }}
+QPushButton#toolbarButton:disabled {{ background:{paper_2};
+    color:{disabled}; border-color:{rule}; }}
 QPushButton#starterChip {{ background:transparent; border:1px solid {rule_2}; color:{ink_2};
     border-radius:12px; padding:3px 12px; min-height:0; font-size:{text_caption}px; }}
 QPushButton#starterChip:hover {{ background:{paper_3}; color:{ink}; }}
 QPushButton#starterChip:pressed {{ background:{rule}; }}
 QPushButton#starterChip:focus {{ border-color:{accent}; }}
 QPushButton#starterChip:disabled {{ color:{disabled}; border-color:{rule}; }}
-QPushButton#docAction {{ background:{field}; border:1px solid {rule_2}; color:{ink};
-    border-radius:4px; padding:3px 10px; min-height:0; font-size:{text_caption}px; }}
-QPushButton#docAction:hover {{ background:{paper_3}; }}
-QPushButton#docAction:pressed {{ background:{rule}; }}
-QPushButton#docAction:focus {{ border-color:{accent}; }}
-QPushButton#docAction:disabled {{ background:{paper_2}; color:{disabled}; border-color:{rule}; }}
 QPushButton#compareButton {{ background:{accent}; color:{accent_ink}; border:1px solid {accent};
     padding:5px 22px; font-weight:600; }}
 QPushButton#compareButton:hover {{ background:{accent_hover}; border-color:{accent_hover}; }}
@@ -359,8 +358,8 @@ QLabel#dropHint {{ background:transparent; color:{muted}; font-size:{text_captio
 QPlainTextEdit#instruction {{ background:{field}; border:1px solid {rule}; padding:6px 10px;
     font-family:{reading}; font-size:{text_lead}px; }}
 QPlainTextEdit#instruction:focus {{ border-color:{accent}; }}
-QLabel#tabHintText, QLabel#status, QLabel#hints, QLabel#refineLabel {{ color:{muted};
-    font-size:{text_caption}px; }}
+QLabel#tabHintText, QLabel#refineLabel {{ color:{muted}; font-size:{text_caption}px; }}
+QLabel#status, QLabel#hints {{ color:{ink_2}; font-size:{text_status}px; }}
 QListWidget {{ background:transparent; border:none; border-top:1px solid {rule}; outline:0; }}
 QListWidget::item {{ padding:6px 8px; margin:0; border-radius:0; }}
 QListWidget::item:hover {{ background:{paper_2}; }}
@@ -491,6 +490,7 @@ def _style_values(scheme: Scheme) -> dict[str, object]:
         "reading": FONT_READING,
         "mono": FONT_MONO,
         "text_caption": TEXT_CAPTION,
+        "text_status": TEXT_STATUS,
         "text_body": TEXT_BODY,
         "text_lead": TEXT_LEAD,
         "text_title": TEXT_TITLE,

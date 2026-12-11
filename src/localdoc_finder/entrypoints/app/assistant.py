@@ -171,13 +171,17 @@ class AssistantService:
         return self.gateway.session_active
 
     # ------------------------------------------------------------------ lifecycle
+    def answers_in_cloud(self) -> bool:
+        """Whether the chat model is the cloud one right now (may reach the model server)."""
+        return self.gateway.will_use_cloud(ROLE_CHAT)
+
     def begin_chat(self) -> None:
         """Enter chat mode: take the chat lock, free the GPU, start loading the model.
 
         Nothing is done when the chat model is the cloud one; a later local answer (a fallback, or
         a user who switches) loads the model on demand."""
         gateway = self.gateway
-        if gateway.will_use_cloud(ROLE_CHAT):
+        if self.answers_in_cloud():
             # A cloud answer needs no local model: keep the GPU free for the embedder and skip a
             # model load nobody will use.
             logger.info("chat: answers go to the cloud; local model not prepared")

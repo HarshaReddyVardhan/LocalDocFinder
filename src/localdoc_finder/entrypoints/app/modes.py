@@ -14,10 +14,10 @@ PLACEHOLDERS = {
 CHAT_KEY_HINT = "   Ctrl+T chat"  # dropped from the Search hints while Chat is off
 KEY_HINTS = {
     "search": f"↵ open   Ctrl+↵ reveal   Shift+↵ VS Code{CHAT_KEY_HINT}   Esc close",
-    "chat": "↵ send   Ctrl+V paste a document   drop files to pin   Esc close",
-    "compare": "Ctrl+↵ compare   drop files to add   Esc close",
+    "chat": "↵ send   Ctrl+V paste a document   drop files to pin   Esc back to search",
+    "compare": "Ctrl+↵ compare   drop files to add   Esc back to search",
 }
-SKILL_KEY_HINTS = "↵ run   Esc close"
+SKILL_KEY_HINTS = "↵ run   Esc back to search"
 ANSWER_PLACEHOLDERS = {
     "chat": (
         "Ask anything about your files: answers come with [n] links to the files they came "
