@@ -17,6 +17,13 @@ KEY_HINTS = {
     "chat": "↵ send   Ctrl+V paste a document   drop files to pin   Esc back to search",
     "compare": "Ctrl+↵ compare   drop files to add   Esc back to search",
 }
+CHAT_INTRO = "Ask anything about your files. Drop a file here to talk about it."
+# Generic on purpose: they show before anything is known about the user's files.
+CHAT_EXAMPLES = (
+    "What does my latest invoice say?",
+    "Summarise the notes from my last meeting",
+    "Find the contract that mentions renewal",
+)
 SKILL_KEY_HINTS = "↵ run   Esc back to search"
 ANSWER_PLACEHOLDERS = {
     "chat": (

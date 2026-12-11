@@ -136,7 +136,10 @@ class ChatTurn:
         if self.ranked:
             found.append(f"({ranking_note(self.ranked, self.used)})")
         if self.truncated:
-            found.append(f"(cut to fit the context: {', '.join(self.truncated)})")
+            names = ", ".join(self.truncated)
+            found.append(
+                f"(too long to read in full, so only the most relevant parts were used: {names})"
+            )
         return found
 
 

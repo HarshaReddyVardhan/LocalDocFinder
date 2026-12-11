@@ -145,14 +145,14 @@ class TestTransparency:
         assert "K1234567" not in preview
         assert "--- system ---" in preview
 
-    def test_badge_counts_excerpts_and_tokens(self) -> None:
+    def test_badge_counts_parts_and_tokens(self) -> None:
         f = make()
         outbound = f.prepare(request(("r.pdf", "x" * 4000)))
         assert f.badge(outbound, "OpenRouter / gpt-x", excerpts=6).startswith(
-            "☁ Sending 6 excerpts (≈1.0k tokens) to OpenRouter / gpt-x"
+            "☁ Sending 6 parts of your files (≈1.0k tokens) to OpenRouter / gpt-x"
         )
         assert f.badge(f.prepare([Message("user", "hi")]), "p / m").startswith(
-            "☁ Sending 1 excerpt (≈"
+            "☁ Sending 1 part of your files (≈"
         )
 
     @pytest.mark.parametrize("empty", [[], [Message("user", "")]])

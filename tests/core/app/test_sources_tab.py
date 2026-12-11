@@ -92,7 +92,7 @@ def test_new_chat_clears_the_files(
     window._choose_tab("sources")
     window.new_chat()
     assert window.sources.count() == 0
-    assert window._answer_column.currentWidget() is window.answer
+    assert window._answer_column.currentWidget() is window._empty_chat
 
 
 def test_leaving_chat_hides_the_tabs_and_comes_back_on_the_answer(
@@ -104,7 +104,7 @@ def test_leaving_chat_hides_the_tabs_and_comes_back_on_the_answer(
     window.set_mode(Mode.SEARCH)
     assert not window.tabs.isVisible()
     window.set_mode(Mode.CHAT)
-    assert window._answer_column.currentWidget() is window.answer
+    assert window._answer_column.currentWidget() is window._empty_chat  # nothing asked yet
 
 
 def test_enter_opens_the_highlighted_file(

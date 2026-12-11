@@ -105,7 +105,7 @@ class TestChat:
     ) -> None:
         big = write(env, "big.txt", "many words in a long document\n" * 4000)
         _, (finished,) = drain(service.chat("summarise", ChatState(pinned=[big])))
-        assert "cut to fit the context" in finished.note  # type: ignore[union-attr]
+        assert "too long to read in full" in finished.note  # type: ignore[union-attr]
 
 
 class TestLifecycle:
@@ -192,7 +192,7 @@ class TestAnswerBetter:
         preview = service.cloud_preview_chat("how do we retry failed payments", ChatState())
         assert preview is not None
         assert preview.destination == "OpenRouter / vendor/chat"
-        assert preview.badge.startswith("☁ Sending 1 excerpt")
+        assert preview.badge.startswith("☁ Sending 1 part of your files")
         assert "OpenRouter / vendor/chat" in preview.badge
         assert preview.shield.startswith("🛡 1 sensitive item will be masked")
         assert "[SSN REMOVED]" in preview.text
@@ -282,7 +282,7 @@ class TestAnswerBetter:
         assert "Resume of Jane" in preview.text
         assert "[PASSPORT REMOVED]" in preview.text
         assert "K1234567" not in preview.text
-        assert preview.badge.startswith("☁ Sending 1 excerpt")
+        assert preview.badge.startswith("☁ Sending 1 part of your files")
 
 
 class TestRoutedConsent:

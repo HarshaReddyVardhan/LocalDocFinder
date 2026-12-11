@@ -318,10 +318,13 @@ class TestRunningLocally:
         assert 'href="cite:0"' in html
         assert said[-1] == "done"
         assert panel.compare_button.isEnabled() and not panel.stop_button.isVisible()
+        chosen: list[str] = []
+        panel.citation_chosen.connect(chosen.append)
         panel._on_link(QUrl("cite:0"))
         panel._on_link(QUrl("cite:5"))  # no such citation
         panel._on_link(QUrl("https://example.com"))
-        assert dialogs.opened == [b]
+        assert chosen == [b]  # the popup shows it on the Sources tab; nothing opens by itself
+        assert dialogs.opened == []
 
     def test_a_pasted_text_is_cited_but_not_clickable(
         self,
@@ -390,7 +393,7 @@ class TestRunningLocally:
         panel.start_compare()
         wait_for(qapp, lambda: finished(panel))
         assert any(s.startswith("reading 1 of") for s in said)
-        assert "compared by notes" in panel.answer.toPlainText()
+        assert "summarised before comparing" in panel.answer.toPlainText()
 
     def test_shortcut_and_button_do_nothing_while_busy_or_incomplete(
         self, stack: tuple[ComparePanel, CompareController], chat: Chat
@@ -629,6 +632,22 @@ def test_cited_documents_fill_the_sources_tab_of_a_comparison(
     win._choose_tab("answer")
     assert panel.answer_stack.currentWidget() is panel.answer
     assert win.selected_source() is not None
+
+
+def test_a_clicked_compare_citation_selects_the_file_on_the_sources_tab(
+    qapp: QApplication, window: tuple[SearchWindow, Dialogs]
+) -> None:
+    win, _ = window
+    panel = win.compare_panel
+    assert panel is not None
+    win.show()
+    win.set_mode(Mode.COMPARE)
+    panel._generation = 1
+    panel._on_event(1, CompareDone((Citation("a", r"D:\a.txt"), Citation("b", r"D:\b.txt")), ""))
+    panel._on_link(QUrl("cite:1"))
+    assert win.tabs.current_title().startswith("Sources")
+    assert panel.answer_stack.currentWidget() is panel.sources_view
+    assert panel.sources_view.current_source().path == r"D:\b.txt"  # type: ignore[union-attr]
 
 
 def test_dropping_files_on_the_popup_in_compare_mode_adds_them(

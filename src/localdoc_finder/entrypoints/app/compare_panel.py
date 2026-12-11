@@ -77,7 +77,7 @@ STOP_WAIT_SECONDS = 10.0  # how long closing the panel waits for the model to st
 INSTRUCTION_PLACEHOLDER = (
     "What do you want to know? For example: Which offer is better for me? (Ctrl+Enter to compare)"
 )
-DROP_HINT = "Drop files here, or Add files…"
+DROP_HINT = "1  Add files\n2  Say what you want\n3  Compare\n\nDrop files here, or press Add files…"
 _KNOWN_ERRORS = (RuntimeError, ProviderError, DocumentError, OSError)
 
 
@@ -252,6 +252,7 @@ class _StreamWork(QRunnable):
 
 class ComparePanel(QWidget):
     status_changed = Signal(str)
+    citation_chosen = Signal(str)  # a clicked [n] in the answer: the file's path
     cited_changed = Signal(int)  # how many documents the answer cited, for the Sources tab
 
     def __init__(
@@ -278,7 +279,6 @@ class ComparePanel(QWidget):
         self._pick_files = pick_files
         self._ask_for_path = ask_for_path
         self._ask_for_text = ask_for_text
-        self._open_path = open_path
         self._confirm_cloud = confirm_cloud or confirm_cloud_dialog
         self._pool = pool or QThreadPool.globalInstance()
         self._signals = _Signals()
@@ -661,4 +661,4 @@ class ComparePanel(QWidget):
             return
         number = int(url.path())
         if number < len(self._cited) and (path := self._cited[number].path) is not None:
-            self._open_path(path)
+            self.citation_chosen.emit(path)

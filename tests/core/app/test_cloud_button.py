@@ -22,7 +22,7 @@ from localdoc_finder.entrypoints.app.window import Mode, SearchWindow
 
 PREVIEW = CloudPreview(
     destination="OpenRouter / vendor/chat",
-    badge="☁ Sending 2 excerpts (≈1.2k tokens) to OpenRouter / vendor/chat",
+    badge="☁ Sending 2 parts of your files (≈1.2k tokens) to OpenRouter / vendor/chat",
     shield="🛡 1 sensitive item will be masked: Passport (resume.pdf)",
     text="--- user ---\nPassport No: [PASSPORT REMOVED]",
 )

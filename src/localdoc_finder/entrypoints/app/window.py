@@ -39,9 +39,11 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
+    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QPushButton,
     QSplitter,
     QStackedWidget,
     QTextBrowser,
@@ -109,6 +111,8 @@ from localdoc_finder.entrypoints.app.jobs import (
 from localdoc_finder.entrypoints.app.mode_bar import ModeBar
 from localdoc_finder.entrypoints.app.modes import (
     ANSWER_PLACEHOLDERS,
+    CHAT_EXAMPLES,
+    CHAT_INTRO,
     CHAT_KEY_HINT,
     CLOUD_MODES,
     KEY_HINTS,
@@ -329,7 +333,36 @@ class SearchWindow(CardWindow):
         self._answer_column = QStackedWidget()
         self._answer_column.addWidget(self.answer)
         self._answer_column.addWidget(self.sources)
+        self._answer_column.addWidget(self._build_empty_chat())
         return self._answer_column
+
+    def _build_empty_chat(self) -> QWidget:
+        """What an empty chat shows: one plain line and three questions to click."""
+        page = QWidget()
+        column = QVBoxLayout(page)
+        column.setContentsMargins(18, 24, 18, 18)
+        column.setSpacing(10)
+        intro = QLabel(CHAT_INTRO)
+        intro.setObjectName("emptyChatIntro")
+        intro.setWordWrap(True)
+        column.addWidget(intro)
+        self.example_buttons: list[QPushButton] = []
+        for question in CHAT_EXAMPLES:
+            button = QPushButton(question)
+            button.setObjectName("starterChip")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            button.clicked.connect(lambda _checked=False, q=question: self.ask_example(q))
+            self.example_buttons.append(button)
+            column.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+        column.addStretch(1)
+        self._empty_chat = page
+        return page
+
+    def ask_example(self, question: str) -> None:
+        """A clicked example: ask it as if it had been typed."""
+        self.input.setText(question)
+        self.submit()
 
     def _build_compare_panel(self) -> ComparePanel | None:
         """The Compare panel, with its dialogs kept on top of the popup."""
@@ -346,6 +379,7 @@ class SearchWindow(CardWindow):
         )
         panel.status_changed.connect(self._set_status)
         panel.cited_changed.connect(lambda _count: self._refresh_tabs())
+        panel.citation_chosen.connect(self._show_compared_file)
         panel.sources_view.itemActivated.connect(lambda _item: self.activate_selected())
         panel.instruction.installEventFilter(self)  # Tab switches modes from the box too
         self.body.addWidget(panel)
@@ -1218,8 +1252,14 @@ class SearchWindow(CardWindow):
         wanted = self._tab == SOURCES_TAB
         if self._mode is Mode.COMPARE and self.compare_panel is not None:
             self.compare_panel.show_sources(wanted)
+        elif self._mode is Mode.SEARCH:
+            return  # the column is hidden; leave its pages as they are
+        elif wanted:
+            self._answer_column.setCurrentWidget(self.sources)
+        elif self._mode is Mode.CHAT and not self._transcript:
+            self._answer_column.setCurrentWidget(self._empty_chat)
         else:
-            self._answer_column.setCurrentIndex(1 if wanted else 0)
+            self._answer_column.setCurrentWidget(self.answer)
 
     def _choose_tab(self, value: str) -> None:
         self._tab = value
@@ -1229,6 +1269,17 @@ class SearchWindow(CardWindow):
             self.input.setFocus()
         else:
             self._sources_view().setFocus()  # Enter opens, Ctrl+C copies, as in Search
+
+    def _show_compared_file(self, path: str) -> None:
+        """A clicked [n] in a comparison: switch to its Sources tab and highlight that file."""
+        panel = self.compare_panel
+        if panel is None:
+            return
+        self._tab = SOURCES_TAB
+        self._show_tab()
+        self._refresh_tabs()
+        panel.sources_view.select_path(path)
+        panel.sources_view.setFocus()
 
     def show_source(self, source: Source) -> None:
         """A clicked citation: switch to Sources and highlight that file."""

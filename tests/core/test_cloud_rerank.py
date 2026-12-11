@@ -413,7 +413,7 @@ class TestRerankPlan:
         assert plan is not None
         assert [c.row["text"] for c in plan.passages] == ["h\npub-a", "h\npub-b"]
         assert plan.preview_line() == (
-            "The cloud model first ranks these 2 passages, then answers from the best of them."
+            "Before answering, the cloud model first picks the best of these 2 matches."
         )
         assert cloud.inner.sent == []  # planning sends nothing
 
@@ -434,6 +434,6 @@ class TestRerankPlan:
         assert plan_cloud_rerank(skill_ctx, QUERY, self.candidates(indexed)[:2]) is None
 
     def test_the_note_counts_passages_ranked_and_used(self) -> None:
-        assert ranking_note(12, 5) == "12 passages ranked, 5 used"
-        assert ranking_note(1, 1) == "1 passage ranked, 1 used"
+        assert ranking_note(12, 5) == "used the best 5 of 12 matches"
+        assert ranking_note(1, 1) == "used the best 1 of 1 match"
         assert ranking_note(0, 3) == ""

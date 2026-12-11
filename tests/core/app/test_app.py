@@ -406,7 +406,7 @@ class TestWindow:
         win.show()
         win.set_mode(Mode.CHAT)
         assert win.mode_bar.current_title() == "Chat"
-        assert not win.answer.isHidden()
+        assert not win._empty_chat.isHidden()  # the empty chat's page stands in for the answer
         assert win.height() == EXPANDED_HEIGHT
         win.set_mode(Mode.SEARCH)
         assert win.mode_bar.current_title() == "Search"

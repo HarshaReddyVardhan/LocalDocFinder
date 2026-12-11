@@ -226,7 +226,9 @@ class TestSkillInterface:
 
     def test_stream_reports_truncation(self, skill: ChatSkill, env: Env) -> None:
         big = write(env, "big.txt", ("many words in a long document\n") * 4000)
-        assert "cut to fit the context" in "".join(skill.stream(ChatInput(message="x", pin=[big])))
+        assert "too long to read in full" in "".join(
+            skill.stream(ChatInput(message="x", pin=[big]))
+        )
 
     def test_render_and_registry(self, skill: ChatSkill, skill_ctx: SkillContext) -> None:
         turn = ChatTurn(1, "reply")

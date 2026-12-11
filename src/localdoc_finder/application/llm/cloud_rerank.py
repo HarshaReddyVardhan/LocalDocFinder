@@ -146,8 +146,8 @@ class RerankPlan:
     def preview_line(self) -> str:
         """The one line the consent preview shows beside the passages."""
         return (
-            f"The cloud model first ranks these {len(self.passages)} passages, "
-            "then answers from the best of them."
+            f"Before answering, the cloud model first picks the best of these "
+            f"{len(self.passages)} matches."
         )
 
 
@@ -160,11 +160,11 @@ class RerankOutcome:
 
 
 def ranking_note(ranked: int, used: int) -> str:
-    """``12 passages ranked, 5 used`` for the note after an answer, or ``""`` without a rerank."""
+    """``used the best 5 of 12 matches`` for the note after an answer; ``""`` without a rerank."""
     if not ranked:
         return ""
-    noun = "passage" if ranked == 1 else "passages"
-    return f"{ranked} {noun} ranked, {used} used"
+    noun = "match" if ranked == 1 else "matches"
+    return f"used the best {used} of {ranked} {noun}"
 
 
 def _is_private(ctx: SkillContext, candidate: Candidate) -> bool:

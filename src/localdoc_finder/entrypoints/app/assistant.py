@@ -62,8 +62,8 @@ class Failed:
 @dataclass(frozen=True)
 class Step:
     """A stage of a long request, for the status line: "reading 2 of 5" in a comparison;
-    "searching your files…", "ranking 20 passages…" and then "Asking <Provider>…" (cloud) or
-    "Thinking on this PC…" (local) until the first word arrives, in chat."""
+    "searching your files…", "Picking the best of 20 matches…" and then "Asking <Provider>…"
+    (cloud) or "Thinking on this PC…" (local) until the first word arrives, in chat."""
 
     text: str
 
@@ -459,7 +459,7 @@ class AssistantService:
         try:
             skill = ChatSkill(self.ctx)
             if prepared.pending_rerank:  # the cloud rating is a blocking call: say so first
-                yield Step(f"ranking {prepared.pending_rerank} passages…")
+                yield Step(f"Picking the best of {prepared.pending_rerank} matches…")
                 skill.finish_rerank(prepared)
             turn, deltas = skill.start_turn(prepared)
             state.session_id = turn.session_id

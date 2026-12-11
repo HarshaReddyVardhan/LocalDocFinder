@@ -190,9 +190,9 @@ class PrivacyFilter:
 
     @staticmethod
     def badge(outbound: Outbound, destination: str, excerpts: int | None = None) -> str:
-        """``☁ Sending 6 excerpts (≈3.1k tokens) to OpenRouter / model``."""
+        """``☁ Sending 6 parts of your files (≈3.1k tokens) to OpenRouter / model``."""
         count = excerpts if excerpts is not None else len(outbound.messages)
         tokens = outbound.tokens
         size = f"{tokens / 1000:.1f}k" if tokens >= 1000 else str(tokens)
-        noun = "excerpt" if count == 1 else "excerpts"
-        return f"☁ Sending {count} {noun} (≈{size} tokens) to {destination}"
+        noun = "part" if count == 1 else "parts"
+        return f"☁ Sending {count} {noun} of your files (≈{size} tokens) to {destination}"

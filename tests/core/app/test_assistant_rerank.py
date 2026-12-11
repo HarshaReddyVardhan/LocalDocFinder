@@ -26,7 +26,7 @@ from localdoc_finder.entrypoints.app.assistant import (
     Step,
 )
 
-RANKED_NOTE = re.compile(r"\((\d+) passages ranked, (\d+) used\)")
+RANKED_NOTE = re.compile(r"\(used the best (\d+) of (\d+) matches\)")
 
 
 def drain(events: object) -> tuple[str, list[object]]:
@@ -77,8 +77,8 @@ class TestAskPerRequestConsent:
     ) -> None:
         preview = service.cloud_preview_chat(QUERY, ChatState(), escalate=False)
         assert preview is not None
-        assert preview.ranking.startswith("The cloud model first ranks these ")
-        assert preview.ranking.endswith("passages, then answers from the best of them.")
+        assert preview.ranking.startswith("Before answering, the cloud model first picks ")
+        assert preview.ranking.endswith(" matches.")
         assert "retry_failed_payments" in preview.text
         assert "exponential backoff" in preview.text
         assert routed.inner.sent == []  # previewing sends nothing, the rerank included
@@ -114,8 +114,8 @@ class TestAskPerRequestConsent:
         assert isinstance(finished, Finished)
         match = RANKED_NOTE.search(finished.note)
         assert match is not None
-        assert int(match.group(1)) == len(passages_of(routed.inner.sent[0]))
-        assert int(match.group(2)) == len(finished.sources)
+        assert int(match.group(2)) == len(passages_of(routed.inner.sent[0]))
+        assert int(match.group(1)) == len(finished.sources)
 
     def test_the_answer_uses_only_what_was_previewed_not_a_new_retrieval(
         self, env: Env, service: AssistantService, routed: CloudRig
@@ -209,7 +209,7 @@ class TestChatPerRequestConsent:
         state = ChatState()
         preview = service.cloud_preview_chat(QUERY, state, escalate=False)
         assert preview is not None
-        assert preview.ranking.startswith("The cloud model first ranks these ")
+        assert preview.ranking.startswith("Before answering, the cloud model first picks ")
         assert routed.inner.sent == []
         text, (finished,) = drain(service.chat_routed(QUERY, state))
         rerank, answer = routed.inner.sent
@@ -261,7 +261,7 @@ def test_ranking_step_comes_before_the_cloud_rerank_runs(
         if isinstance(event, Step):
             seen.append((event.text, len(routed.inner.sent)))
     texts = [text for text, _ in seen]
-    assert texts[0].startswith("ranking ") and texts[0].endswith(" passages\u2026")
+    assert texts[0].startswith("Picking the best of ") and texts[0].endswith(" matches\u2026")
     assert seen[0][1] == 0  # nothing had been sent when the step was shown
     assert texts[-1] == "Asking OpenRouter\u2026"
     assert seen[-1][1] == 1  # the rerank was done by then

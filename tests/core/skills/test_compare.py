@@ -293,7 +293,7 @@ class TestMapReduce:
         assert final.count("notes: salary 90000") == 2  # the notes, not the documents
         assert "=== [a.txt] ===" in final and "=== [b.txt] ===" in final
         assert "fact about the offer" not in final
-        assert "compared by notes" in run.footer()
+        assert "summarised before comparing" in run.footer()
 
     def test_a_very_long_document_is_read_in_parts(
         self, skill: CompareSkill, chat: Chat, env: Env

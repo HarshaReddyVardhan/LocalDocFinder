@@ -24,13 +24,15 @@ def confirm_cloud_dialog(preview: CloudPreview) -> CloudAnswer:
     ranking = f"\n{preview.ranking}" if preview.ranking else ""
     note = f"\n{preview.shield}" if preview.shield else ""
     box.setText(preview.badge + ranking + note)
-    box.setInformativeText("Nothing is sent until you press Send.")
+    provider = preview.destination.split(" / ", 1)[0]
+    box.setInformativeText(f"Nothing is sent until you choose Send to {provider}.")
     box.setDetailedText(preview.text)  # the "View what will be sent" panel
     remember = QCheckBox(REMEMBER_TEXT)
     remember.setChecked(True)  # asked once, then never again, unless the user unticks it
     box.setCheckBox(remember)
-    send = box.addButton("Send", QMessageBox.ButtonRole.AcceptRole)
-    box.addButton(QMessageBox.StandardButton.Cancel)
+    send = box.addButton(f"Send to {provider}", QMessageBox.ButtonRole.AcceptRole)
+    keep = box.addButton("Keep on this PC", QMessageBox.ButtonRole.RejectRole)
+    box.setEscapeButton(keep)
     box.exec()
     sent = box.clickedButton() is send
     return CloudAnswer(sent, remember=sent and remember.isChecked())  # cancelling remembers nothing

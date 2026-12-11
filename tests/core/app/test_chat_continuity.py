@@ -157,8 +157,8 @@ def test_steps_show_a_counter_until_the_first_token(
 ) -> None:
     window, _, _ = parts
     window.set_mode(Mode.CHAT)
-    window._on_event(window._generation, Step("ranking 5 passages…"))
-    assert "ranking 5 passages… 0s" in window.status.text()
+    window._on_event(window._generation, Step("Picking the best of 5 matches…"))
+    assert "Picking the best of 5 matches… 0s" in window.status.text()
     assert window._progress.isActive()
     window._on_event(window._generation, Delta("hi"))
     assert not window._progress.isActive()

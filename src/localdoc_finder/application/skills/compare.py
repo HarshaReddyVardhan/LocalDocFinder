@@ -361,7 +361,7 @@ class CompareRun:
                 watch.lap("extract")
                 if self._stopped.is_set():
                     return
-                yield Progress("comparing the notes")
+                yield Progress("putting the comparison together")
                 messages = self._notes_messages(self._shortened(notes))
             parts: list[str] = []
             for text in self._ask(messages, keep):
@@ -402,10 +402,9 @@ class CompareRun:
         if result.notice:
             lines.append(f"({result.notice})")
         if self.plan == PLAN_MAP_REDUCE:
-            noun = "document was" if len(self._sources) == 1 else "documents were"
-            lines.append(f"({len(self._sources)} {noun} too long to send whole: compared by notes)")
+            lines.append("(The documents are long, so each was summarised before comparing)")
         if result.cut:
-            lines.append("(some notes were shortened to fit the model's context)")
+            lines.append("(some summaries were shortened to fit)")
         return lines
 
     def footer(self) -> str:

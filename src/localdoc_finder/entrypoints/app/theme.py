@@ -358,6 +358,7 @@ QLabel#dropHint {{ background:transparent; color:{muted}; font-size:{text_captio
 QPlainTextEdit#instruction {{ background:{field}; border:1px solid {rule}; padding:6px 10px;
     font-family:{reading}; font-size:{text_lead}px; }}
 QPlainTextEdit#instruction:focus {{ border-color:{accent}; }}
+QLabel#emptyChatIntro {{ color:{ink_2}; font-size:{text_lead}px; }}
 QLabel#tabHintText, QLabel#refineLabel {{ color:{muted}; font-size:{text_caption}px; }}
 QLabel#status, QLabel#hints {{ color:{ink_2}; font-size:{text_status}px; }}
 QListWidget {{ background:transparent; border:none; border-top:1px solid {rule}; outline:0; }}
