@@ -13,6 +13,7 @@ from tests.core.app.test_app import FakeService, result
 from localdoc_finder.application.llm.rag import Source
 from localdoc_finder.entrypoints.app.assistant import ChatState, Delta, Event, Failed, Finished
 from localdoc_finder.entrypoints.app.controller import Launcher
+from localdoc_finder.entrypoints.app.result_delegate import ROW_ROLE
 from localdoc_finder.entrypoints.app.theme import Scheme
 from localdoc_finder.entrypoints.app.window import (
     EXPANDED_HEIGHT,
@@ -289,8 +290,9 @@ class TestAnswersFromTheIndex:
         assert "Hello world [1]." in text
         assert "Sources:" in text
         assert window.status.text() == "done"
-        row = window.sources_list.itemWidget(window.sources_list.item(0))
-        assert "[1] a.py (lines 7-10)" in row.title.text()  # type: ignore[union-attr]
+        row = window.sources_list.item(0).data(ROW_ROLE)
+        assert (row.name, row.detail) == ("a.py", "lines 7-10")
+        assert window.tabs.current_title() == "Chat"  # the Sources tab shows the file count
         window.sources_list.setCurrentRow(1)
         QTest.keyClick(window.input, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
         assert opened == [("at", r"D:\p\b.py", 20)]

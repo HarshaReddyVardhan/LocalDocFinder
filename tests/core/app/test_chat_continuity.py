@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+from PySide6.QtGui import QGuiApplication, QShortcut
+from PySide6.QtWidgets import QApplication, QWidget
 from tests.core.app.test_app import FakeService, result
 from tests.core.app.test_modes import FakeAssistant, source, wait_for
 from tests.core.app.test_window_documents import OpeningLauncher
@@ -18,6 +18,7 @@ from localdoc_finder.entrypoints.app.chat_log import (
     parse_citation,
     source_title,
 )
+from localdoc_finder.entrypoints.app.result_delegate import ROW_ROLE, ResultDelegate
 from localdoc_finder.entrypoints.app.result_layout import folder_hint
 from localdoc_finder.entrypoints.app.theme import TOKENS, Scheme
 from localdoc_finder.entrypoints.app.toast import Toast, show_toast, toast_style
@@ -104,10 +105,16 @@ def test_a_follow_up_keeps_the_earlier_turn_and_its_citations(
     ask(qapp, window, "second question", 2)
     text = window.answer.toPlainText()
     assert "first question" in text and "second question" in text
+    # The files of both turns are listed, the newest answer's first.
+    assert [s.path for s in window.sources.sources] == [r"D:\p\c.py", r"D:\p\a.py", r"D:\p\b.py"]
     window.answer.anchorClicked.emit(QUrl("cite:0.2"))  # an older turn's own source
+    assert window.sources.current_source().path == r"D:\p\b.py"  # type: ignore[union-attr]
     window.answer.anchorClicked.emit(QUrl("cite:1"))
-    assert launcher.opened[0][1] == r"D:\p\b.py" and launcher.opened[1][1] == r"D:\p\c.py"
+    assert window.sources.current_source().path == r"D:\p\c.py"  # type: ignore[union-attr]
+    assert window.tabs.current_title().startswith("Sources")  # the click switched tabs
+    assert launcher.opened == []  # selecting is not opening
     window.new_chat()
+    assert window.sources.count() == 0
     assert window.answer.toPlainText() == "" and not window._transcript
     assert window.input.placeholderText() != "Ask a follow-up…"
     assert window._chat.session_id is None
@@ -158,7 +165,7 @@ def test_steps_show_a_counter_until_the_first_token(
     assert window.status.text() == "Writing…"  # the first word replaces the step
 
 
-def test_source_rows_show_hint_actions_and_collapse_when_narrow(
+def test_source_rows_are_drawn_like_search_results_with_the_same_actions(
     qapp: QApplication, parts: tuple[SearchWindow, FakeAssistant, OpeningLauncher]
 ) -> None:
     window, _, launcher = parts
@@ -166,17 +173,15 @@ def test_source_rows_show_hint_actions_and_collapse_when_narrow(
     launcher.reveal_path = revealed.append  # type: ignore[method-assign]
     window.set_mode(Mode.CHAT)
     window.sources.set_sources([source(1, r"D:\Uni\Data Mining\PDFS\a.pdf")])
-    row = window.sources_list.itemWidget(window.sources_list.item(0))
-    assert row.folder.text() == "Data Mining \u203a PDFS"  # type: ignore[union-attr]
-    assert row.toolTip() == r"D:\Uni\Data Mining\PDFS\a.pdf"  # type: ignore[union-attr]
-    buttons = row.findChildren(QPushButton, "sourceAction")  # type: ignore[union-attr]
-    assert [b.property("action") for b in buttons] == ["Open", "Copy path", "Show in folder"]
-    assert all(len(b.text()) == 1 or b.text() == "📁" for b in buttons)  # quiet icons
-    assert all(b.toolTip() for b in buttons)
-    buttons[1].click()
+    assert isinstance(window.sources.itemDelegate(), ResultDelegate)  # no second row renderer
+    row = window.sources.item(0).data(ROW_ROLE)
+    assert (row.name, row.path) == ("a.pdf", r"D:\Uni\Data Mining\PDFS\a.pdf")
+    window.sources.setCurrentRow(0)
+    keys = {sc.key().toString(): sc for sc in window.sources.findChildren(QShortcut)}
+    keys["Ctrl+C"].activated.emit()  # copy the path, as in Search
     assert QGuiApplication.clipboard().text().endswith("a.pdf")
     assert window._card.findChild(Toast) is not None
-    buttons[2].click()
+    keys["Ctrl+Return"].activated.emit()  # show in its folder
     assert revealed == [r"D:\Uni\Data Mining\PDFS\a.pdf"]
 
 

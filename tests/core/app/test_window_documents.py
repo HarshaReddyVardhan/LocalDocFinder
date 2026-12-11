@@ -74,11 +74,16 @@ def test_a_clicked_citation_opens_code_in_the_editor_and_a_pdf_in_its_app(
     html = window.answer.toHtml()
     assert 'href="cite:1"' in html and 'href="cite:2"' in html
 
-    window.answer.anchorClicked.emit(QUrl("cite:2"))
+    window.answer.anchorClicked.emit(QUrl("cite:2"))  # selects the file on the Sources tab
+    assert window.tabs.current_title().startswith("Sources")
+    window.activate_selected()  # Enter on it opens
     window.answer.anchorClicked.emit(QUrl("cite:1"))
+    window.activate_selected()
     window.answer.anchorClicked.emit(QUrl("cite:7"))  # no such source: ignored
     window.answer.anchorClicked.emit(QUrl("https://example.com"))  # not a citation: ignored
-    assert launcher.opened == [("app", r"D:\docs\policy.pdf", 0), ("editor", r"D:\p\a.py", 7)]
+    window.activate_selected()  # still on cite:1's file, so this opens it a second time
+    assert launcher.opened[:2] == [("app", r"D:\docs\policy.pdf", 0), ("editor", r"D:\p\a.py", 7)]
+    assert len(launcher.opened) == 3
 
 
 def drop(window: SearchWindow, paths: list[Path]) -> None:

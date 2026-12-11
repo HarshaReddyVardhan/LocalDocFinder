@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSplitter,
+    QStackedWidget,
     QStyle,
     QTextBrowser,
     QVBoxLayout,
@@ -43,6 +44,7 @@ from PySide6.QtWidgets import (
 
 from localdoc_finder.application.documents import DocumentError
 from localdoc_finder.application.llm.citations import CITE_SCHEME
+from localdoc_finder.application.llm.rag import Source
 from localdoc_finder.application.ports.providers import ProviderError
 from localdoc_finder.application.skills.compare import Citation
 from localdoc_finder.entrypoints.app.assistant import (
@@ -62,6 +64,7 @@ from localdoc_finder.entrypoints.app.compare_controller import (
     starter_selection,
 )
 from localdoc_finder.entrypoints.app.flow_layout import FlowBar, is_stacked
+from localdoc_finder.entrypoints.app.sources_panel import SourcesView
 
 logger = logging.getLogger(__name__)
 
@@ -249,6 +252,7 @@ class _StreamWork(QRunnable):
 
 class ComparePanel(QWidget):
     status_changed = Signal(str)
+    cited_changed = Signal(int)  # how many documents the answer cited, for the Sources tab
 
     def __init__(
         self,
@@ -260,8 +264,16 @@ class ComparePanel(QWidget):
         open_path: Callable[[str], None] = lambda _path: None,
         confirm_cloud: Callable[[CloudPreview], CloudAnswer] | None = None,
         pool: QThreadPool | None = None,
+        sources_view: SourcesView | None = None,
     ) -> None:
         super().__init__()
+        self.sources_view = sources_view or SourcesView(
+            Path.home(),  # no thumbnails are drawn from here: only a standalone panel gets this
+            on_open=lambda source: open_path(source.path),
+            on_copy_path=lambda _source: None,
+            on_show=lambda _source: None,
+            on_copy_name=lambda _source: None,
+        )
         self._controller = controller
         self._pick_files = pick_files
         self._ask_for_path = ask_for_path
@@ -366,10 +378,13 @@ class ComparePanel(QWidget):
         self.answer.setOpenLinks(False)  # a citation opens its file here, never navigates
         self.answer.anchorClicked.connect(self._on_link)
         self.answer.setPlaceholderText("The answer appears here, with links to the documents.")
+        self.answer_stack = QStackedWidget()  # the answer, or (the Sources tab) its documents
+        self.answer_stack.addWidget(self.answer)
+        self.answer_stack.addWidget(self.sources_view)
         split = QSplitter()
         split.setHandleWidth(10)
         split.addWidget(left)
-        split.addWidget(self.answer)
+        split.addWidget(self.answer_stack)
         split.setSizes(SIDE_SIZES)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 2)
@@ -529,7 +544,7 @@ class ComparePanel(QWidget):
         self._busy = True
         self._prepared = None
         self._answer_text = ""
-        self._cited = []
+        self._set_cited([])
         self.answer.clear()
         self._sync()
         self._say("reading the documents…")
@@ -573,7 +588,7 @@ class ComparePanel(QWidget):
         elif isinstance(event, Step):
             self._say(event.text)
         elif isinstance(event, CompareDone):
-            self._cited = list(event.cited)
+            self._set_cited(list(event.cited))
             if event.note:
                 self._answer_text += f"\n\n*{event.note}*"
             self._finish("done", render=True)
@@ -611,6 +626,21 @@ class ComparePanel(QWidget):
             job.finished.wait(STOP_WAIT_SECONDS)
 
     # ------------------------------------------------------------------ the answer
+    def _set_cited(self, cited: list[Citation]) -> None:
+        """The documents the answer cited, listed like Search results (pasted text has no file)."""
+        self._cited = cited
+        files = [
+            Source(number, path, "", "file", "", 0, 0, 0, "")
+            for number, citation in enumerate(cited, 1)
+            if (path := citation.path) is not None
+        ]
+        self.sources_view.set_sources(files)
+        self.cited_changed.emit(len(files))
+
+    def show_sources(self, shown: bool) -> None:
+        """The Sources tab: the cited documents instead of the answer."""
+        self.answer_stack.setCurrentIndex(1 if shown else 0)
+
     def _schedule_render(self) -> None:
         """Re-parsing the whole answer as Markdown per token is slow: at most every 80 ms."""
         if time.monotonic() - self._last_render >= RENDER_MS / 1000 and not (

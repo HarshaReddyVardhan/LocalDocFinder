@@ -106,6 +106,7 @@ from localdoc_finder.entrypoints.app.jobs import (
     _StreamJob,
     _WarmJob,
 )
+from localdoc_finder.entrypoints.app.mode_bar import ModeBar
 from localdoc_finder.entrypoints.app.modes import (
     ANSWER_PLACEHOLDERS,
     CHAT_KEY_HINT,
@@ -135,7 +136,7 @@ from localdoc_finder.entrypoints.app.popup_parts import (
 from localdoc_finder.entrypoints.app.recent_searches import RecentSearches
 from localdoc_finder.entrypoints.app.result_delegate import ROW_ROLE, ResultDelegate
 from localdoc_finder.entrypoints.app.reveal_filter import RevealButtonFilter
-from localdoc_finder.entrypoints.app.sources_panel import SourcesPanel
+from localdoc_finder.entrypoints.app.sources_panel import SourcesView, file_source
 from localdoc_finder.entrypoints.app.theme import (
     Scheme,
     popup_style,
@@ -159,6 +160,7 @@ _T = TypeVar("_T")
 MAINTAIN_MS = 15_000
 STREAM_STOP_WAIT_SECONDS = 10.0  # how long ending a chat waits for the answer to stop
 SCRATCH_MIN_CHARS = 200  # pasted text longer than this (or multi-line) becomes a scratch document
+ANSWER_TAB, SOURCES_TAB = "answer", "sources"  # the toolbar's Chat | Sources (N) tabs
 PROGRESS_TICK_MS = 250  # the spinner and the seconds counter while an answer is awaited
 
 
@@ -255,8 +257,6 @@ class SearchWindow(CardWindow):
         self._scheme = scheme
         self.setStyleSheet(popup_style(scheme))
         style_check_boxes(self, scheme)
-        if hasattr(self, "sources"):
-            self.sources.apply_scheme(scheme)
         if hasattr(self, "input"):
             self.input.removeAction(self._search_action)
             self._add_search_icon()
@@ -312,21 +312,23 @@ class SearchWindow(CardWindow):
         outer.addWidget(card)
         self.apply_scheme(self._scheme)
 
-    def _build_answer_column(self) -> QWidget:
-        """The answer over the sources it cites (the sources show only once there are some)."""
-        self.sources = SourcesPanel(
+    def _make_sources_view(self) -> SourcesView:
+        """A list of cited files with the actions every file row has."""
+        return SourcesView(
+            self._thumbs_dir,
             on_open=self.open_source,
             on_copy_path=self.copy_source_path,
             on_show=self.reveal_source,
             on_copy_name=self.copy_source_name,
         )
-        self.sources_list = self.sources.list
-        self._answer_column = QWidget()
-        column = QVBoxLayout(self._answer_column)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(8)
-        column.addWidget(self.answer, 1)
-        column.addWidget(self.sources)
+
+    def _build_answer_column(self) -> QWidget:
+        """The answer, or (the Sources tab) the files it used, in one place."""
+        self.sources = self._make_sources_view()
+        self.sources_list = self.sources  # the list is the view
+        self._answer_column = QStackedWidget()
+        self._answer_column.addWidget(self.answer)
+        self._answer_column.addWidget(self.sources)
         return self._answer_column
 
     def _build_compare_panel(self) -> ComparePanel | None:
@@ -340,8 +342,11 @@ class SearchWindow(CardWindow):
             ask_for_text=lambda: self._in_dialog(ask_pasted_text),
             open_path=self._launcher.open_path,
             confirm_cloud=lambda preview: self._in_dialog(lambda: self.cloud_confirm(preview)),
+            sources_view=self._make_sources_view(),
         )
         panel.status_changed.connect(self._set_status)
+        panel.cited_changed.connect(lambda _count: self._refresh_tabs())
+        panel.sources_view.itemActivated.connect(lambda _item: self.activate_selected())
         panel.instruction.installEventFilter(self)  # Tab switches modes from the box too
         self.body.addWidget(panel)
         return panel
@@ -369,6 +374,11 @@ class SearchWindow(CardWindow):
         self.back_button, self.new_chat_button = bar.back_button, bar.new_chat_button
         self.history_button, self.model_button = bar.history_button, bar.model_button
         self.cloud_button = bar.cloud_button
+        self.tabs = ModeBar()  # Chat | Sources (N), in the bar's reserved left slot
+        self.tabs.chosen.connect(self._choose_tab)
+        self.tabs.setVisible(False)
+        bar.left.addWidget(self.tabs)
+        self._tab = ANSWER_TAB
         return bar.frame
 
     def _build_dock(self) -> QFrame:
@@ -500,6 +510,8 @@ class SearchWindow(CardWindow):
         self.history_button.setVisible(mode is Mode.CHAT)
         self.new_chat_button.setVisible(mode is Mode.CHAT)
         self.recent_button.setVisible(searching)
+        self._tab = ANSWER_TAB  # every mode opens on its answer
+        self._show_tab()
         self._restore_answer()
         self.input.setVisible(mode is not Mode.COMPARE)  # Compare has its own instruction box
         self._fit_height()
@@ -527,7 +539,7 @@ class SearchWindow(CardWindow):
             self.answer.clear()
             self._answer_text = ""
             self._sources = []
-        self.sources.set_sources(self._sources)
+        self._refresh_sources()
 
     def _set_input_quietly(self, text: str) -> None:
         """Put ``text`` in the query box without starting a search or a ``?`` switch."""
@@ -655,6 +667,9 @@ class SearchWindow(CardWindow):
         self._chat.reset()
         self._transcript.clear()
         self._sources = []
+        self._tab = ANSWER_TAB
+        self._show_tab()
+        self._refresh_sources()
 
     def new_chat(self) -> None:
         """The "New chat" button: drop the conversation but stay in Chat with the model loaded."""
@@ -864,9 +879,13 @@ class SearchWindow(CardWindow):
             self.status.setText(f"⚠ {exc}")
             return
         self._stop_progress()
-        self._transcript.replace_with_history(transcript)
+        # Only the pinned files are known again; which passages answered each turn is not stored.
+        restored = [file_source(path) for path in self._chat.pinned]
+        self._transcript.replace_with_history(transcript, restored)
         self._sources = []
-        self.sources.set_sources([])
+        self._tab = ANSWER_TAB
+        self._show_tab()
+        self._refresh_sources()
         self._renderer.show(self._transcript.markdown())
         self._refresh_placeholder()
         details = self._chat.describe()
@@ -924,8 +943,10 @@ class SearchWindow(CardWindow):
             return
         if self._mode is Mode.CHAT:
             self._transcript.begin_turn(text)  # earlier turns stay on screen above it
-            self._sources = []
-            self.sources.set_sources([])
+            self._sources = []  # the Sources tab keeps every earlier turn's files
+            self._tab = ANSWER_TAB  # and the new answer is what the user wants to see
+            self._show_tab()
+            self._refresh_tabs()
             self._renderer.show(self._transcript.markdown())
             self.input.clear()
             self._refresh_placeholder()
@@ -1041,7 +1062,7 @@ class SearchWindow(CardWindow):
         self._set_answer("")
         if self._mode is Mode.CHAT:
             self._transcript.current.sources = []
-            self.sources.set_sources([])
+            self._refresh_sources()
         self._renderer.flush()
 
     def _finish_answer(self, event: Finished) -> None:
@@ -1053,7 +1074,7 @@ class SearchWindow(CardWindow):
             self._renderer.flush()
         elif event.sources:  # now the [n] markers can link to their sources
             self._renderer.show(link_citations(self._answer_text, event.sources))
-        self.sources.set_sources(event.sources)
+        self._refresh_sources()
         self._refresh_placeholder()
         pinned = self._chat.describe() if self._mode is Mode.CHAT else ""
         suffix = f"  ·  {pinned}" if pinned else ""
@@ -1167,7 +1188,55 @@ class SearchWindow(CardWindow):
         return self._results[row] if 0 <= row < len(self._results) else None
 
     def selected_source(self) -> Source | None:
-        return self.sources.current_source()
+        return self._sources_view().current_source()
+
+    # ------------------------------------------------------------------ the Sources tab
+    def _sources_view(self) -> SourcesView:
+        """The list of files the mode in front shows (Compare has its own)."""
+        if self._mode is Mode.COMPARE and self.compare_panel is not None:
+            return self.compare_panel.sources_view
+        return self.sources
+
+    def _refresh_sources(self) -> None:
+        """Chat lists every file the conversation used; other modes, the latest answer's."""
+        shown = self._transcript.all_sources() if self._mode is Mode.CHAT else self._sources
+        self.sources.set_sources(shown)
+        self._refresh_tabs()
+
+    def _refresh_tabs(self) -> None:
+        """Chat | Sources (N): shown for a chat and a comparison, with the file count."""
+        tabbed = self._mode in (Mode.CHAT, Mode.COMPARE)
+        self.tabs.setVisible(tabbed)
+        if not tabbed:
+            return
+        first = "Chat" if self._mode is Mode.CHAT else "Answer"
+        count = self._sources_view().count()
+        self.tabs.set_modes([(ANSWER_TAB, first, True), (SOURCES_TAB, f"Sources ({count})", True)])
+        self.tabs.set_current(self._tab)
+
+    def _show_tab(self) -> None:
+        wanted = self._tab == SOURCES_TAB
+        if self._mode is Mode.COMPARE and self.compare_panel is not None:
+            self.compare_panel.show_sources(wanted)
+        else:
+            self._answer_column.setCurrentIndex(1 if wanted else 0)
+
+    def _choose_tab(self, value: str) -> None:
+        self._tab = value
+        self._show_tab()
+        self._refresh_tabs()
+        if value == ANSWER_TAB:
+            self.input.setFocus()
+        else:
+            self._sources_view().setFocus()  # Enter opens, Ctrl+C copies, as in Search
+
+    def show_source(self, source: Source) -> None:
+        """A clicked citation: switch to Sources and highlight that file."""
+        self._tab = SOURCES_TAB
+        self._show_tab()
+        self._refresh_tabs()
+        self.sources.select_path(source.path)
+        self.sources.setFocus()
 
     def activate_selected(self) -> None:
         """Enter on a list item: open the result, or jump to the cited source."""
@@ -1194,7 +1263,11 @@ class SearchWindow(CardWindow):
             source = self._transcript.source_for(turn, number)
         else:
             source = next((s for s in self._sources if s.n == number), None)
-        if source is not None:
+        if source is None:
+            return
+        if self._mode is Mode.CHAT:
+            self.show_source(source)
+        else:
             self.open_source(source)
 
     def copy_source_path(self, source: Source) -> None:

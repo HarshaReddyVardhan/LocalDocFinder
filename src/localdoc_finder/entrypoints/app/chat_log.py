@@ -4,7 +4,9 @@ The transcript keeps one entry per question so each answer's ``[n]`` citations o
 answer's own sources, however many turns follow it.
 """
 
+import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import PureWindowsPath
 
@@ -21,6 +23,22 @@ def source_title(source: Source) -> str:
     """First line of a source row: "[1] a.py (lines 7-10)"."""
     where = f" ({source.location})" if source.location else ""
     return f"[{source.n}] {PureWindowsPath(source.path).name}{where}"
+
+
+def merge_sources(groups: Iterable[list[Source]]) -> list[Source]:
+    """Every file the conversation used: ``groups`` newest first, one entry per path.
+
+    A file cited again keeps the place (and the passage) of its newest citation.
+    """
+    seen: set[str] = set()
+    merged: list[Source] = []
+    for group in groups:
+        for source in group:
+            key = os.path.normcase(source.path)  # Windows paths differ only in case
+            if key not in seen:
+                seen.add(key)
+                merged.append(source)
+    return merged
 
 
 def elapsed_text(step: str, seconds: int, frame: int = 0) -> str:
@@ -64,6 +82,7 @@ class ChatTranscript:
     def __init__(self) -> None:
         self.history = ""
         self.turns: list[Turn] = []
+        self.restored: list[Source] = []  # what a reopened chat can still say it used
 
     def __bool__(self) -> bool:
         return bool(self.history or self.turns)
@@ -71,10 +90,12 @@ class ChatTranscript:
     def clear(self) -> None:
         self.history = ""
         self.turns = []
+        self.restored = []
 
-    def replace_with_history(self, text: str) -> None:
+    def replace_with_history(self, text: str, restored: list[Source] | None = None) -> None:
         self.clear()
         self.history = text
+        self.restored = list(restored or [])
 
     def begin_turn(self, question: str) -> Turn:
         turn = Turn(question)
@@ -90,6 +111,10 @@ class ChatTranscript:
 
     def latest_sources(self) -> list[Source]:
         return self.turns[-1].sources if self.turns else []
+
+    def all_sources(self) -> list[Source]:
+        """The files of the whole conversation, newest answer's first, one entry per path."""
+        return merge_sources([*(turn.sources for turn in reversed(self.turns)), self.restored])
 
     def source_for(self, turn: int | None, number: int) -> Source | None:
         """Source ``number`` of ``turn`` (None: the newest turn)."""

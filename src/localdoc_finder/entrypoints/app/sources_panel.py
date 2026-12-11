@@ -1,196 +1,148 @@
-"""The chat's sources: one row per cited file with Open, Copy path and Show in folder buttons.
+"""The chat's and the comparison's sources: a list of files drawn like Search results.
 
-Row text is the file name and location, then the last two folders; the full path is a tooltip.
-The buttons are quiet icons (their tooltips name them) that show a border on hover.
+One row per file (icon, name, folder hint, and the passage when selected), drawn by the same
+``ResultDelegate`` Search uses, with the same keys: Enter opens, Ctrl+C copies the path,
+Ctrl+Enter shows the file in its folder. The right-click menu adds Copy file name.
 """
 
+import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from pathlib import Path
 
-from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QAction, QMouseEvent
-from PySide6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QListWidget,
-    QListWidgetItem,
-    QMenu,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QAction, QContextMenuEvent, QKeySequence, QShortcut
+from PySide6.QtWidgets import QListWidget, QListWidgetItem, QMenu, QWidget
 
 from localdoc_finder.application.llm.rag import Source
-from localdoc_finder.entrypoints.app.chat_log import source_title
-from localdoc_finder.entrypoints.app.result_layout import folder_hint
-from localdoc_finder.entrypoints.app.theme import TOKENS, Scheme
+from localdoc_finder.entrypoints.app.controller import ResultRow
+from localdoc_finder.entrypoints.app.result_delegate import ROW_ROLE, ResultDelegate
+from localdoc_finder.entrypoints.app.reveal_filter import RevealButtonFilter
 
-MAX_PANEL_HEIGHT = 130
-FOLDER_HINT_DEPTH = 2  # the last two folders; the full path is the tooltip
+SNIPPET_CHARS = 200
 
-
-@dataclass(frozen=True)
-class SourceAction:
-    label: str
-    icon: str
-    tip: str
+OPEN = "Open"
+COPY_PATH = "Copy path"
+SHOW = "Show in folder"
+COPY_NAME = "Copy file name"
 
 
-OPEN = SourceAction("Open", "↗", "Open the file")
-COPY_PATH = SourceAction("Copy path", "⧉", "Copy the full path")
-SHOW = SourceAction("Show in folder", "📁", "Show the file in its folder")
-COPY_NAME = SourceAction("Copy file name", "", "Copy the file name")
+def source_row(source: Source) -> ResultRow:
+    """A cited passage as a Search-style row: location as detail, the passage as snippet."""
+    return ResultRow(
+        name=Path(source.path).name,
+        detail=source.location,
+        path=source.path,
+        project=source.project,
+        snippet=" ".join(source.text.split())[:SNIPPET_CHARS],
+        tag=source.kind,
+        modified="",
+        size="",
+        is_image=source.kind == "image" and not source.page,
+    )
 
 
-def sources_style(scheme: Scheme) -> str:
-    t = TOKENS[scheme]
-    return f"""
-QLabel#sourcesTitle {{ color:{t.muted}; font-size:12px; padding:2px 2px 0 2px; }}
-QLabel#sourceName {{ color:{t.ink}; }}
-QLabel#sourceFolder {{ color:{t.muted}; font-size:12px; }}
-QPushButton#sourceAction {{ background:transparent; color:{t.muted}; border:1px solid transparent;
-    border-radius:5px; padding:2px 6px; min-height:0; font-size:13px; }}
-QPushButton#sourceAction:hover {{ background:{t.paper_3}; color:{t.ink}; border-color:{t.rule_2}; }}
-QPushButton#sourceAction:pressed {{ background:{t.rule}; }}
-QPushButton#sourceAction:focus {{ border-color:{t.accent}; }}
-QFrame#sourceRow {{ background:transparent; }}
-"""
+def file_source(path: str) -> Source:
+    """A file with no passage (a pinned file restored with a reopened chat)."""
+    return Source(0, path, "", "file", "", 0, 0, 0, "")
 
 
-class SourceRow(QFrame):
-    """One source: two lines of text on the left, three boxed buttons on the right."""
-
-    chosen = Signal()  # clicked: make this the list's current row
-    open_requested = Signal()  # double-clicked
-    menu_requested = Signal(QPoint)
-    action_requested = Signal(str)  # the action's label
-
-    def __init__(self, source: Source) -> None:
-        super().__init__()
-        self.setObjectName("sourceRow")
-        self.setToolTip(source.path)  # the full path lives here and nowhere on screen
-        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.customContextMenuRequested.connect(
-            lambda pos: self.menu_requested.emit(self.mapToGlobal(pos))
-        )
-        self.title = QLabel(source_title(source))
-        self.title.setObjectName("sourceName")
-        self.folder = QLabel(folder_hint(source.path, last=FOLDER_HINT_DEPTH))
-        self.folder.setObjectName("sourceFolder")
-        for label in (self.title, self.folder):
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        text = QVBoxLayout()
-        text.setSpacing(0)
-        text.addWidget(self.title)
-        text.addWidget(self.folder)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(4, 3, 4, 3)
-        row.setSpacing(6)
-        row.addLayout(text, 1)
-        self.buttons = [self._button(action) for action in (OPEN, COPY_PATH, SHOW)]
-        for button in self.buttons:
-            row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._compact: bool | None = None
-        self._set_compact(True)  # icons only: three labelled buttons per row read as clutter
-
-    def _button(self, action: SourceAction) -> QPushButton:
-        button = QPushButton(action.label)
-        button.setObjectName("sourceAction")
-        button.setProperty("action", action.label)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # typing stays in the question box
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setToolTip(action.tip)
-        button.clicked.connect(lambda: self.action_requested.emit(action.label))
-        return button
-
-    def _set_compact(self, compact: bool) -> None:
-        if compact == self._compact:
-            return
-        self._compact = compact
-        for button, action in zip(self.buttons, (OPEN, COPY_PATH, SHOW), strict=True):
-            button.setText(action.icon if compact else action.label)
-
-    @property
-    def compact(self) -> bool:
-        return bool(self._compact)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.chosen.emit()
-        super().mousePressEvent(event)
-
-    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        self.open_requested.emit()
-
-
-class SourcesPanel(QWidget):
-    """The sources of the newest answer, under the transcript."""
+class SourcesView(QListWidget):
+    """The files behind an answer. Rows keep the order they are given."""
 
     def __init__(
         self,
+        thumbs_dir: Path,
         *,
         on_open: Callable[[Source], None],
         on_copy_path: Callable[[Source], None],
         on_show: Callable[[Source], None],
         on_copy_name: Callable[[Source], None],
+        parent: QWidget | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(parent)
         self._handlers: dict[str, Callable[[Source], None]] = {
-            OPEN.label: on_open,
-            COPY_PATH.label: on_copy_path,
-            SHOW.label: on_show,
-            COPY_NAME.label: on_copy_name,
+            OPEN: on_open,
+            COPY_PATH: on_copy_path,
+            SHOW: on_show,
+            COPY_NAME: on_copy_name,
         }
         self._sources: list[Source] = []
-        title = QLabel("Sources")
-        title.setObjectName("sourcesTitle")
-        self.list = QListWidget()
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-        layout.addWidget(title)
-        layout.addWidget(self.list)
-        self.setMaximumHeight(MAX_PANEL_HEIGHT)
-        self.setVisible(False)
+        self.setObjectName("sourcesView")
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.setItemDelegate(ResultDelegate(thumbs_dir, self))
+        self.currentRowChanged.connect(lambda _row: self.scheduleDelayedItemsLayout())
+        # The row's own copy and folder buttons, exactly as in Search.
+        self._buttons = RevealButtonFilter(
+            self, lambda: True, self._show_current, self._copy_row_path
+        )
+        for keys, action in (("Ctrl+C", self._copy_current), ("Ctrl+Return", self._show_current)):
+            shortcut = QShortcut(QKeySequence(keys), self)
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(action)
 
-    def apply_scheme(self, scheme: Scheme) -> None:
-        self.setStyleSheet(sources_style(scheme))
+    # ------------------------------------------------------------------ content
+    @property
+    def sources(self) -> list[Source]:
+        return list(self._sources)
 
     def set_sources(self, sources: list[Source]) -> None:
+        """Show ``sources``; the highlighted file stays highlighted if it is still listed."""
+        keep = self.current_source()
         self._sources = list(sources)
-        self.list.clear()
+        self.setUpdatesEnabled(False)
+        self.clear()
         for source in self._sources:
-            self._add(source)
-        self.setVisible(bool(self._sources))
+            item = QListWidgetItem(f"{Path(source.path).name}\n{source.path}")
+            item.setData(ROW_ROLE, source_row(source))
+            self.addItem(item)
+        self.setUpdatesEnabled(True)
+        if self._sources:
+            self.setCurrentRow(0)
+            if keep is not None:
+                self.select_path(keep.path)
 
     def current_source(self) -> Source | None:
-        row = self.list.currentRow()
+        row = self.currentRow()
         return self._sources[row] if 0 <= row < len(self._sources) else None
 
-    def _add(self, source: Source) -> None:
-        row = SourceRow(source)
-        item = QListWidgetItem()
-        item.setSizeHint(row.sizeHint())
-        self.list.addItem(item)
-        self.list.setItemWidget(item, row)
-        row.chosen.connect(lambda: self.list.setCurrentItem(item))
-        row.open_requested.connect(lambda: self._run(OPEN.label, source))
-        row.action_requested.connect(lambda label: self._run(label, source))
-        row.menu_requested.connect(lambda pos: self._menu(source, item, pos))
+    def select_path(self, path: str) -> bool:
+        """Highlight the row for ``path`` (Windows paths compare without case); False if absent."""
+        wanted = os.path.normcase(path)
+        for row, source in enumerate(self._sources):
+            if os.path.normcase(source.path) == wanted:
+                self.setCurrentRow(row)
+                self.scrollToItem(self.item(row))
+                return True
+        return False
 
-    def _run(self, label: str, source: Source) -> None:
-        self._handlers[label](source)
+    # ------------------------------------------------------------------ actions
+    def _run(self, label: str) -> None:
+        if (source := self.current_source()) is not None:
+            self._handlers[label](source)
 
-    def _menu(self, source: Source, item: QListWidgetItem, pos: QPoint) -> None:
-        self.list.setCurrentItem(item)
+    def _show_current(self) -> None:
+        self._run(SHOW)
+
+    def _copy_current(self) -> None:
+        self._run(COPY_PATH)
+
+    def _copy_row_path(self, row: int) -> None:
+        self.setCurrentRow(row)
+        self._run(COPY_PATH)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
+        item = self.itemAt(event.pos())
+        if item is None:
+            return
+        self.setCurrentItem(item)
+        self._menu(event.globalPos())
+
+    def _menu(self, pos: QPoint) -> None:
         menu = QMenu(self)
         actions: dict[QAction, str] = {}
-        for action in (OPEN, COPY_PATH, SHOW, COPY_NAME):
-            actions[menu.addAction(action.label)] = action.label
+        for label in (OPEN, COPY_PATH, SHOW, COPY_NAME):
+            actions[menu.addAction(label)] = label
         chosen = menu.exec(pos)
         if chosen is not None:
-            self._run(actions[chosen], source)
+            self._run(actions[chosen])

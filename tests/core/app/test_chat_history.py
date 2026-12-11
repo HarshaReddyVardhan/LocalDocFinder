@@ -101,3 +101,15 @@ def test_dismissing_the_menu_changes_nothing(
     win.choose_session = lambda _sessions: None
     win.show_history()
     assert win._chat.session_id is None
+
+
+def test_a_reopened_chat_lists_its_pinned_files_as_sources(
+    qapp: QApplication, window: tuple[SearchWindow, HistoryAssistant]
+) -> None:
+    win, _ = window
+    win.show()
+    win.set_mode(Mode.CHAT)
+    win.choose_session = lambda _sessions: 7  # type: ignore[assignment,return-value]
+    win.show_history()
+    assert [s.path for s in win.sources.sources] == ["D:/notes.md"]
+    assert win.tabs.current_title() == "Chat"

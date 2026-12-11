@@ -611,6 +611,26 @@ def test_compare_has_the_toolbar_with_a_way_back_and_esc_returns(
     assert win.mode is Mode.SEARCH
 
 
+def test_cited_documents_fill_the_sources_tab_of_a_comparison(
+    qapp: QApplication, window: tuple[SearchWindow, Dialogs]
+) -> None:
+    win, _ = window
+    panel = win.compare_panel
+    assert panel is not None
+    win.show()
+    win.set_mode(Mode.COMPARE)
+    assert win.tabs.isVisible() and win.tabs.current_title() == "Answer"
+    panel._generation = 1
+    panel._on_event(1, CompareDone((Citation("offer_a", r"D:\a.txt"), Citation("Memo", None)), ""))
+    assert [s.path for s in panel.sources_view.sources] == [r"D:\a.txt"]  # pasted text: no file
+    assert win.tabs.current_title() == "Answer"
+    win._choose_tab("sources")
+    assert panel.answer_stack.currentWidget() is panel.sources_view
+    win._choose_tab("answer")
+    assert panel.answer_stack.currentWidget() is panel.answer
+    assert win.selected_source() is not None
+
+
 def test_dropping_files_on_the_popup_in_compare_mode_adds_them(
     qapp: QApplication, window: tuple[SearchWindow, Dialogs], tmp_path: Path
 ) -> None:
