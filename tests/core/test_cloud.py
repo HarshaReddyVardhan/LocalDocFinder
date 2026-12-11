@@ -545,3 +545,26 @@ class TestBudgetAndPrices:
         with pytest.raises(ProviderUnavailableError):
             provider.chat_json(MESSAGES, "m", {})
         assert provider._reserved == 0.0
+
+
+class TestFastReplies:
+    def test_a_low_reasoning_effort_is_asked_for_by_default(self, env: Env) -> None:
+        inner = PricedInner()
+        inner.prices["m"] = 0.001
+        provider, _, _, _ = make(env, inner=inner)
+        list(provider.stream_chat(MESSAGES, "m"))
+        assert [o.reasoning_effort for o in inner.options_seen] == ["low"]  # type: ignore[attr-defined]
+
+    def test_turning_fast_replies_off_asks_for_nothing(self, env: Env) -> None:
+        inner = PricedInner()
+        inner.prices["m"] = 0.001
+        settings = CloudSettings(fast_replies=False)
+        provider = CloudChatProvider(
+            inner,
+            PrivacyFilter(PrivacySettings(), env.scope),
+            env.state,
+            settings,
+            CloudConsent(remembered=True),
+        )
+        list(provider.stream_chat(MESSAGES, "m"))
+        assert [o.reasoning_effort for o in inner.options_seen] == [None]  # type: ignore[attr-defined]

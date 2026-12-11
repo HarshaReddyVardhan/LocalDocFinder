@@ -5,6 +5,7 @@ import pytest
 from tests.core.conftest import Chat, CloudRig, Env, Power
 
 from localdoc_finder.application.privacy.policy import Outbound
+from localdoc_finder.application.settings import Settings
 from localdoc_finder.application.skills.base import SkillContext
 from localdoc_finder.entrypoints.app.assistant import (
     AssistantService,
@@ -304,6 +305,35 @@ class TestRoutedConsent:
         skill_ctx.extras.pop("cloud")
         assert service.cloud_destination() is None
 
+    def test_entering_chat_leaves_the_gpu_and_the_local_model_alone(
+        self, skill_ctx: SkillContext, chat: Chat, routed: CloudRig
+    ) -> None:
+        service = AssistantService(lambda: skill_ctx)
+        service.begin_chat()
+        assert not service.session_active  # no chat lock taken, the embedder keeps the GPU
+        assert [kw for kind, kw in chat.client.calls if kind == "generate"] == []
+
+    def test_the_wait_is_labelled_with_the_provider_until_the_first_word(
+        self, env: Env, skill_ctx: SkillContext, chat: Chat, routed: CloudRig
+    ) -> None:
+        self.index(env)
+        service = AssistantService(lambda: skill_ctx)
+        question = "how do we retry failed payments"
+        service.cloud_preview_chat(question, ChatState(), escalate=False)
+        steps = [e.text for e in service.chat_routed(question, ChatState()) if isinstance(e, Step)]
+        assert steps[-1] == "Asking OpenRouter\u2026"
+
+    def test_the_cloud_rerank_is_off_unless_turned_on(
+        self, env: Env, skill_ctx: SkillContext, chat: Chat, routed: CloudRig
+    ) -> None:
+        assert Settings().search.cloud_rerank is False
+        self.index(env)
+        service = AssistantService(lambda: skill_ctx)
+        question = "how do we retry failed payments"
+        service.cloud_preview_chat(question, ChatState(), escalate=False)
+        drain(service.chat_routed(question, ChatState()))
+        assert len(routed.inner.sent) == 1  # the answer only: no ranking request first
+
     def test_a_cloud_routed_request_needs_consent_until_it_is_given(
         self, env: Env, skill_ctx: SkillContext, routed: CloudRig
     ) -> None:
@@ -447,7 +477,7 @@ class TestChatProgress:
         kinds = [e.text if isinstance(e, Step) else type(e).__name__ for e in events]
         assert kinds == [
             "searching your files\u2026",
-            "writing the answer\u2026",
+            "Thinking on this PC\u2026",
             "Delta",
             "Finished",
         ]

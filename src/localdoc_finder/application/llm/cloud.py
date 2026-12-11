@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 _PLACEHOLDER_MAX = 24  # longest placeholder, e.g. "[ADDRESS_12]", plus slack
 _PRICE_REFRESH_SECONDS = 3600  # how often an unpriced model prompts a look at the price list
+FAST_REASONING_EFFORT = "low"  # what "fast replies" asks of a reasoning model
 _CHARS_PER_TOKEN = 4  # rough size of a streamed reply when the provider reports no usage
 
 
@@ -215,7 +216,12 @@ class CloudChatProvider:
             self._reserved = max(0.0, self._reserved - amount)
 
     def _capped(self, options: ChatOptions | None) -> ChatOptions:
-        return replace(options or ChatOptions(), max_tokens=self._settings.max_output_tokens)
+        effort = FAST_REASONING_EFFORT if self._settings.fast_replies else None
+        return replace(
+            options or ChatOptions(),
+            max_tokens=self._settings.max_output_tokens,
+            reasoning_effort=effort,
+        )
 
     def prepare(self, messages: list[Message]) -> Outbound:
         """What would be sent (after masking). Used for the badge and 'view what will be sent'."""

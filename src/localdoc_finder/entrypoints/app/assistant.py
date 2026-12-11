@@ -37,7 +37,8 @@ from localdoc_finder.domain.stopwatch import Stopwatch, log_fields
 logger = logging.getLogger(__name__)
 
 STEP_SEARCHING = "searching your files…"
-STEP_WRITING = "writing the answer…"
+STEP_LOCAL_WAIT = "Thinking on this PC…"
+STEP_WRITING = "Writing…"  # shown by the window from the first word on; not a service step
 _KNOWN_ERRORS = (ChatBlockedError, NoChatModelError, ProviderError, DocumentError, RuntimeError)
 
 
@@ -61,7 +62,8 @@ class Failed:
 @dataclass(frozen=True)
 class Step:
     """A stage of a long request, for the status line: "reading 2 of 5" in a comparison;
-    "searching your files…", "ranking 20 passages…" and "writing the answer…" in chat."""
+    "searching your files…", "ranking 20 passages…" and then "Asking <Provider>…" (cloud) or
+    "Thinking on this PC…" (local) until the first word arrives, in chat."""
 
     text: str
 
@@ -132,6 +134,15 @@ class ChatState:
         return ", ".join(parts)
 
 
+def _waiting_step(prepared: PreparedTurn) -> str:
+    """What the status line says between sending the request and the first word."""
+    target = prepared.target
+    if target is None or target.local:
+        return STEP_LOCAL_WAIT
+    label = getattr(target.provider, "label", None) or target.provider.name
+    return f"Asking {label}…"
+
+
 class AssistantService:
     """Builds the skills lazily and turns their output into UI events."""
 
@@ -161,8 +172,16 @@ class AssistantService:
 
     # ------------------------------------------------------------------ lifecycle
     def begin_chat(self) -> None:
-        """Enter chat mode: take the chat lock, free the GPU, start loading the model."""
+        """Enter chat mode: take the chat lock, free the GPU, start loading the model.
+
+        Nothing is done when the chat model is the cloud one; a later local answer (a fallback, or
+        a user who switches) loads the model on demand."""
         gateway = self.gateway
+        if gateway.will_use_cloud(ROLE_CHAT):
+            # A cloud answer needs no local model: keep the GPU free for the embedder and skip a
+            # model load nobody will use.
+            logger.info("chat: answers go to the cloud; local model not prepared")
+            return
         watch = Stopwatch()
         if not gateway.session_active:
             gateway.begin_chat()
@@ -440,7 +459,7 @@ class AssistantService:
                 skill.finish_rerank(prepared)
             turn, deltas = skill.start_turn(prepared)
             state.session_id = turn.session_id
-            yield Step(STEP_WRITING)
+            yield Step(_waiting_step(prepared))
             for text in deltas:
                 yield Delta(text)
             notes = turn.notes()

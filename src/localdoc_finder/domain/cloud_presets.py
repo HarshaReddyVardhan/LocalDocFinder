@@ -31,6 +31,9 @@ class ProviderPreset:
     # Embedding models known to work, offered even when the service's listing omits them, with
     # their USD price per million input tokens (the listing carries no price for them).
     embedding_prices: dict[str, float] = field(default_factory=dict)
+    # Whether the chat endpoint accepts ``reasoning_effort`` (OpenAI-style; Gemini's compatible
+    # endpoint too). Only these presets are ever sent it; others may reject unknown parameters.
+    reasoning_effort: bool = False
 
 
 def _pattern(words: str) -> re.Pattern[str]:
@@ -67,6 +70,7 @@ PRESETS: dict[str, ProviderPreset] = {
             ),
             embeddings=True,
             embedding_prices={"text-embedding-3-small": 0.02, "text-embedding-3-large": 0.13},
+            reasoning_effort=True,
         ),
         ProviderPreset(
             "gemini",
@@ -77,6 +81,7 @@ PRESETS: dict[str, ProviderPreset] = {
             strip_prefix="models/",
             embeddings=True,
             embedding_prices={"gemini-embedding-001": 0.15},
+            reasoning_effort=True,
         ),
         ProviderPreset(
             "anthropic",

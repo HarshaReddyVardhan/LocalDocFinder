@@ -59,6 +59,7 @@ from localdoc_finder.application.skills.chat import SessionSummary
 from localdoc_finder.application.skills.search import SearchResult
 from localdoc_finder.entrypoints.app.answer_render import ThrottledMarkdown
 from localdoc_finder.entrypoints.app.assistant import (
+    STEP_WRITING,
     AssistantService,
     ChatState,
     CloudPreview,
@@ -975,7 +976,7 @@ class SearchWindow(CardWindow):
             return
         if self._progress.isActive():  # the first token (or the end) stops the counter
             self._stop_progress()
-            self.status.setText(self._progress_step)
+            self.status.setText(STEP_WRITING)
         if isinstance(event, Delta):
             self._append_answer(event.text)
             self._renderer.schedule()

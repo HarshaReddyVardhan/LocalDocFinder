@@ -369,3 +369,51 @@ class TestPresets:
         settings = CloudProviderSettings(base_url="https://x/v1", preset="openai")
         provider = OpenAICompatibleProvider("p", settings, KEY)
         assert "X-Title" not in provider._client._custom_headers
+
+
+class TestReasoningEffort:
+    LOW = ChatOptions(reasoning_effort="low")
+
+    def stream(self, provider: OpenAICompatibleProvider, options: ChatOptions) -> None:
+        list(provider.stream_chat([Message("user", "hi")], "m", options))
+
+    def test_presets_that_declare_it_are_sent_it(self, client: FakeClient) -> None:
+        client.completions.stream_events = [event("hi")]
+        self.stream(make("openai", client), self.LOW)
+        assert client.completions.calls[0]["reasoning_effort"] == "low"
+
+    def test_other_presets_never_are(self, client: FakeClient) -> None:
+        client.completions.stream_events = [event("hi")]
+        self.stream(make("groq", client), self.LOW)
+        assert "reasoning_effort" not in client.completions.calls[0]
+
+    def test_nothing_is_sent_unless_asked_for(self, client: FakeClient) -> None:
+        client.completions.stream_events = [event("hi")]
+        self.stream(make("gemini", client), ChatOptions())
+        assert "reasoning_effort" not in client.completions.calls[0]
+
+    def test_a_400_naming_it_is_retried_once_without_and_remembered(
+        self, client: FakeClient
+    ) -> None:
+        provider = make("openai", client)
+        client.completions.stream_events = [event("hi")]
+        client.completions.errors = [
+            api_error(
+                openai.BadRequestError, 400, "Unrecognized request argument: reasoning_effort"
+            )
+        ]
+        self.stream(provider, self.LOW)
+        first, retry = client.completions.calls
+        assert first["reasoning_effort"] == "low"
+        assert "reasoning_effort" not in retry
+        self.stream(provider, self.LOW)  # the model is remembered: no failed round trip
+        assert "reasoning_effort" not in client.completions.calls[2]
+        assert len(client.completions.calls) == 3
+
+    def test_an_unrelated_400_is_not_retried(self, client: FakeClient) -> None:
+        client.completions.errors = [
+            api_error(openai.BadRequestError, 400, "model does not support images")
+        ]
+        with pytest.raises(ProviderError):
+            self.stream(make("openai", client), self.LOW)
+        assert len(client.completions.calls) == 1

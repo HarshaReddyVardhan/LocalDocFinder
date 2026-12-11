@@ -14,12 +14,12 @@ from pathlib import Path
 from localdoc_finder.domain.prompts.tokens import estimate_tokens, fit_to_budget
 
 LOCAL_RESERVED_TOKENS = 2000  # system prompt, fence rule and the model's answer, local context
-CLOUD_CONTEXT_TOKENS = 60_000  # document text in one cloud request, far under a model's limit
+CLOUD_CONTEXT_TOKENS = 100_000  # document text in one cloud request, far under a model's limit
 MIN_LOCAL_BUDGET_TOKENS = 1000  # never plan for less than this, whatever num_ctx says
 PER_DOCUMENT_OVERHEAD_TOKENS = 30  # a document's label line and fence lines
 MIN_EXTRACT_TOKENS = 150  # the shortest notes asked of one document before the final answer
 MIN_SHARE_TOKENS = 50  # the least a document keeps when many notes must share the budget
-CLOUD_PARALLEL_CALLS = 4  # extraction requests in flight at once for a cloud model
+CLOUD_PARALLEL_CALLS = 8  # extraction requests in flight at once for a cloud model
 LOCAL_PARALLEL_CALLS = 1  # a local model answers one request at a time
 _WORDS_PER_TOKEN = 0.75
 _PARAGRAPH_BREAK = re.compile(r"\n\s*\n")

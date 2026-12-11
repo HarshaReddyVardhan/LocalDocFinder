@@ -658,6 +658,10 @@ class CloudSettings(_Section):
     # A routed cloud call that fails is answered by the local model instead (never for an explicit
     # "Answer better": the user asked for the cloud and sees the error).
     fallback_to_local: bool = True
+    # Ask reasoning models for a low reasoning effort so the first word comes sooner. Sent only to
+    # presets that accept it (``ProviderPreset.reasoning_effort``); a model that refuses it is
+    # asked again without it.
+    fast_replies: bool = True
 
     def policy(self, role: str) -> str:
         """The user's choice for ``role``. Unset, the roles that reason over documents (chat,
@@ -710,8 +714,10 @@ class SearchSettings(_Section):
     # When Ask or Chat will answer with the cloud model, that model first re-reads the retrieved
     # passages (one extra request) so files that only mention the words drop below the ones that
     # answer. Independent of `rerank`, which controls the local reranker; never used by Search.
-    # Skipped without a prompt while cloud consent has not been given.
-    cloud_rerank: bool = True
+    # Off by default: the extra request adds seconds before the first word of every answer. Turn
+    # it on to trade that wait for slightly better passage order. Skipped without a prompt while
+    # cloud consent has not been given.
+    cloud_rerank: bool = False
 
 
 class AppSettings(_Section):

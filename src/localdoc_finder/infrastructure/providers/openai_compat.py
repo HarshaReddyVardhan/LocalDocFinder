@@ -98,6 +98,7 @@ class OpenAICompatibleProvider:
         self._client_factory = client_factory or (None if client else self._new_client)
         self._client: ClientLike = client or self._new_client()
         self._client_lock = threading.Lock()
+        self._no_effort: set[str] = set()  # models that answered 400 to ``reasoning_effort``
         # Real clients share one breaker per host, so the chat and the embedder learn of an outage
         # together and a rebuilt context keeps it; a test's injected client gets its own.
         self._breaker = breaker or (
@@ -171,6 +172,26 @@ class OpenAICompatibleProvider:
         return Usage(int(raw.prompt_tokens or 0), int(raw.completion_tokens or 0))
 
     def _create(self, opts: ChatOptions, **request: Any) -> Any:  # noqa: ANN401
+        """``chat.completions.create`` with the optional reasoning effort.
+
+        Sent only when the preset declares support and the model has not refused it before. A 400
+        that names the parameter (a model that does not reason) is answered by one retry without
+        it, and the model is remembered so later requests skip the failed round trip.
+        """
+        model = str(request.get("model", ""))
+        effort = opts.reasoning_effort
+        if effort is None or not self._preset.reasoning_effort or model in self._no_effort:
+            return self._create_capped(opts, **request)
+        try:
+            return self._create_capped(opts, reasoning_effort=effort, **request)
+        except openai.BadRequestError as exc:
+            if "reasoning" not in str(exc).lower():
+                raise
+            logger.info("openai_compat: %s does not take reasoning_effort; retrying without", model)
+            self._no_effort.add(model)
+            return self._create_capped(opts, **request)
+
+    def _create_capped(self, opts: ChatOptions, **request: Any) -> Any:  # noqa: ANN401
         """``chat.completions.create`` with the reply-length cap in the spelling the API wants.
 
         Most endpoints take ``max_tokens``; OpenAI's newer models insist on

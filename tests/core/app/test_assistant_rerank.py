@@ -263,5 +263,5 @@ def test_ranking_step_comes_before_the_cloud_rerank_runs(
     texts = [text for text, _ in seen]
     assert texts[0].startswith("ranking ") and texts[0].endswith(" passages\u2026")
     assert seen[0][1] == 0  # nothing had been sent when the step was shown
-    assert texts[-1] == "writing the answer\u2026"
+    assert texts[-1] == "Asking OpenRouter\u2026"
     assert seen[-1][1] == 1  # the rerank was done by then

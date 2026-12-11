@@ -119,3 +119,10 @@ class TestLabels:
 @pytest.mark.skipif(os.name != "nt", reason="Windows path rules")
 def test_paths_compare_case_insensitively_on_windows() -> None:
     assert path_key(r"D:\Work\A.txt") == path_key("d:/work/./a.TXT")
+
+
+def test_cloud_requests_are_sized_for_big_context_windows() -> None:
+    from localdoc_finder.domain.prompts.compare_plan import CLOUD_PARALLEL_CALLS
+
+    assert CLOUD_CONTEXT_TOKENS == 100_000
+    assert CLOUD_PARALLEL_CALLS == 8

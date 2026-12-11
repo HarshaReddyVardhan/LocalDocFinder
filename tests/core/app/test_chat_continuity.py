@@ -155,7 +155,7 @@ def test_steps_show_a_counter_until_the_first_token(
     assert window._progress.isActive()
     window._on_event(window._generation, Delta("hi"))
     assert not window._progress.isActive()
-    assert window.status.text() == "ranking 5 passages…"
+    assert window.status.text() == "Writing…"  # the first word replaces the step
 
 
 def test_source_rows_show_hint_actions_and_collapse_when_narrow(

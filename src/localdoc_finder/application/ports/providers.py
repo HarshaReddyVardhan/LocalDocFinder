@@ -68,6 +68,9 @@ class ChatOptions:
     keep_alive: str | int = "10m"
     cpu: bool = False  # run on CPU (num_gpu=0) so the GPU stays free
     max_tokens: int | None = None  # cap on the reply length (a cloud reply is billed per token)
+    # "low" asks a reasoning model to think less before answering; providers that do not support
+    # it ignore this (cloud only).
+    reasoning_effort: str | None = None
 
 
 @dataclass(frozen=True)
